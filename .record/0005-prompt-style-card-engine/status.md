@@ -3,16 +3,16 @@
 - **Run:** 0005-prompt-style-card-engine
 - **Branch:** feat/prompt-style-card-engine
 - **Scale:** L
-- **State:** WAITING
-- **Waiting on:** plan approval
+- **State:** RUNNING
+- **Waiting on:** —
 - **PR:** —
 
 ## Stages
 | Stage | State | Last receipt |
 |---|---|---|
 | spec | DONE | `spec DONE feat/prompt-style-card-engine scale=L` |
-| plan | WAITING | draft ready for approval |
-| write-tests | PENDING | |
+| plan | DONE | `plan DONE 6 tasks 3 waves scale=L` |
+| write-tests | RUNNING | |
 | implement | PENDING | |
 | verify | PENDING | |
 | review | PENDING | |
@@ -30,3 +30,4 @@
 | Time | Receipt | Next |
 |---|---|---|
 | 2026-12-02T16:12:57Z | `spec DONE feat/prompt-style-card-engine scale=L` | `plan` |
+| 2026-12-02T16:15:00Z | `plan DONE 6 tasks 3 waves scale=L` | `write-tests` |
