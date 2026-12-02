@@ -14,7 +14,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use conjure_core::{Asset, AssetRequest};
 use conjure_export::Manifest;
 
-const REQUEST: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../examples/demo/request.json");
+const REQUEST: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../examples/demo/request.json"
+);
 
 /// Project dir that removes itself (and everything under it) on drop.
 /// Two tests must never share a directory.
@@ -714,7 +717,7 @@ fn export_mixed_sizes_refused() {
 fn workspace_cargo(args: &[&str]) -> Output {
     Command::new("cargo")
         .args(args)
-        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(".."))
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
         .output()
         .unwrap_or_else(|err| panic!("failed to run cargo {args:?}: {err}"))
 }

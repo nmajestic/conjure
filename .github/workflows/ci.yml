@@ -9,6 +9,12 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  skills:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/check-skills.sh
+
   fmt:
     runs-on: ubuntu-latest
     steps:

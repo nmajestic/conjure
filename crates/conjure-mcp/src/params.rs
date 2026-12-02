@@ -123,7 +123,10 @@ mod tests {
     use super::*;
 
     fn demo_request_json() -> serde_json::Value {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../examples/demo/request.json");
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/demo/request.json"
+        );
         let text = std::fs::read_to_string(path).unwrap();
         serde_json::from_str(&text).unwrap()
     }

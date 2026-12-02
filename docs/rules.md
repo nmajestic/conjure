@@ -1,7 +1,7 @@
 # Conjure rules
 
 Every change must follow these rules, and reviewers check them. How changes
-are made (the Overkill workflow, commits, pull requests) is in
+are made (the Specflow workflow, commits, pull requests) is in
 [AGENTS.md](../AGENTS.md).
 
 ## 1. Layering

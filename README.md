@@ -90,15 +90,17 @@ name.
 
 | Path | What it is |
 |---|---|
-| `conjure-core/` | Pure engine: style card, request, compact spec, assets, verifier, generator, repair. |
-| `conjure-inference/` | Model backends: local OpenAI-compatible servers and the OpenCode CLI. |
-| `conjure-agent/` | The generate → verify → repair loop. |
-| `conjure-store/` | The `.conjure/` library. |
-| `conjure-export/` | Indexed PNG and JSON manifest export. |
-| `conjure-cli/` | The `conjure` command. |
-| `conjure-mcp/` | MCP server. |
-| `conjure-app/` | Rune desktop app. |
+| `crates/conjure-core/` | Pure engine: style card, request, compact spec, assets, verifier, generator, repair. |
+| `crates/conjure-inference/` | Model backends: local OpenAI-compatible servers and the OpenCode CLI. |
+| `crates/conjure-agent/` | The generate → verify → repair loop. |
+| `crates/conjure-store/` | The `.conjure/` library. |
+| `crates/conjure-export/` | Indexed PNG and JSON manifest export. |
+| `crates/conjure-cli/` | The `conjure` command. |
+| `crates/conjure-mcp/` | MCP server. |
+| `crates/conjure-app/` | Rune desktop app. |
 | `examples/demo/` | A dungeon tileset request: three 8×8 tiles, six colors. |
+| `.agents/skills/` | Vendored Specflow workflow skills (linked to `.claude/skills` and `.opencode/skills`). |
+| `scripts/` | Skill sync and validation scripts (`sync-skills.sh`, `check-skills.sh`). |
 
 ## Docs
 
@@ -107,4 +109,4 @@ name.
 - [Rules](docs/rules.md): the rules every change follows.
 - Reference: [store](docs/reference/store.md), [export](docs/reference/export.md),
   [MCP server](docs/reference/mcp.md), [desktop app](docs/reference/desktop-app.md).
-- [AGENTS.md](AGENTS.md): how changes are made (the Overkill workflow).
+- [AGENTS.md](AGENTS.md): how changes are made (the Specflow workflow).
