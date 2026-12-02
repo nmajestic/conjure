@@ -1,6 +1,20 @@
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde::Deserialize;
+
+static DISCOVER_CLIENT: OnceLock<Option<reqwest::Client>> = OnceLock::new();
+
+fn discover_client() -> Option<&'static reqwest::Client> {
+    DISCOVER_CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .timeout(Duration::from_secs(2))
+                .build()
+                .ok()
+        })
+        .as_ref()
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Server {
@@ -28,34 +42,41 @@ pub fn local_urls() -> Vec<String> {
 }
 
 pub async fn discover(urls: &[String]) -> Vec<Server> {
-    let Ok(http) = reqwest::Client::builder()
-        .timeout(Duration::from_secs(2))
-        .build()
-    else {
+    let Some(http) = discover_client() else {
         return Vec::new();
     };
+    let handles: Vec<_> = urls
+        .iter()
+        .map(|url| {
+            let http = http.clone();
+            let url = url.clone();
+            tokio::spawn(async move { probe_server(&http, url).await })
+        })
+        .collect();
     let mut servers = Vec::new();
-    for url in urls {
-        let Ok(response) = http
-            .get(format!("{}/models", url.trim_end_matches('/')))
-            .send()
-            .await
-        else {
-            continue;
-        };
-        if !response.status().is_success() {
-            continue;
+    for handle in handles {
+        if let Ok(Some(server)) = handle.await {
+            servers.push(server);
         }
-        let Ok(payload) = response.json::<ModelsResponse>().await else {
-            continue;
-        };
-        let models = payload.data.into_iter().map(|entry| entry.id).collect();
-        servers.push(Server {
-            base_url: url.clone(),
-            models,
-        });
     }
     servers
+}
+
+async fn probe_server(http: &reqwest::Client, url: String) -> Option<Server> {
+    let response = http
+        .get(format!("{}/models", url.trim_end_matches('/')))
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let payload = response.json::<ModelsResponse>().await.ok()?;
+    let models = payload.data.into_iter().map(|entry| entry.id).collect();
+    Some(Server {
+        base_url: url,
+        models,
+    })
 }
 
 #[cfg(test)]

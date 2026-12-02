@@ -1,6 +1,21 @@
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+
+static HTTP_CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+
+fn http_client() -> Result<&'static reqwest::Client, String> {
+    HTTP_CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .timeout(Duration::from_secs(180))
+                .build()
+                .map_err(|err| format!("cannot build http client: {err}"))
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Message {
@@ -60,10 +75,7 @@ impl Client {
 
     pub async fn chat(&self, messages: &[Message]) -> Result<String, String> {
         let endpoint = format!("{}/chat/completions", self.base_url.trim_end_matches('/'));
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(180))
-            .build()
-            .map_err(|err| format!("cannot build http client: {err}"))?;
+        let http = http_client()?;
         let response = http
             .post(&endpoint)
             .json(&serde_json::json!({

@@ -287,6 +287,7 @@ pub fn run_offline_card(state: &mut AppState, request: conjure_core::StyleCardRe
 pub fn spawn(handle: rune::AppHandle<AppState>) -> std::sync::mpsc::Sender<GenCommand> {
     let (tx, rx) = std::sync::mpsc::channel();
     let current = std::sync::Arc::new(std::sync::Mutex::new(None::<tokio::task::JoinHandle<()>>));
+    let discovery = std::sync::Arc::new(std::sync::Mutex::new(None::<tokio::task::JoinHandle<()>>));
     std::thread::spawn(move || {
         let Ok(rt) = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
@@ -295,7 +296,7 @@ pub fn spawn(handle: rune::AppHandle<AppState>) -> std::sync::mpsc::Sender<GenCo
             return;
         };
         for command in rx {
-            run(&rt, &handle, &current, command);
+            run(&rt, &handle, &current, &discovery, command);
         }
     });
     tx
@@ -305,26 +306,34 @@ fn run(
     rt: &tokio::runtime::Runtime,
     handle: &rune::AppHandle<AppState>,
     current: &std::sync::Arc<std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>>,
+    discovery: &std::sync::Arc<std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>>,
     command: GenCommand,
 ) {
     match command {
         GenCommand::Discover { custom_base_url } => {
-            let urls = discovery_urls(custom_base_url.as_deref());
-            let servers = rt.block_on(conjure_inference::discover(&urls));
-            let opencode = rt.block_on(conjure_inference::list_opencode_models(
-                &conjure_inference::opencode_bin(),
-            ));
-            let mut models = Vec::new();
-            for server in &servers {
-                for model in &server.models {
-                    models.push((server.base_url.clone(), model.clone()));
-                }
+            if let Some(join) = discovery.lock().unwrap().take() {
+                join.abort();
             }
-            let opencode_models = opencode.unwrap_or_default();
+            let urls = discovery_urls(custom_base_url.as_deref());
+            let bin = conjure_inference::opencode_bin();
             let handle = handle.clone();
-            handle.update(move |s, _| {
-                apply_discovery(&mut s.r#gen, models, opencode_models);
+            let join = rt.spawn(async move {
+                let (servers, opencode) = tokio::join!(
+                    conjure_inference::discover(&urls),
+                    conjure_inference::list_opencode_models(&bin),
+                );
+                let mut models = Vec::new();
+                for server in &servers {
+                    for model in &server.models {
+                        models.push((server.base_url.clone(), model.clone()));
+                    }
+                }
+                let opencode_models = opencode.unwrap_or_default();
+                handle.update(move |s, _| {
+                    apply_discovery(&mut s.r#gen, models, opencode_models);
+                });
             });
+            *discovery.lock().unwrap() = Some(join);
         }
         GenCommand::Start {
             run_id,

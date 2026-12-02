@@ -131,15 +131,47 @@ pub fn index_to_char(i: u8) -> char {
     }
 }
 
+const MAX_EXPAND_ERRORS: usize = 20;
+
+#[derive(Default)]
+struct ErrorCollector {
+    shown: Vec<String>,
+    total: usize,
+}
+
+impl ErrorCollector {
+    fn push(&mut self, msg: String) {
+        self.total += 1;
+        if self.shown.len() < MAX_EXPAND_ERRORS {
+            self.shown.push(msg);
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.total == 0
+    }
+
+    fn finish(mut self) -> String {
+        if self.total > MAX_EXPAND_ERRORS {
+            self.shown.push(format!(
+                "... and {} more error(s)",
+                self.total - MAX_EXPAND_ERRORS
+            ));
+        }
+        self.shown.join("\n")
+    }
+}
+
 fn expand_rows(
     rows: &[String],
     size: Dimensions,
     palette_len: usize,
     subject: &str,
     prefix: &str,
-) -> Result<Vec<u8>, String> {
+    errors: &mut ErrorCollector,
+) -> Vec<u8> {
     if rows.len() != size.h as usize {
-        return Err(format!(
+        errors.push(format!(
             "{} has {} rows, expected {}",
             subject,
             rows.len(),
@@ -150,7 +182,7 @@ fn expand_rows(
     for (r, row) in rows.iter().enumerate() {
         let n = row.chars().count();
         if n != size.w as usize {
-            return Err(format!(
+            errors.push(format!(
                 "{}row {} has {} chars, expected {}",
                 prefix, r, n, size.w
             ));
@@ -159,29 +191,37 @@ fn expand_rows(
             let i = match char_to_index(c) {
                 Some(i) => i,
                 None => {
-                    return Err(format!(
+                    errors.push(format!(
                         "{prefix}row {r} contains invalid char '{c}' — chars must be '0'-'9' or 'a'-'v'"
                     ));
+                    continue;
                 }
             };
             if i as usize >= palette_len {
-                return Err(format!(
+                errors.push(format!(
                     "{prefix}row {r} uses index {i} but palette has only {palette_len} colors — chars must be '0'-'{}'",
                     index_to_char(palette_len.saturating_sub(1) as u8)
                 ));
+                continue;
             }
-            pixels.push(i);
+            if errors.is_empty() {
+                pixels.push(i);
+            }
         }
     }
-    Ok(pixels)
+    pixels
 }
 
 pub fn expand(request: &AssetRequest, spec: &CompactSpec) -> Result<Vec<Asset>, String> {
     let card = &request.style_card;
     let palette_len = card.palette.len();
+    let mut errors = ErrorCollector::default();
     match (&request.kind, spec) {
         (AssetKind::Sprite { size }, CompactSpec::Sprite { rows }) => {
-            let pixels = expand_rows(rows, *size, palette_len, "sprite", "")?;
+            let pixels = expand_rows(rows, *size, palette_len, "sprite", "", &mut errors);
+            if !errors.is_empty() {
+                return Err(errors.finish());
+            }
             Ok(vec![Asset {
                 style_card_id: card.id.clone(),
                 width: size.w,
@@ -191,7 +231,7 @@ pub fn expand(request: &AssetRequest, spec: &CompactSpec) -> Result<Vec<Asset>, 
         }
         (AssetKind::Tileset { tile_size, count }, CompactSpec::Tileset { tiles }) => {
             if tiles.len() != *count {
-                return Err(format!(
+                errors.push(format!(
                     "tileset has {} tiles, expected {}",
                     tiles.len(),
                     count
@@ -201,13 +241,25 @@ pub fn expand(request: &AssetRequest, spec: &CompactSpec) -> Result<Vec<Asset>, 
             for (t, tile) in tiles.iter().enumerate() {
                 let subject = format!("tile {t}");
                 let prefix = format!("{subject}: ");
-                let pixels = expand_rows(tile, *tile_size, palette_len, &subject, &prefix)?;
-                assets.push(Asset {
-                    style_card_id: card.id.clone(),
-                    width: tile_size.w,
-                    height: tile_size.h,
-                    pixels,
-                });
+                let pixels = expand_rows(
+                    tile,
+                    *tile_size,
+                    palette_len,
+                    &subject,
+                    &prefix,
+                    &mut errors,
+                );
+                if errors.is_empty() {
+                    assets.push(Asset {
+                        style_card_id: card.id.clone(),
+                        width: tile_size.w,
+                        height: tile_size.h,
+                        pixels,
+                    });
+                }
+            }
+            if !errors.is_empty() {
+                return Err(errors.finish());
             }
             Ok(assets)
         }
