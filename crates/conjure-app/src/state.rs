@@ -141,8 +141,9 @@ impl GenPanel {
         self.card_prompt_edit = rune::TextEdit::new(&self.card_prompt);
     }
 
-    pub fn set_refine_prompt(&mut self, _prompt: impl Into<String>) {
-        todo!("stub")
+    pub fn set_refine_prompt(&mut self, prompt: impl Into<String>) {
+        self.refine_prompt = prompt.into();
+        self.refine_prompt_edit = rune::TextEdit::new(&self.refine_prompt);
     }
 }
 

@@ -193,20 +193,68 @@ pub fn run_offline(state: &mut AppState, request: AssetRequest) {
 }
 
 pub fn offline_refine_seed(
-    _request: &AssetRequest,
-    _previous: &conjure_core::CompactSpec,
-    _instruction: &str,
+    request: &AssetRequest,
+    previous: &conjure_core::CompactSpec,
+    instruction: &str,
 ) -> u64 {
-    todo!("stub")
+    let mut hash: u64 = offline_seed(request);
+    let prime: u64 = 0x100000001b3;
+    let mut feed = |bytes: &[u8]| {
+        for &b in bytes {
+            hash ^= u64::from(b);
+            hash = hash.wrapping_mul(prime);
+        }
+        hash ^= 0xff;
+        hash = hash.wrapping_mul(prime);
+    };
+    let prev_json = serde_json::to_string(previous).unwrap_or_default();
+    feed(prev_json.as_bytes());
+    feed(instruction.trim().as_bytes());
+    hash
 }
 
 pub fn run_offline_refine(
-    _state: &mut AppState,
-    _request: AssetRequest,
-    _previous: conjure_core::CompactSpec,
-    _instruction: &str,
+    state: &mut AppState,
+    request: AssetRequest,
+    previous: conjure_core::CompactSpec,
+    instruction: &str,
 ) {
-    todo!("stub")
+    if instruction.trim().is_empty() {
+        state.notice = Some("refine prompt is required".to_string());
+        return;
+    }
+    state.r#gen.run_id = state.r#gen.run_id.wrapping_add(1);
+    if let Some(tx) = &state.gen_tx {
+        let _ = tx.send(GenCommand::Cancel);
+    }
+    let assets = conjure_core::generate(
+        &request,
+        offline_refine_seed(&request, &previous, instruction),
+    );
+    let report = conjure_core::verify_request(&request, &assets);
+    state.r#gen.events = vec!["offline refine".to_string()];
+    state.r#gen.used_fallback = true;
+    if report.passed {
+        state.r#gen.state = RunState::Passed;
+        state.r#gen.events.push("passed".to_string());
+        state.r#gen.note = Some("offline mode: assets are deterministic placeholders".to_string());
+        stage_pending_assets(
+            state,
+            Generated {
+                request,
+                assets,
+                used_fallback: true,
+            },
+        );
+    } else {
+        state.r#gen.state = RunState::Failed;
+        state.r#gen.note = report
+            .errors
+            .first()
+            .map(|d| d.message.clone())
+            .or_else(|| Some("offline verification failed".to_string()));
+        state.r#gen.pending = None;
+    }
 }
 
 pub fn run_offline_card(state: &mut AppState, request: conjure_core::StyleCardRequest) {
@@ -284,7 +332,7 @@ fn run(
             model,
             base_url,
             request,
-            context: _,
+            context,
         } => {
             if let Some(join) = current.lock().unwrap().take() {
                 join.abort();
@@ -292,7 +340,11 @@ fn run(
             if provider == Provider::Offline {
                 handle.update(move |s, _| {
                     if s.r#gen.run_id == run_id {
-                        run_offline(s, request);
+                        if let Some(r) = context.refinement {
+                            run_offline_refine(s, request, r.previous, &r.instruction);
+                        } else {
+                            run_offline(s, request);
+                        }
                     }
                 });
                 return;
@@ -354,7 +406,9 @@ fn run(
             };
             let finish_handle = handle.clone();
             let join = rt.spawn(async move {
-                match conjure_agent::generate(&backend, &request, &opts).await {
+                match conjure_agent::generate_with_context(&backend, &request, &context, &opts)
+                    .await
+                {
                     Ok(result) => {
                         finish_handle.update(move |s, _| {
                             if s.r#gen.run_id != run_id {
