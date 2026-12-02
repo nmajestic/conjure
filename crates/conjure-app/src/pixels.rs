@@ -1,6 +1,8 @@
 use conjure_core::{Asset, StyleCard};
 
 const MISSING: [u8; 4] = [255, 0, 255, 255];
+pub const CHECKER_LIGHT: [u8; 4] = [68, 68, 76, 255];
+pub const CHECKER_DARK: [u8; 4] = [44, 44, 50, 255];
 
 /// Hard cap on composed preview pixels (1 << 24 = 16,777,216 px = 64 MiB RGBA).
 /// The export cap guards sheets; this guards the viewer. Like every other cap
@@ -17,16 +19,10 @@ pub struct Preview {
 }
 
 pub fn compose(asset: &Asset, card: &StyleCard, zoom: u32) -> Option<Preview> {
-    // All arithmetic in u64 before any u32 cast; passing the cap also bounds
-    // each dimension below 2^32, so the casts back down cannot truncate.
-    let w64 = (asset.width as u64) * zoom as u64;
-    let h64 = (asset.height as u64) * zoom as u64;
-    if w64 * h64 > MAX_PREVIEW_PIXELS {
-        return None;
-    }
-    let (w, h) = (w64 as u32, h64 as u32);
+    let w = asset.width.checked_mul(zoom)?;
+    let h = asset.height.checked_mul(zoom)?;
+    let rgba = compose_rgba(asset, card, zoom)?;
     let palette = palette_rgba(card);
-    let rgba = compose_buffer(asset, &palette, zoom);
     let pixels = rune::Pixels::new();
     pixels.set(w, h, rgba);
     Some(Preview {
@@ -38,7 +34,37 @@ pub fn compose(asset: &Asset, card: &StyleCard, zoom: u32) -> Option<Preview> {
     })
 }
 
-fn palette_rgba(card: &StyleCard) -> Vec<[u8; 4]> {
+pub fn compose_rgba(asset: &Asset, card: &StyleCard, zoom: u32) -> Option<Vec<u8>> {
+    let w = asset.width.checked_mul(zoom)?;
+    let h = asset.height.checked_mul(zoom)?;
+    let total = (w as u64).checked_mul(h as u64)?;
+    if total > MAX_PREVIEW_PIXELS {
+        return None;
+    }
+    let palette = palette_rgba(card);
+    let mut rgba = Vec::with_capacity((total as usize) * 4);
+    for py in 0..h {
+        let y = py / zoom;
+        for px in 0..w {
+            let x = px / zoom;
+            let index = asset.pixels[(y as usize) * asset.width as usize + x as usize] as usize;
+            let color = palette.get(index).copied().unwrap_or(MISSING);
+            let out = if color[3] == 0 {
+                if (px + py) % 2 == 0 {
+                    CHECKER_LIGHT
+                } else {
+                    CHECKER_DARK
+                }
+            } else {
+                color
+            };
+            rgba.extend_from_slice(&out);
+        }
+    }
+    Some(rgba)
+}
+
+pub fn palette_rgba(card: &StyleCard) -> Vec<[u8; 4]> {
     card.palette
         .iter()
         .enumerate()
@@ -47,22 +73,6 @@ fn palette_rgba(card: &StyleCard) -> Vec<[u8; 4]> {
             _ => color.rgb().map_or(MISSING, |[r, g, b]| [r, g, b, 255]),
         })
         .collect()
-}
-
-fn compose_buffer(asset: &Asset, palette: &[[u8; 4]], zoom: u32) -> Vec<u8> {
-    let mut rgba = Vec::new();
-    for y in 0..asset.height {
-        for _ in 0..zoom {
-            for x in 0..asset.width {
-                let index = asset.pixels[(y as usize) * asset.width as usize + x as usize] as usize;
-                let color = palette.get(index).copied().unwrap_or(MISSING);
-                for _ in 0..zoom {
-                    rgba.extend_from_slice(&color);
-                }
-            }
-        }
-    }
-    rgba
 }
 
 #[cfg(test)]
@@ -116,15 +126,14 @@ mod tests {
 
     #[test]
     fn exact_rgba_for_a_3x2_grid() {
-        let palette = palette_rgba(&card());
-        let rgba = compose_buffer(&asset(&[0, 1, 2, 2, 1, 0]), &palette, 1);
+        let rgba = compose_rgba(&asset(&[0, 1, 2, 2, 1, 0]), &card(), 1).unwrap();
         let expected: Vec<u8> = [
-            [0, 0, 0, 0],
+            CHECKER_LIGHT,
             [255, 0, 0, 255],
             [0, 255, 0, 255],
             [0, 255, 0, 255],
             [255, 0, 0, 255],
-            [0, 0, 0, 0],
+            CHECKER_DARK,
         ]
         .concat();
         assert_eq!(rgba, expected);
@@ -134,19 +143,28 @@ mod tests {
     fn index_zero_is_transparent() {
         let palette = palette_rgba(&card());
         assert_eq!(palette[0], [0, 0, 0, 0]);
-        let rgba = compose_buffer(&asset(&[0, 0, 0, 0, 0, 0]), &palette, 1);
-        assert_eq!(rgba, vec![0; 24]);
+        let rgba = compose_rgba(&asset(&[0, 0, 0, 0, 0, 0]), &card(), 1).unwrap();
+        let expected: Vec<u8> = [
+            CHECKER_LIGHT,
+            CHECKER_DARK,
+            CHECKER_LIGHT,
+            CHECKER_DARK,
+            CHECKER_LIGHT,
+            CHECKER_DARK,
+        ]
+        .concat();
+        assert_eq!(rgba, expected);
     }
 
     #[test]
     fn zoom_two_repeats_each_pixel_as_a_block() {
-        let palette = palette_rgba(&card());
-        let rgba = compose_buffer(&asset(&[1, 0, 0, 0, 0, 0]), &palette, 2);
+        let rgba = compose_rgba(&asset(&[1, 0, 0, 0, 0, 0]), &card(), 2).unwrap();
         assert_eq!(rgba.len(), 96);
-        let t = [0u8, 0, 0, 0];
-        let red = [255u8, 0, 0, 255];
+        let l = CHECKER_LIGHT;
+        let d = CHECKER_DARK;
+        let r = [255u8, 0, 0, 255];
         let expected: Vec<u8> = [
-            red, red, t, t, t, t, red, red, t, t, t, t, t, t, t, t, t, t, t, t, t, t, t, t,
+            r, r, l, d, l, d, r, r, d, l, d, l, l, d, l, d, l, d, d, l, d, l, d, l,
         ]
         .concat();
         assert_eq!(rgba, expected);
@@ -171,7 +189,7 @@ mod tests {
         bad.palette[1].hex = "#zzzzzz".into();
         let palette = palette_rgba(&bad);
         assert_eq!(palette[1], [255, 0, 255, 255]);
-        let rgba = compose_buffer(&asset(&[1, 1, 1, 1, 1, 1]), &palette, 1);
+        let rgba = compose_rgba(&asset(&[1, 1, 1, 1, 1, 1]), &bad, 1).unwrap();
         let expected: Vec<u8> = [[255u8, 0, 255, 255]; 6].concat();
         assert_eq!(rgba, expected);
     }
@@ -228,5 +246,28 @@ mod tests {
             pixels: vec![0u8; 4097 * 4096],
         };
         assert!(compose(&one_over, &card(), 1).is_none());
+    }
+
+    #[test]
+    fn overflowing_dimensions_return_none_without_panicking() {
+        let wide = Asset {
+            style_card_id: "card".into(),
+            width: u32::MAX,
+            height: 1,
+            pixels: Vec::new(),
+        };
+        assert!(compose(&wide, &card(), 2).is_none());
+        assert!(compose_rgba(&wide, &card(), 2).is_none());
+        assert!(compose(&wide, &card(), 1).is_none());
+
+        let tall = Asset {
+            style_card_id: "card".into(),
+            width: 1,
+            height: u32::MAX,
+            pixels: Vec::new(),
+        };
+        assert!(compose(&tall, &card(), 2).is_none());
+        assert!(compose_rgba(&tall, &card(), 2).is_none());
+        assert!(compose(&tall, &card(), 1).is_none());
     }
 }

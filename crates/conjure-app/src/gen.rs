@@ -9,6 +9,7 @@ use crate::state::{AppState, Generated, RunState};
 pub enum GenCommand {
     Discover,
     Start {
+        run_id: u64,
         provider: String,
         model: String,
         base_url: String,
@@ -93,13 +94,20 @@ fn run(
             });
         }
         GenCommand::Start {
+            run_id,
             provider,
             model,
             base_url,
             request,
         } => {
+            if let Some(join) = current.lock().unwrap().take() {
+                join.abort();
+            }
             if let Err(note) = provider_rule(&provider, &base_url) {
                 handle.update(move |s, _| {
+                    if s.r#gen.run_id != run_id {
+                        return;
+                    }
                     s.r#gen.note = Some(note);
                     s.r#gen.state = RunState::Failed;
                 });
@@ -115,7 +123,10 @@ fn run(
                     model.clone(),
                 )),
             };
-            handle.update(|s, _| {
+            handle.update(move |s, _| {
+                if s.r#gen.run_id != run_id {
+                    return;
+                }
                 s.r#gen.state = RunState::Running;
                 s.r#gen.events.clear();
                 s.r#gen.note = None;
@@ -129,6 +140,9 @@ fn run(
                     let line = event_line(event);
                     let engaged = matches!(event, conjure_agent::GenEvent::FallbackEngaged);
                     observer_handle.update(move |s, _| {
+                        if s.r#gen.run_id != run_id {
+                            return;
+                        }
                         s.r#gen.events.push(line);
                         if engaged {
                             s.r#gen.used_fallback = true;
@@ -144,6 +158,9 @@ fn run(
                 match conjure_agent::generate(&backend, &request, &opts).await {
                     Ok(result) => {
                         finish_handle.update(move |s, _| {
+                            if s.r#gen.run_id != run_id {
+                                return;
+                            }
                             s.r#gen.state = RunState::Passed;
                             s.r#gen.pending = Some(Generated {
                                 request,
@@ -160,6 +177,9 @@ fn run(
                     }
                     Err(e) => {
                         finish_handle.update(move |s, _| {
+                            if s.r#gen.run_id != run_id {
+                                return;
+                            }
                             s.r#gen.state = RunState::Failed;
                             s.r#gen.note = Some(format!("error: {e}"));
                         });
@@ -173,7 +193,9 @@ fn run(
                 join.abort();
             }
             handle.update(|s, _| {
-                s.r#gen.state = RunState::Idle;
+                if s.r#gen.state == RunState::Running {
+                    s.r#gen.state = RunState::Idle;
+                }
             });
         }
     }

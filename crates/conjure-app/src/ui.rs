@@ -1,11 +1,14 @@
 //! The app's view: the NoLibrary screen, the Browse screen (library list, preview,
 //! export panel) and the gen cockpit, all driven from [`crate::state::AppState`].
 
+use std::collections::HashMap;
+
 use conjure_core::style::Dimensions;
 use conjure_core::{AssetKind, AssetRequest};
 use rune::tok::{self, Theme, radius, type_};
 use rune::{
-    Color, Cx, El, FileDialogOptions, ScrollSpec, SurfaceFit, col, el, row, text, text_input,
+    Color, Cx, El, FileDialogOptions, ScrollSpec, SurfaceFit, col, el, row, spacer, text,
+    text_input,
 };
 
 use crate::r#gen::GenCommand;
@@ -60,18 +63,51 @@ fn step_u32(value: u32, delta: i32, max: u32) -> u32 {
     (value as i32 + delta).clamp(1, max as i32) as u32
 }
 
-/// The one stepper pair adjusts whichever fields the active kind owns.
-fn step_kind(delta: i32) -> impl Fn(&mut AppState) {
+fn preset_button(key: &str, label: &str, size: u32, t: Theme) -> El {
+    button(
+        key.to_string(),
+        label.to_string(),
+        false,
+        false,
+        t,
+        move |s: &mut AppState| {
+            let g = &mut s.r#gen;
+            if g.is_sprite {
+                g.sprite_w = size;
+                g.sprite_h = size;
+            } else {
+                g.tile_w = size;
+                g.tile_h = size;
+            }
+        },
+    )
+}
+
+fn step_w(delta: i32) -> impl Fn(&mut AppState) {
     move |s: &mut AppState| {
         let g = &mut s.r#gen;
         if g.is_sprite {
             g.sprite_w = step_u32(g.sprite_w, delta, 128);
-            g.sprite_h = step_u32(g.sprite_h, delta, 128);
         } else {
             g.tile_w = step_u32(g.tile_w, delta, 128);
-            g.tile_h = step_u32(g.tile_h, delta, 128);
-            g.tile_count = step_u32(g.tile_count, delta, 32);
         }
+    }
+}
+
+fn step_h(delta: i32) -> impl Fn(&mut AppState) {
+    move |s: &mut AppState| {
+        let g = &mut s.r#gen;
+        if g.is_sprite {
+            g.sprite_h = step_u32(g.sprite_h, delta, 128);
+        } else {
+            g.tile_h = step_u32(g.tile_h, delta, 128);
+        }
+    }
+}
+
+fn step_count(delta: i32) -> impl Fn(&mut AppState) {
+    move |s: &mut AppState| {
+        s.r#gen.tile_count = step_u32(s.r#gen.tile_count, delta, 32);
     }
 }
 
@@ -84,98 +120,271 @@ pub fn view(s: &AppState, _cx: &mut Cx<AppState>) -> El {
 }
 
 /// No store in the working directory: explain, and offer to create one.
+fn open_project_button(t: Theme) -> El {
+    text("open folder")
+        .font(type_::LABEL)
+        .color(t.text)
+        .key("open-project")
+        .role("button")
+        .label("open folder")
+        .focusable(true)
+        .px(10.0)
+        .py(5.0)
+        .radius(radius::SM)
+        .fill(t.control_track)
+        .on_press_tx(|_s: &mut AppState, tx: &mut rune::Tx| {
+            let options = FileDialogOptions {
+                title: "Open Conjure project folder".to_string(),
+                ..Default::default()
+            };
+            tx.open_folder(options, |s: &mut AppState, result, _| match result {
+                Ok(Some(dir)) => crate::store_io::open_project(s, &dir),
+                Ok(None) => {}
+                Err(e) => s.notice = Some(format!("error: {e}")),
+            });
+        })
+}
+
 fn no_library(s: &AppState, t: Theme) -> El {
-    let mut screen = col()
-        .key("no-library")
-        .w_full()
-        .h_full()
-        .center()
+    let mut card = col()
         .gap(12.0)
-        .fill(t.bg)
+        .padding(24.0)
+        .radius(radius::LG)
+        .fill(t.card)
+        .border(1.0, t.card_border)
         .child(
             text("No Conjure library found")
                 .font(type_::TITLE)
                 .color(t.text),
         )
         .child(
+            text(s.root.display().to_string())
+                .key("project-path")
+                .font(type_::MONO_CAPTION)
+                .color(t.text_secondary),
+        )
+        .child(
             text("no .conjure/ found (run conjure init)")
                 .font(type_::BODY)
                 .color(t.text_secondary),
         )
-        .child(button(
-            "initialize".to_string(),
-            "initialize library".to_string(),
-            false,
-            false,
-            t,
-            |s: &mut AppState| crate::store_io::initialize(s),
-        ));
+        .child(
+            row()
+                .gap(8.0)
+                .child(button(
+                    "initialize".to_string(),
+                    "initialize library".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| crate::store_io::initialize(s),
+                ))
+                .child(open_project_button(t)),
+        );
     if let Some(notice) = &s.notice {
-        screen = screen.child(
+        card = card.child(
             text(notice.clone())
+                .key("app-notice")
                 .font(type_::MONO_CAPTION)
                 .color(t.text_secondary),
         );
     }
-    screen
+    col()
+        .key("no-library")
+        .w_full()
+        .h_full()
+        .center()
+        .fill(t.bg)
+        .child(card)
 }
 
-/// The main window: the library list on the left, workbench on the right.
+/// The main window: header, optional global notice banner, and 3-pane studio body.
 fn browse(s: &AppState, t: Theme) -> El {
+    let header = row()
+        .key("studio-header")
+        .w_full()
+        .px(14.0)
+        .py(10.0)
+        .gap(12.0)
+        .items_center()
+        .fill(t.card)
+        .border_sides([0.0, 0.0, 1.0, 0.0], t.separator)
+        .child(text("Conjure").font(type_::TITLE).color(t.text))
+        .child(
+            text(s.root.display().to_string())
+                .key("project-path")
+                .font(type_::MONO_CAPTION)
+                .color(t.text_secondary),
+        )
+        .child(spacer())
+        .child(
+            text(format!(
+                "{} cards · {} assets",
+                s.cards.len(),
+                s.assets.len()
+            ))
+            .font(type_::MONO_CAPTION)
+            .color(t.text_secondary),
+        )
+        .child(open_project_button(t));
+
     let mut workbench = col()
         .key("workbench")
         .grow(1.0)
+        .h_full()
+        .min_w(0.0)
         .min_h(0.0)
-        .px(12.0)
-        .py(10.0)
+        .px(14.0)
+        .py(12.0)
         .gap(12.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
-        .child(preview_pane(s, t));
+        .child(
+            col()
+                .padding(12.0)
+                .radius(radius::MD)
+                .fill(t.card)
+                .border(1.0, t.card_border)
+                .child(preview_pane(s, t)),
+        );
     if !s.selection.is_empty() {
-        workbench = workbench.child(export_panel(s, t));
+        workbench = workbench.child(
+            col()
+                .padding(12.0)
+                .radius(radius::MD)
+                .fill(t.card)
+                .border(1.0, t.card_border)
+                .child(export_panel(s, t)),
+        );
     }
-    workbench = workbench.child(gen_cockpit(s, t));
-    row()
+
+    let body = row()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(library_panel(s, t))
+        .child(workbench)
+        .child(gen_cockpit(s, t));
+
+    let mut root = col()
         .key("browse")
         .w_full()
         .h_full()
         .fill(t.bg)
-        .child(library_panel(s, t))
-        .child(workbench)
+        .child(header);
+
+    if let Some(notice) = &s.notice {
+        root = root.child(
+            row()
+                .w_full()
+                .px(14.0)
+                .py(8.0)
+                .gap(8.0)
+                .items_center()
+                .fill(t.card)
+                .border_sides([0.0, 0.0, 1.0, 0.0], t.separator)
+                .child(
+                    text(notice.clone())
+                        .key("app-notice")
+                        .font(type_::MONO_CAPTION)
+                        .color(t.text)
+                        .grow(1.0),
+                )
+                .child(button(
+                    "app-notice-dismiss".to_string(),
+                    "dismiss".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| s.notice = None,
+                )),
+        );
+    }
+
+    root.child(body)
 }
 
 /// Cards, then (once one is chosen) the assets, in a scrolling column.
 fn library_panel(s: &AppState, t: Theme) -> El {
     let mut panel = col()
         .key("library")
-        .w(320.0)
+        .w(250.0)
         .h_full()
-        .px(8.0)
-        .py(8.0)
-        .gap(4.0)
+        .px(10.0)
+        .py(10.0)
+        .gap(6.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
+        .border_sides([0.0, 1.0, 0.0, 0.0], t.separator)
         .child(text("Cards").font(type_::SECTION).color(t.text_secondary));
     for card in &s.cards {
         let hash8 = hash8(&card.hash).to_string();
         let card_hash = card.hash.clone();
         let active = s.selected_card.as_deref() == Some(card.hash.as_str());
-        panel = panel.child(button(
-            format!("browse-card-{hash8}"),
-            format!("{} {} {hash8}", card.name, card.id),
-            active,
-            active,
-            t,
-            move |s: &mut AppState| crate::store_io::select_card(s, &card_hash),
-        ));
+        let mut dots = row().gap(3.0).items_center();
+        for rgba in card.palette.iter().take(6) {
+            dots = dots.child(
+                el().size(10.0, 10.0)
+                    .radius(2.0)
+                    .fill(srgb(*rgba))
+                    .border(1.0, t.separator),
+            );
+        }
+        panel = panel.child(
+            row()
+                .key(format!("browse-card-{hash8}"))
+                .role("button")
+                .label(card.name.clone())
+                .checked(active)
+                .focusable(true)
+                .gap(6.0)
+                .px(8.0)
+                .py(5.0)
+                .items_center()
+                .radius(radius::SM)
+                .fill(if active {
+                    tok::accent(0, true)
+                } else {
+                    t.control_track
+                })
+                .on_press(move |s: &mut AppState| crate::store_io::select_card(s, &card_hash))
+                .child(
+                    text(card.name.clone())
+                        .font(type_::LABEL)
+                        .color(if active { t.bg } else { t.text })
+                        .grow(1.0),
+                )
+                .child(dots),
+        );
     }
-    if s.selected_card.is_some() {
-        panel = panel.child(text("Assets").font(type_::SECTION).color(t.text_secondary));
-        for asset in &s.assets {
+    if !s.assets.is_empty() {
+        let visible: Vec<_> = match s.selected_card.as_deref() {
+            Some(selected_card) => s
+                .assets
+                .iter()
+                .filter(|a| a.card_hash == selected_card)
+                .collect(),
+            None => s.assets.iter().collect(),
+        };
+        panel = panel.child(
+            text(format!("Assets ({})", visible.len()))
+                .font(type_::SECTION)
+                .color(t.text_secondary),
+        );
+        let mut seen_hashes: HashMap<String, usize> = HashMap::new();
+        for asset in visible {
             let hash8 = hash8(&asset.hash).to_string();
+            let count = seen_hashes
+                .entry(hash8.clone())
+                .and_modify(|c| *c += 1)
+                .or_insert(0);
+            let key = if *count == 0 {
+                format!("browse-asset-{hash8}")
+            } else {
+                format!("browse-asset-{hash8}-{count}")
+            };
             let asset_hash = asset.hash.clone();
             let asset_name = asset.name.clone();
             let selected = s
@@ -183,7 +392,7 @@ fn library_panel(s: &AppState, t: Theme) -> El {
                 .iter()
                 .any(|(h, n)| h == &asset.hash && n == &asset.name);
             let mut row_el = row()
-                .key(format!("browse-asset-{hash8}"))
+                .key(key)
                 .role("row")
                 .label(format!(
                     "{} {} {}x{}",
@@ -384,16 +593,10 @@ fn export_panel(s: &AppState, t: Theme) -> El {
         .child(text("Export").font(type_::SECTION).color(t.text_secondary))
         .child(controls)
         .child(
-            text(
-                s.export
-                    .message
-                    .clone()
-                    .or_else(|| s.notice.clone())
-                    .unwrap_or_default(),
-            )
-            .key("export-result")
-            .font(type_::MONO_CAPTION)
-            .color(t.text_secondary),
+            text(s.export.message.clone().unwrap_or_default())
+                .key("export-result")
+                .font(type_::MONO_CAPTION)
+                .color(t.text_secondary),
         )
 }
 
@@ -402,10 +605,23 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
     let g = &s.r#gen;
     let mut cockpit = col()
         .key("gen")
+        .w(340.0)
+        .h_full()
+        .px(12.0)
+        .py(12.0)
         .gap(8.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .border_sides([1.0, 0.0, 0.0, 0.0], t.separator)
         .child(
             text("Generate")
                 .font(type_::SECTION)
+                .color(t.text_secondary),
+        )
+        .child(
+            text("Provider")
+                .font(type_::MONO_CAPTION)
                 .color(t.text_secondary),
         )
         .child(
@@ -489,13 +705,19 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
             },
         ));
     }
-    cockpit = cockpit.child(
-        models
-            .scroll(ScrollSpec {
-                stick_bottom: false,
-            })
-            .max_h(120.0),
-    );
+    cockpit = cockpit
+        .child(
+            text("Models")
+                .font(type_::MONO_CAPTION)
+                .color(t.text_secondary),
+        )
+        .child(
+            models
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
+                .max_h(120.0),
+        );
 
     let mut cards = row().key("gen-cards").gap(6.0);
     for card in &s.cards {
@@ -511,17 +733,120 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
             move |s: &mut AppState| s.r#gen.card_hash = Some(card_hash.clone()),
         ));
     }
-    cockpit = cockpit.child(cards.scroll_x());
+    cockpit = cockpit
+        .child(
+            text("Style card")
+                .font(type_::MONO_CAPTION)
+                .color(t.text_secondary),
+        )
+        .child(cards.scroll_x());
+
+    let (w_val, h_val) = if g.is_sprite {
+        (g.sprite_w, g.sprite_h)
+    } else {
+        (g.tile_w, g.tile_h)
+    };
+    let mut dims_row = row()
+        .key("gen-dims")
+        .gap(6.0)
+        .items_center()
+        .child(text("W").font(type_::MONO_CAPTION).color(t.text_secondary))
+        .child(button(
+            "gen-w-minus".to_string(),
+            "-".to_string(),
+            false,
+            false,
+            t,
+            step_w(-1),
+        ))
+        .child(
+            text(w_val.to_string())
+                .key("gen-w-value")
+                .font(type_::LABEL)
+                .color(t.text),
+        )
+        .child(button(
+            "gen-w-plus".to_string(),
+            "+".to_string(),
+            false,
+            false,
+            t,
+            step_w(1),
+        ))
+        .child(text("H").font(type_::MONO_CAPTION).color(t.text_secondary))
+        .child(button(
+            "gen-h-minus".to_string(),
+            "-".to_string(),
+            false,
+            false,
+            t,
+            step_h(-1),
+        ))
+        .child(
+            text(h_val.to_string())
+                .key("gen-h-value")
+                .font(type_::LABEL)
+                .color(t.text),
+        )
+        .child(button(
+            "gen-h-plus".to_string(),
+            "+".to_string(),
+            false,
+            false,
+            t,
+            step_h(1),
+        ));
+    if !g.is_sprite {
+        dims_row = dims_row
+            .child(
+                text("Count")
+                    .font(type_::MONO_CAPTION)
+                    .color(t.text_secondary),
+            )
+            .child(button(
+                "gen-count-minus".to_string(),
+                "-".to_string(),
+                false,
+                false,
+                t,
+                step_count(-1),
+            ))
+            .child(
+                text(g.tile_count.to_string())
+                    .key("gen-count-value")
+                    .font(type_::LABEL)
+                    .color(t.text),
+            )
+            .child(button(
+                "gen-count-plus".to_string(),
+                "+".to_string(),
+                false,
+                false,
+                t,
+                step_count(1),
+            ));
+    }
 
     cockpit = cockpit
         .child(
+            text("Asset name")
+                .font(type_::MONO_CAPTION)
+                .color(t.text_secondary),
+        )
+        .child(
             text_input(&g.name_edit, type_::BODY)
                 .key("gen-name")
+                .label("Asset name")
                 .single_line()
                 .on_edit(|s: &mut AppState| &mut s.r#gen.name_edit)
                 .on_input_change(|s: &mut AppState, _| {
                     s.r#gen.name = s.r#gen.name_edit.text.clone()
                 }),
+        )
+        .child(
+            text("Kind")
+                .font(type_::MONO_CAPTION)
+                .color(t.text_secondary),
         )
         .child(button(
             "gen-kind".to_string(),
@@ -536,35 +861,23 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
             |s: &mut AppState| s.r#gen.is_sprite = !s.r#gen.is_sprite,
         ))
         .child(
+            text("Size presets")
+                .font(type_::MONO_CAPTION)
+                .color(t.text_secondary),
+        )
+        .child(
             row()
-                .key("gen-dims")
                 .gap(6.0)
-                .child(button(
-                    "gen-size-minus".to_string(),
-                    "-".to_string(),
-                    false,
-                    false,
-                    t,
-                    step_kind(-1),
-                ))
-                .child(
-                    text(if g.is_sprite {
-                        format!("sprite {}×{}", g.sprite_w, g.sprite_h)
-                    } else {
-                        format!("tileset {}×{} ×{}", g.tile_w, g.tile_h, g.tile_count)
-                    })
-                    .font(type_::LABEL)
-                    .color(t.text),
-                )
-                .child(button(
-                    "gen-size-plus".to_string(),
-                    "+".to_string(),
-                    false,
-                    false,
-                    t,
-                    step_kind(1),
-                )),
-        );
+                .child(preset_button("gen-preset-8", "8×8", 8, t))
+                .child(preset_button("gen-preset-16", "16×16", 16, t))
+                .child(preset_button("gen-preset-32", "32×32", 32, t)),
+        )
+        .child(
+            text("Dimensions")
+                .font(type_::MONO_CAPTION)
+                .color(t.text_secondary),
+        )
+        .child(dims_row);
 
     // While a run is active only the cancel control shows; there is no run button.
     if g.state == RunState::Running {
@@ -575,6 +888,7 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
             false,
             t,
             |s: &mut AppState| {
+                s.r#gen.run_id = s.r#gen.run_id.wrapping_add(1);
                 if let Some(tx) = &s.gen_tx {
                     let _ = tx.send(GenCommand::Cancel);
                 }
@@ -653,7 +967,13 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                 .color(t.text_secondary),
         );
     }
-    cockpit.child(log.scroll(ScrollSpec { stick_bottom: true }).max_h(140.0))
+    cockpit
+        .child(
+            text("Events")
+                .font(type_::MONO_CAPTION)
+                .color(t.text_secondary),
+        )
+        .child(log.scroll(ScrollSpec { stick_bottom: true }).max_h(140.0))
 }
 
 /// Validate the panel, build the [`AssetRequest`] and dispatch the Start command.
@@ -710,7 +1030,9 @@ fn run_generate(s: &mut AppState) {
         style_card: card,
     };
     if let Some(tx) = &s.gen_tx {
+        s.r#gen.run_id = s.r#gen.run_id.wrapping_add(1);
         let _ = tx.send(GenCommand::Start {
+            run_id: s.r#gen.run_id,
             provider: s.r#gen.provider.clone(),
             model: s.r#gen.model.clone(),
             base_url: s.r#gen.base_url.clone(),

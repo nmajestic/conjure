@@ -14,6 +14,7 @@ pub struct CardRow {
     pub hash: String,
     pub id: String,
     pub name: String,
+    pub palette: Vec<[u8; 4]>,
 }
 
 pub struct AssetRow {
@@ -54,6 +55,7 @@ pub struct GenPanel {
     pub note: Option<String>,
     pub used_fallback: bool,
     pub pending: Option<Generated>,
+    pub run_id: u64,
 }
 
 pub struct Generated {
@@ -126,6 +128,7 @@ impl AppState {
                 note: None,
                 used_fallback: false,
                 pending: None,
+                run_id: 0,
             },
             gen_tx: None,
         };
