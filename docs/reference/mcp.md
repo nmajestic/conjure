@@ -42,7 +42,7 @@ Inputs and outputs are JSON using Conjure's own types (`StyleCard`,
 | Tool | Input | Output |
 |---|---|---|
 | `conjure_models` | none | `{"local_servers": [{"base_url", "models"}], "opencode_models", "opencode_error"}` |
-| `conjure_generate` | `request`, `provider` (`http` or `opencode`), `model`, `base_url` (http only, required), `max_repairs` (optional) | `{"assets", "repairs_used", "used_fallback"}` |
+| `conjure_generate` | `request`, `provider` (`http` or `opencode`), `model`, `base_url` (http only, required), `max_repairs` (optional), `reference_hashes` (optional), `refine_from` (optional), `refine_instruction` (optional) | `{"assets", "repairs_used", "used_fallback"}` |
 | `conjure_generate_card` | `prompt`, `provider` (`http`, `opencode`, or `offline`), `model` (required for `http`/`opencode`; refused for `offline`), `base_url` (required for `http`; refused for `opencode`/`offline`), `palette_size` (optional, `2..=32`), `tile_size` (optional, `{"w", "h"}`), `max_repairs` (optional) | `{"style_card", "repairs_used"}` |
 
 `conjure_models` succeeds with empty lists when nothing is running. A missing

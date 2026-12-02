@@ -67,8 +67,8 @@ conjure generate <request.json> <seed>
 conjure validate <request.json> <assets.json>
 conjure repair <request.json> <assets.json>
 conjure models
-conjure agent <request.json> --base-url <url> --model <id> [--prompt <text>]
-conjure agent <request.json> --provider opencode --model <id> [--prompt <text>]
+conjure agent <request.json> --base-url <url> --model <id> [--prompt <text>] [--reference <hash>...] [--from-assets <assets.json> --refine <text>]
+conjure agent <request.json> --provider opencode --model <id> [--prompt <text>] [--reference <hash>...] [--from-assets <assets.json> --refine <text>]
 conjure card-generate <prompt> --base-url <url> --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
 conjure card-generate <prompt> --provider opencode --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
 conjure card-generate <prompt> --provider offline [--palette-size <2-32>] [--tile-size <WxH>]
