@@ -28,3 +28,4 @@ n/a
 ## Approved test changes
 | Date | Test | Change | Why | Commit |
 |---|---|---|---|---|
+| 2026-12-02 | `assert_toolless_conjure_config` (`crates/conjure-inference/tests/opencode_any_project.rs`) | Validate `agents.conjure.permissions` as an array of `{action, resource, effect}` deny rules instead of a map | OpenCode v2 and `.opencode/opencode.json` use an array of permission rule objects; approved by user | `efcf29a` |
