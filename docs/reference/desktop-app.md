@@ -14,30 +14,45 @@ v1 targets Linux and needs a GPU session to start.
 
 ## Screens
 
+Both screens show the active project path and an **open folder** button in the
+header. Opening a folder with an existing `.conjure/` library loads it;
+opening an existing writable folder without `.conjure/` silently initializes
+`.conjure/` there and opens the studio. Switching projects cancels any active
+generation and clears the prior project's selection, preview, export message,
+and pending generation state.
+
 **No library.** Shown when no `.conjure/` is found. It explains why and offers
-**initialize library**, which does the same as `conjure init`. It never
-searches outside the project.
+**initialize library** (which does the same as `conjure init`) alongside **open
+folder** to switch to another directory.
 
-**Browse.** The library on the left: style cards (name and short hash) and
-assets (name, kind, size, short hash, tags). Selecting an asset opens the
-workbench:
+**Studio.** A 3-pane layout with a global notice banner directly below the
+header (always visible, whether or not an asset is selected):
 
-- **Preview:** a zoomable, pixel-exact render of the indices in the card's
-  palette, with index 0 transparent, plus the palette strip, dimensions and
-  hash.
-- **Export:** horizontal strip or grid (with a column count), scale 1–16, and
-  a folder picker. It writes the same PNG and manifest as `conjure export` for
-  the same inputs, and shows the CLI's exact error text when export is
-  refused. See [export.md](export.md).
-- **Generate:** described below.
+- **Library (left sidebar):** style cards (display name and mini palette
+  swatch) and assets (name, kind, size, short hash, tags). Selecting a style
+  card filters the asset list to that card and sets it as Generate's active
+  style card.
+- **Preview & Export (center canvas):**
+  - **Preview:** a zoomable (`1×`–`8×`, clamped at both ends), pixel-exact
+    render of the indices in the card's palette, with index `0` rendered over a
+    two-tone checkerboard transparency backdrop, plus the palette strip,
+    dimensions, and hash.
+  - **Export:** horizontal strip or grid (with a column count), scale 1–16, and
+    a folder picker. It writes the same PNG and manifest as `conjure export` for
+    the same inputs, and shows the CLI's exact error text when export is
+    refused. See [export.md](export.md).
+- **Generate (right panel):** described below.
 
 ## Generating
 
 1. Pick a provider: a discovered local server (HTTP) or OpenCode. **Refresh
    models** re-runs discovery. With no model available, generation is disabled
    and says why. Everything else still works.
-2. Pick an existing style card, a name, and either a sprite size or a tile size
-   and count. Style cards can't be created or edited in the app.
+2. Pick an existing style card (automatically synced when selecting a card in
+   the Library), a name, and either sprite dimensions (independent **Width** and
+   **Height** steppers) or tileset dimensions (independent **Width**,
+   **Height**, and **Count** steppers), with `8×8`, `16×16`, and `32×32` size
+   presets. Style cards can't be created or edited in the app.
 3. Run. Events appear in order as they happen: model call, spec parsed, verify
    failed (with the error count), repair turn N, fallback engaged, passed.
 4. When it passes, save the assets with one click. Saving works exactly like
