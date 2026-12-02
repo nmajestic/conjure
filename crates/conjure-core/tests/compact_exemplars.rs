@@ -7,16 +7,12 @@ fn test_style_card() -> StyleCard {
     StyleCard {
         id: "style-test".to_string(),
         name: "Test Style".to_string(),
-        palette: vec![
-            PaletteColor {
-                name: "transparent".to_string(),
-                hex: "#00000000".to_string(),
-            },
-            PaletteColor {
-                name: "white".to_string(),
-                hex: "#ffffffff".to_string(),
-            },
-        ],
+        palette: (0..32)
+            .map(|i| PaletteColor {
+                name: format!("c{i}"),
+                hex: format!("#{i:02x}{i:02x}{i:02x}"),
+            })
+            .collect(),
         grid: Grid {
             tile_size: Dimensions { w: 4, h: 4 },
             unit_scale: 1,
