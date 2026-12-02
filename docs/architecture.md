@@ -99,15 +99,16 @@ backends:
   (`8000`) on localhost and reads `/v1/models`. Any other OpenAI-compatible
   server works through `--base-url`.
 - **OpenCode:** runs `opencode run --format json --archived --model <id>
-  --agent conjure` as a subprocess, killed after 180 seconds, and reads the
-  reply from its JSON output. OpenCode owns all auth. Each repair turn resends
-  the whole conversation, since runs are stateless. The binary can be
-  overridden with `CONJURE_OPENCODE_BIN`.
+  --agent conjure --standalone` as a subprocess, killed after 180 seconds, and
+  reads the reply from its JSON output. OpenCode owns all auth. Each repair
+  turn resends the whole conversation, since runs are stateless. The binary can
+  be overridden with `CONJURE_OPENCODE_BIN`.
 
 The `conjure` OpenCode agent is defined in `.opencode/opencode.json` with every
-tool denied. OpenCode finds that file by searching upward from the working
-directory, so the OpenCode backend only works when run from inside this
-repository.
+tool denied. `conjure-inference` embeds that file at compile time and passes it
+inline via `OPENCODE_CONFIG_CONTENT` alongside `--standalone`, so the OpenCode
+backend works from any project directory without writing files or modifying a
+user's own OpenCode configuration.
 
 ## The desktop app at runtime
 

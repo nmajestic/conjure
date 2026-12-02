@@ -50,7 +50,7 @@ cargo run -p conjure-cli -- export <hash-prefix> --out build/
 cargo run -p conjure-app
 ```
 
-Generate with a model, through OpenCode (run from this repo) or a local server:
+Generate with a model, through OpenCode (works from any directory) or a local server:
 
 ```sh
 cargo run -p conjure-cli -- models

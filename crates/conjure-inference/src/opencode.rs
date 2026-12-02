@@ -7,7 +7,7 @@ use tokio::time::timeout;
 
 use crate::Message;
 
-pub const CONJURE_AGENT_CONFIG: &str = "";
+pub const CONJURE_AGENT_CONFIG: &str = include_str!("../../../.opencode/opencode.json");
 
 pub struct OpenCodeCli {
     pub bin: String,
@@ -47,7 +47,12 @@ impl OpenCodeCli {
                 .arg(&self.model)
                 .arg("--agent")
                 .arg("conjure")
-                .arg(&prompt);
+                .arg("--standalone")
+                .arg(&prompt)
+                .env("OPENCODE_CONFIG_CONTENT", CONJURE_AGENT_CONFIG);
+            if let Some(dir) = &self.working_dir {
+                cmd.current_dir(dir);
+            }
         })
         .await?;
 
@@ -104,20 +109,23 @@ pub async fn list_opencode_models(bin: &str) -> Result<Vec<String>, String> {
     list_opencode_models_with_timeout(bin, 30).await
 }
 
-pub async fn list_opencode_models_in_dir(
-    _bin: &str,
-    _working_dir: Option<&Path>,
-    _timeout_secs: u64,
-) -> Result<Vec<String>, String> {
-    todo!("not implemented")
-}
-
 pub async fn list_opencode_models_with_timeout(
     bin: &str,
     timeout_secs: u64,
 ) -> Result<Vec<String>, String> {
+    list_opencode_models_in_dir(bin, None, timeout_secs).await
+}
+
+pub async fn list_opencode_models_in_dir(
+    bin: &str,
+    working_dir: Option<&Path>,
+    timeout_secs: u64,
+) -> Result<Vec<String>, String> {
     let child = spawn_opencode(bin, |cmd| {
         cmd.arg("models");
+        if let Some(dir) = working_dir {
+            cmd.current_dir(dir);
+        }
     })
     .await?;
 
@@ -156,9 +164,9 @@ async fn spawn_opencode(
     // OpenCode waits for stdin EOF when stdin is not a tty, even if the
     // prompt was passed as argv. A parent whose stdin is an open pipe
     // (ssh, CI, an IDE) would otherwise hang until the run timeout.
-    // cwd and the parent env are inherited on purpose: OpenCode needs
-    // HOME/PATH and discovers project config from the working directory.
-    // No credential variables are injected; OpenCode owns auth.
+    // The parent env (HOME/PATH) is inherited on purpose; `chat` supplies
+    // the tool-less `conjure` agent config inline via OPENCODE_CONFIG_CONTENT
+    // without writing project files or injecting credentials (OpenCode owns auth).
     let mut last_busy = None;
     for attempt in 0..4 {
         let mut cmd = Command::new(bin);
