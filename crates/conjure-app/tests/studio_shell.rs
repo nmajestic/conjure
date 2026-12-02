@@ -317,7 +317,7 @@ fn ac6_checkerboard_transparency_and_clamped_zoom() {
         style_card_id: c.id.clone(),
         width: 2,
         height: 2,
-        pixels: vec![0, 1, 1, 0],
+        pixels: vec![0, 0, 1, 0],
     };
     let request = AssetRequest {
         name: "checker".into(),
@@ -336,9 +336,9 @@ fn ac6_checkerboard_transparency_and_clamped_zoom() {
     let rgba = pixels::compose_rgba(&asset, &c, 1).expect("compose_rgba should succeed");
     assert_eq!(rgba.len(), 2 * 2 * 4);
     assert_eq!(&rgba[0..4], &CHECKER_LIGHT);
-    assert_eq!(&rgba[4..8], &[0x12, 0x34, 0x56, 255]);
+    assert_eq!(&rgba[4..8], &CHECKER_DARK);
     assert_eq!(&rgba[8..12], &[0x12, 0x34, 0x56, 255]);
-    assert_eq!(&rgba[12..16], &CHECKER_DARK);
+    assert_eq!(&rgba[12..16], &CHECKER_LIGHT);
 
     let mut rt = runtime_for(&proj.0);
     rt.frame(0.0);
