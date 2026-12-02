@@ -14,15 +14,15 @@
 | plan | DONE | `plan DONE 6 tasks 3 waves scale=L` |
 | write-tests | DONE | `write-tests DONE 15 tests d19eb55` |
 | implement | DONE | `implement DONE 6 commits` |
-| verify | RUNNING | |
-| review | PENDING | |
+| verify | DONE | `verify PASS round 1` |
+| review | RUNNING | |
 | open-pr | PENDING | |
 
 ## Counters
 | Counter | Value |
 |---|---|
 | plan revisions | 0 |
-| verify rounds / consecutive fails | 0 / 0 |
+| verify rounds / consecutive fails | 1 / 0 |
 | review rounds / consecutive findings | 0 / 0 |
 | CI rounds / consecutive fails | 0 / 0 |
 
@@ -35,3 +35,4 @@
 | 2026-12-02T16:26:19Z | `implement BLOCKED T2 needs-test-change` | `user approval` |
 | 2026-12-02T16:27:55Z | `approved test fixture fixes df3e34f` | `implement` |
 | 2026-12-02T16:32:05Z | `implement DONE 6 commits` | `verify` |
+| 2026-12-02T16:32:55Z | `verify PASS round 1` | `review` |
