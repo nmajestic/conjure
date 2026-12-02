@@ -12,8 +12,8 @@
 |---|---|---|
 | spec | DONE | spec DONE feat/style-consistency-and-refinement scale=L |
 | plan | DONE | plan DONE 6 tasks 3 waves scale=L |
-| write-tests | RUNNING | |
-| implement | PENDING | |
+| write-tests | DONE | write-tests DONE 12 tests 60e3017 |
+| implement | RUNNING | |
 | verify | PENDING | |
 | review | PENDING | |
 | open-pr | PENDING | |
@@ -31,3 +31,4 @@
 |---|---|---|
 | 2026-12-02 | spec DONE feat/style-consistency-and-refinement scale=L | plan |
 | 2026-12-02 | plan DONE 6 tasks 3 waves scale=L | write-tests |
+| 2026-12-02 | write-tests DONE 12 tests 60e3017 | implement |
