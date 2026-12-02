@@ -7,8 +7,8 @@ use conjure_core::style::Dimensions;
 use conjure_core::{AssetKind, AssetRequest};
 use rune::tok::{self, Theme, radius, type_};
 use rune::{
-    Color, Cx, El, FileDialogOptions, ScrollSpec, SurfaceFit, col, el, row, spacer, text,
-    text_input,
+    Color, Cx, El, FileDialogOptions, ImageFilter, ScrollSpec, SurfaceFit, col, el, row, spacer,
+    text, text_input,
 };
 
 use crate::r#gen::GenCommand;
@@ -482,7 +482,8 @@ fn preview_pane(s: &AppState, t: Theme) -> El {
             el().key("preview")
                 .aspect_fit(p.w as f32 / p.h as f32)
                 .max_h(280.0)
-                .pixels_fit(&p.pixels, SurfaceFit::Fit),
+                .pixels_fit(&p.pixels, SurfaceFit::Fit)
+                .image_filter(ImageFilter::Nearest),
         )
         .child(
             text(format!("{}x{} at zoom ×{}", p.w, p.h, p.zoom))
