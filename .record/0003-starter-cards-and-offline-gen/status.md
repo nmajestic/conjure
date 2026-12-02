@@ -15,15 +15,15 @@
 | write-tests | DONE | `write-tests DONE 9 tests` |
 | implement | DONE | `implement DONE 3 commits` |
 | verify | DONE | `verify PASS round 1` |
-| review | RUNNING | |
-| open-pr | PENDING | |
+| review | DONE | `review PASS round 1` |
+| open-pr | RUNNING | |
 
 ## Counters
 | Counter | Value |
 |---|---|
 | plan revisions | 0 |
 | verify rounds / consecutive fails | 1 / 0 |
-| review rounds / consecutive findings | 0 / 0 |
+| review rounds / consecutive findings | 1 / 0 |
 | CI rounds / consecutive fails | 0 / 0 |
 
 ## Log
@@ -34,3 +34,4 @@
 | 2026-12-02T04:28:10-08:00 | `write-tests DONE 9 tests` | `implement` |
 | 2026-12-02T04:35:20-08:00 | `implement DONE 3 commits` | `verify` |
 | 2026-12-02T04:36:00-08:00 | `verify PASS round 1` | `review` |
+| 2026-12-02T04:36:55-08:00 | `review PASS round 1` | `open-pr` |
