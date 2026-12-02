@@ -13,8 +13,8 @@
 | spec | DONE | `spec DONE fix/reliability-and-bugfix-pack scale=M` |
 | plan | DONE | `plan DONE 4 tasks 1 wave scale=M` |
 | write-tests | DONE | `write-tests DONE 11 tests 8857f11` |
-| implement | RUNNING | |
-| verify | PENDING | |
+| implement | DONE | `implement DONE 4 commits` |
+| verify | RUNNING | |
 | review | PENDING | |
 | open-pr | PENDING | |
 
@@ -32,3 +32,4 @@
 | 2026-12-02 | `spec DONE fix/reliability-and-bugfix-pack scale=M` | `plan` |
 | 2026-12-02 | `plan DONE 4 tasks 1 wave scale=M` | `write-tests` |
 | 2026-12-02 | `write-tests DONE 11 tests 8857f11` | `implement` |
+| 2026-12-02 | `implement DONE 4 commits` | `verify` |
