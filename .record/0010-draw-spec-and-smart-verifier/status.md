@@ -7,5 +7,5 @@
 - **write-tests:** DONE (`8e9ead6`)
 - **implement:** DONE
 - **verify:** DONE
-- **review:** RUNNING
-- **open-pr:** PENDING
+- **review:** DONE
+- **open-pr:** RUNNING
