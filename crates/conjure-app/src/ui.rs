@@ -710,7 +710,9 @@ fn run_generate(s: &mut AppState) {
         style_card: card,
     };
     if let Some(tx) = &s.gen_tx {
+        s.r#gen.run_id = s.r#gen.run_id.wrapping_add(1);
         let _ = tx.send(GenCommand::Start {
+            run_id: s.r#gen.run_id,
             provider: s.r#gen.provider.clone(),
             model: s.r#gen.model.clone(),
             base_url: s.r#gen.base_url.clone(),

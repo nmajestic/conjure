@@ -2,43 +2,31 @@ use std::path::Path;
 
 use conjure_store::{ListFilter, Store, StoreError, Verification};
 
+use crate::r#gen::GenCommand;
 use crate::pixels;
-use crate::state::{AppState, AssetRow, CardRow, Screen};
+use crate::state::{AppState, AssetRow, CardRow, RunState, Screen};
 
 const ZOOM_STEPS: [u32; 4] = [1, 2, 4, 8];
 
-pub fn refresh(state: &mut AppState) {
-    let store = match open_store(state) {
-        Ok(store) => store,
-        Err(e) => {
-            state.notice = Some(e.to_string());
-            return;
-        }
-    };
-    let cards = match store.list_cards() {
-        Ok(cards) => cards,
-        Err(e) => {
-            state.notice = Some(e.to_string());
-            return;
-        }
-    };
-    let assets = match store.list_assets(&ListFilter { tag: None }) {
-        Ok(assets) => assets,
-        Err(e) => {
-            state.notice = Some(e.to_string());
-            return;
-        }
-    };
-    state.cards = cards
+fn load_library(store: &Store) -> Result<(Vec<CardRow>, Vec<AssetRow>), StoreError> {
+    let cards = store.list_cards()?;
+    let assets = store.list_assets(&ListFilter { tag: None })?;
+    let card_rows = cards
         .into_iter()
-        .map(|card| CardRow {
-            hash: card.hash,
-            id: card.id,
-            name: card.name,
-            palette: Vec::new(),
+        .map(|card| {
+            let palette = store
+                .load_card(&card.hash)
+                .map(|c| pixels::palette_rgba(&c))
+                .unwrap_or_default();
+            CardRow {
+                hash: card.hash,
+                id: card.id,
+                name: card.name,
+                palette,
+            }
         })
         .collect();
-    state.assets = assets
+    let asset_rows = assets
         .into_iter()
         .map(|asset| AssetRow {
             hash: asset.hash,
@@ -50,6 +38,26 @@ pub fn refresh(state: &mut AppState) {
             card_hash: asset.style_card_hash,
         })
         .collect();
+    Ok((card_rows, asset_rows))
+}
+
+pub fn refresh(state: &mut AppState) {
+    let store = match open_store(state) {
+        Ok(store) => store,
+        Err(e) => {
+            state.notice = Some(e.to_string());
+            return;
+        }
+    };
+    let (cards, assets) = match load_library(&store) {
+        Ok(lib) => lib,
+        Err(e) => {
+            state.notice = Some(e.to_string());
+            return;
+        }
+    };
+    state.cards = cards;
+    state.assets = assets;
     state.screen = Screen::Browse;
 }
 
@@ -58,11 +66,53 @@ pub fn initialize(state: &mut AppState) {
         state.notice = Some(format!("error: {e}"));
         return;
     }
+    state.notice = None;
     refresh(state);
 }
 
-pub fn open_project(_state: &mut AppState, _dir: &Path) {
-    todo!("not implemented")
+pub fn open_project(state: &mut AppState, dir: &Path) {
+    let store_res = if dir.join(".conjure").exists() {
+        Store::open(dir)
+    } else {
+        Store::create(dir)
+    };
+    let store = match store_res {
+        Ok(store) => store,
+        Err(e) => {
+            state.notice = Some(format!("error: {e}"));
+            return;
+        }
+    };
+    let (cards, assets) = match load_library(&store) {
+        Ok(lib) => lib,
+        Err(e) => {
+            state.notice = Some(format!("error: {e}"));
+            return;
+        }
+    };
+
+    state.r#gen.run_id = state.r#gen.run_id.wrapping_add(1);
+    if state.r#gen.state == RunState::Running
+        && let Some(tx) = &state.gen_tx
+    {
+        let _ = tx.send(GenCommand::Cancel);
+    }
+
+    state.root = dir.to_path_buf();
+    state.screen = Screen::Browse;
+    state.notice = None;
+    state.cards = cards;
+    state.assets = assets;
+    state.selected_card = None;
+    state.selection.clear();
+    state.preview = None;
+    state.export.message = None;
+    state.r#gen.card_hash = None;
+    state.r#gen.state = RunState::Idle;
+    state.r#gen.events.clear();
+    state.r#gen.note = None;
+    state.r#gen.used_fallback = false;
+    state.r#gen.pending = None;
 }
 
 pub fn select(state: &mut AppState, hash: &str, name: &str) {
@@ -97,7 +147,8 @@ pub fn select(state: &mut AppState, hash: &str, name: &str) {
         }
     };
     state.selection = vec![(hash.to_string(), name.to_string())];
-    state.selected_card = Some(card_hash);
+    state.selected_card = Some(card_hash.clone());
+    state.r#gen.card_hash = Some(card_hash);
     match pixels::compose(&asset, &card, state.zoom) {
         Some(preview) => state.preview = Some(preview),
         None => {
@@ -112,6 +163,7 @@ pub fn select(state: &mut AppState, hash: &str, name: &str) {
 
 pub fn select_card(state: &mut AppState, card_hash: &str) {
     state.selected_card = Some(card_hash.to_string());
+    state.r#gen.card_hash = Some(card_hash.to_string());
     state.selection.clear();
     state.preview = None;
 }
@@ -121,7 +173,7 @@ pub fn zoom(state: &mut AppState, delta: i32) {
         .iter()
         .position(|&z| z == state.zoom)
         .unwrap_or(0);
-    let next = (position as i32 + delta).rem_euclid(ZOOM_STEPS.len() as i32) as usize;
+    let next = (position as i32 + delta).clamp(0, ZOOM_STEPS.len() as i32 - 1) as usize;
     state.zoom = ZOOM_STEPS[next];
     let Some((hash, _name)) = state.selection.last().cloned() else {
         return;
@@ -570,11 +622,20 @@ mod tests {
         assert_eq!(state.zoom, 8);
         assert_eq!(state.preview.as_ref().unwrap().w, 16);
         zoom(&mut state, 1);
+        assert_eq!(state.zoom, 8);
+        assert_eq!(state.preview.as_ref().unwrap().w, 16);
+        zoom(&mut state, -1);
+        assert_eq!(state.zoom, 4);
+        assert_eq!(state.preview.as_ref().unwrap().w, 8);
+        zoom(&mut state, -1);
+        assert_eq!(state.zoom, 2);
+        assert_eq!(state.preview.as_ref().unwrap().w, 4);
+        zoom(&mut state, -1);
         assert_eq!(state.zoom, 1);
         assert_eq!(state.preview.as_ref().unwrap().w, 2);
         zoom(&mut state, -1);
-        assert_eq!(state.zoom, 8);
-        assert_eq!(state.preview.as_ref().unwrap().w, 16);
+        assert_eq!(state.zoom, 1);
+        assert_eq!(state.preview.as_ref().unwrap().w, 2);
     }
 
     #[test]
