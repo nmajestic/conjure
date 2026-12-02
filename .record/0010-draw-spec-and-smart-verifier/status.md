@@ -12,8 +12,8 @@
 |---|---|---|
 | spec | DONE | `spec DONE feat/draw-spec-and-smart-verifier scale=L` |
 | plan | DONE | `plan DONE 5 tasks 3 waves scale=L` |
-| write-tests | RUNNING | |
-| implement | PENDING | |
+| write-tests | DONE | `write-tests DONE 10 tests 8e9ead6` |
+| implement | RUNNING | |
 | verify | PENDING | |
 | review | PENDING | |
 | open-pr | PENDING | |
@@ -31,3 +31,4 @@
 |---|---|---|
 | 2026-12-02 | `spec DONE feat/draw-spec-and-smart-verifier scale=L` | `plan` |
 | 2026-12-02 | `plan DONE 5 tasks 3 waves scale=L` | `write-tests` |
+| 2026-12-02 | `write-tests DONE 10 tests 8e9ead6` | `implement` |
