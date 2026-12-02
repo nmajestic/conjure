@@ -11,8 +11,8 @@
 | Stage | State | Last receipt |
 |---|---|---|
 | spec | DONE | `spec DONE feat/studio-shell-and-controls scale=M` |
-| plan | RUNNING | |
-| write-tests | PENDING | |
+| plan | DONE | `plan DONE 3 tasks 2 waves scale=M` |
+| write-tests | RUNNING | |
 | implement | PENDING | |
 | verify | PENDING | |
 | review | PENDING | |
@@ -30,3 +30,4 @@
 | Time | Receipt | Next |
 |---|---|---|
 | 2026-12-02T02:16:41-08:00 | `spec DONE feat/studio-shell-and-controls scale=M` | `plan` |
+| 2026-12-02T02:26:24-08:00 | `plan DONE 3 tasks 2 waves scale=M` | `write-tests` |
