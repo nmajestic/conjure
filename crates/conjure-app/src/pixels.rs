@@ -19,8 +19,8 @@ pub struct Preview {
 }
 
 pub fn compose(asset: &Asset, card: &StyleCard, zoom: u32) -> Option<Preview> {
-    let w = asset.width * zoom;
-    let h = asset.height * zoom;
+    let w = asset.width.checked_mul(zoom)?;
+    let h = asset.height.checked_mul(zoom)?;
     let rgba = compose_rgba(asset, card, zoom)?;
     let palette = palette_rgba(card);
     let pixels = rune::Pixels::new();
@@ -35,17 +35,14 @@ pub fn compose(asset: &Asset, card: &StyleCard, zoom: u32) -> Option<Preview> {
 }
 
 pub fn compose_rgba(asset: &Asset, card: &StyleCard, zoom: u32) -> Option<Vec<u8>> {
-    // All arithmetic in u64 before any u32 cast; passing the cap also bounds
-    // each dimension below 2^32, so the casts back down cannot truncate.
-    let w64 = (asset.width as u64) * zoom as u64;
-    let h64 = (asset.height as u64) * zoom as u64;
-    if w64 * h64 > MAX_PREVIEW_PIXELS {
+    let w = asset.width.checked_mul(zoom)?;
+    let h = asset.height.checked_mul(zoom)?;
+    let total = (w as u64).checked_mul(h as u64)?;
+    if total > MAX_PREVIEW_PIXELS {
         return None;
     }
     let palette = palette_rgba(card);
-    let mut rgba = Vec::with_capacity((w64 * h64 * 4) as usize);
-    let w = w64 as u32;
-    let h = h64 as u32;
+    let mut rgba = Vec::with_capacity((total as usize) * 4);
     for py in 0..h {
         let y = py / zoom;
         for px in 0..w {
@@ -249,5 +246,28 @@ mod tests {
             pixels: vec![0u8; 4097 * 4096],
         };
         assert!(compose(&one_over, &card(), 1).is_none());
+    }
+
+    #[test]
+    fn overflowing_dimensions_return_none_without_panicking() {
+        let wide = Asset {
+            style_card_id: "card".into(),
+            width: u32::MAX,
+            height: 1,
+            pixels: Vec::new(),
+        };
+        assert!(compose(&wide, &card(), 2).is_none());
+        assert!(compose_rgba(&wide, &card(), 2).is_none());
+        assert!(compose(&wide, &card(), 1).is_none());
+
+        let tall = Asset {
+            style_card_id: "card".into(),
+            width: 1,
+            height: u32::MAX,
+            pixels: Vec::new(),
+        };
+        assert!(compose(&tall, &card(), 2).is_none());
+        assert!(compose_rgba(&tall, &card(), 2).is_none());
+        assert!(compose(&tall, &card(), 1).is_none());
     }
 }
