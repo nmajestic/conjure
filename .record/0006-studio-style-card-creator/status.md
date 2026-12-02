@@ -3,16 +3,16 @@
 - **Run:** 0006-studio-style-card-creator
 - **Branch:** feat/studio-style-card-creator
 - **Scale:** M
-- **State:** WAITING
-- **Waiting on:** plan approval
+- **State:** RUNNING
+- **Waiting on:** —
 - **PR:** —
 
 ## Stages
 | Stage | State | Last receipt |
 |---|---|---|
 | spec | DONE | `spec DONE feat/studio-style-card-creator scale=M` |
-| plan | WAITING | draft ready for approval |
-| write-tests | PENDING | |
+| plan | DONE | `plan DONE 3 tasks 2 waves scale=M` |
+| write-tests | RUNNING | |
 | implement | PENDING | |
 | verify | PENDING | |
 | review | PENDING | |
@@ -30,3 +30,4 @@
 | Time | Receipt | Next |
 |---|---|---|
 | 2026-12-02T16:43:47Z | `spec DONE feat/studio-style-card-creator scale=M` | `plan` |
+| 2026-12-02T16:45:04Z | `plan DONE 3 tasks 2 waves scale=M` | `write-tests` |
