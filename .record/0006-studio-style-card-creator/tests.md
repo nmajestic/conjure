@@ -32,3 +32,4 @@ n/a
 ## Approved test changes
 | Date | Test | Change | Why | Commit |
 |---|---|---|---|---|
+| 2026-12-02 | `crates/conjure-app/tests/style_card_creator.rs` | Fix `sample_card_json` `tile_size`, wire `r#gen::spawn` in `ac3`, use `browse-card-`/`browse-asset-` keys in `ac5`, and call `rt.invalidate()` before `rt.frame()` after direct state mutations | Fixture format/wiring mismatch with `StyleCard`, `App` runner, and Rune `Runtime` invalidation | `b16f4c9` |
