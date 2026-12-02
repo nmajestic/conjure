@@ -11,8 +11,8 @@
 | Stage | State | Last receipt |
 |---|---|---|
 | spec | DONE | `spec DONE feat/opencode-any-project scale=S` |
-| plan | RUNNING | |
-| write-tests | PENDING | |
+| plan | DONE | `plan DONE 1 tasks 1 waves scale=S` |
+| write-tests | RUNNING | |
 | implement | PENDING | |
 | verify | PENDING | |
 | review | PENDING | |
@@ -30,3 +30,4 @@
 | Time | Receipt | Next |
 |---|---|---|
 | 2026-12-02T00:15:00-08:00 | `spec DONE feat/opencode-any-project scale=S` | `plan` |
+| 2026-12-02T00:43:15-08:00 | `plan DONE 1 tasks 1 waves scale=S` | `write-tests` |
