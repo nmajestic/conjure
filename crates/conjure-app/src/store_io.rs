@@ -191,6 +191,18 @@ pub fn select_card(state: &mut AppState, card_hash: &str) {
     state.preview = None;
 }
 
+pub fn select_gen_card(_state: &mut AppState, _card_hash: &str) {
+    todo!("stub")
+}
+
+pub fn select_pending_tile(_state: &mut AppState, _index: usize) {
+    todo!("stub")
+}
+
+pub fn discard_generated(_state: &mut AppState) {
+    todo!("stub")
+}
+
 pub fn zoom(state: &mut AppState, delta: i32) {
     let position = ZOOM_STEPS
         .iter()
@@ -498,6 +510,7 @@ mod tests {
     fn sprite_request(name: &str, width: u32, height: u32) -> AssetRequest {
         AssetRequest {
             name: name.into(),
+            prompt: None,
             kind: AssetKind::Sprite {
                 size: Dimensions {
                     w: width,
@@ -511,6 +524,7 @@ mod tests {
     fn tileset_request(count: usize) -> AssetRequest {
         AssetRequest {
             name: "floor".into(),
+            prompt: None,
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 2, h: 2 },
                 count,

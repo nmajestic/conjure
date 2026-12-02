@@ -153,6 +153,7 @@ mod tests {
     fn sprite_request(palette_len: usize, w: u32, h: u32) -> AssetRequest {
         AssetRequest {
             name: "hero".to_string(),
+            prompt: None,
             kind: AssetKind::Sprite {
                 size: Dimensions { w, h },
             },
@@ -163,6 +164,7 @@ mod tests {
     fn tileset_request(palette_len: usize, w: u32, h: u32, count: usize) -> AssetRequest {
         AssetRequest {
             name: "floor".to_string(),
+            prompt: None,
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w, h },
                 count,

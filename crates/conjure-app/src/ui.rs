@@ -1490,6 +1490,7 @@ fn run_generate(s: &mut AppState) {
     };
     let request = AssetRequest {
         name,
+        prompt: None,
         kind,
         style_card: card,
     };

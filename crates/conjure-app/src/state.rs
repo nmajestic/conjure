@@ -68,8 +68,11 @@ pub struct GenPanel {
     pub models: Vec<(String, String)>,
     pub opencode_models: Vec<String>,
     pub card_hash: Option<String>,
+    pub prompt: String,
+    pub prompt_edit: rune::TextEdit,
     pub name: String,
     pub name_edit: rune::TextEdit,
+    pub name_custom: bool,
     pub is_sprite: bool,
     pub sprite_w: u32,
     pub sprite_h: u32,
@@ -87,6 +90,8 @@ pub struct GenPanel {
     pub note: Option<String>,
     pub used_fallback: bool,
     pub pending: Option<Generated>,
+    pub pending_tile: usize,
+    pub pending_preview: Option<Preview>,
     pub run_id: u64,
 }
 
@@ -98,6 +103,18 @@ impl GenPanel {
     pub fn set_base_url(&mut self, url: impl Into<String>) {
         self.base_url = url.into();
         self.base_url_edit = rune::TextEdit::new(&self.base_url);
+    }
+
+    pub fn set_prompt(&mut self, _prompt: impl Into<String>) {
+        todo!("stub")
+    }
+
+    pub fn set_name(&mut self, _name: impl Into<String>) {
+        todo!("stub")
+    }
+
+    pub fn sync_dims_from_card(&mut self, _card: &conjure_core::StyleCard) {
+        todo!("stub")
     }
 
     pub fn set_card_prompt(&mut self, prompt: impl Into<String>) {
@@ -165,8 +182,11 @@ impl AppState {
                 models: Vec::new(),
                 opencode_models: Vec::new(),
                 card_hash: None,
+                prompt: String::new(),
+                prompt_edit: rune::TextEdit::new(""),
                 name: String::new(),
                 name_edit: rune::TextEdit::new(""),
+                name_custom: false,
                 is_sprite: false,
                 sprite_w: 16,
                 sprite_h: 16,
@@ -184,6 +204,8 @@ impl AppState {
                 note: None,
                 used_fallback: false,
                 pending: None,
+                pending_tile: 0,
+                pending_preview: None,
                 run_id: 0,
             },
             gen_tx: None,

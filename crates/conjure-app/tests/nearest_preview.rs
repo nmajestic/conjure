@@ -111,6 +111,7 @@ fn seed_sprite_store(root: &Path, width: u32, height: u32, pixels: Vec<u8>) -> S
     };
     let request = AssetRequest {
         name: "test-sprite".into(),
+        prompt: None,
         kind: AssetKind::Sprite {
             size: Dimensions {
                 w: width,

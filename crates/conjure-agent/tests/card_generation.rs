@@ -95,6 +95,7 @@ async fn ac1_asset_prompt_includes_style_notes() {
             size: Dimensions { w: 16, h: 16 },
         },
         name: "brass-lantern".to_string(),
+        prompt: None,
         style_card: card,
     };
 

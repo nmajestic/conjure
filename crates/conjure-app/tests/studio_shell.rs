@@ -71,6 +71,7 @@ fn card(id: &str, name: &str, fg_hex: &str) -> StyleCard {
 fn seed_asset(store: &Store, style_card: &StyleCard, name: &str, w: u32, h: u32) -> Vec<String> {
     let request = AssetRequest {
         name: name.into(),
+        prompt: None,
         kind: AssetKind::Sprite {
             size: Dimensions { w, h },
         },
@@ -200,6 +201,7 @@ fn ac3_switch_project_cancels_running_generation_and_clears_pending() {
     state.r#gen.note = Some("running".into());
     let req = AssetRequest {
         name: "pending_sprite".into(),
+        prompt: None,
         kind: AssetKind::Sprite {
             size: Dimensions { w: 8, h: 8 },
         },
@@ -322,6 +324,7 @@ fn ac6_checkerboard_transparency_and_clamped_zoom() {
     };
     let request = AssetRequest {
         name: "checker".into(),
+        prompt: None,
         kind: AssetKind::Sprite {
             size: Dimensions { w: 2, h: 2 },
         },
@@ -460,6 +463,7 @@ fn e2_identical_pixels_under_two_names_render_distinct_selectable_rows() {
     };
     let req_a = AssetRequest {
         name: "floor_a".into(),
+        prompt: None,
         kind: AssetKind::Sprite {
             size: Dimensions { w: 4, h: 4 },
         },
@@ -467,6 +471,7 @@ fn e2_identical_pixels_under_two_names_render_distinct_selectable_rows() {
     };
     let req_b = AssetRequest {
         name: "floor_b".into(),
+        prompt: None,
         kind: AssetKind::Sprite {
             size: Dimensions { w: 4, h: 4 },
         },

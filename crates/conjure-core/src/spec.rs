@@ -12,8 +12,24 @@ pub enum AssetKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssetRequest {
     pub name: String,
+    #[serde(default)]
+    pub prompt: Option<String>,
     pub kind: AssetKind,
     pub style_card: StyleCard,
+}
+
+impl AssetRequest {
+    pub fn effective_prompt(&self) -> Option<&str> {
+        todo!("stub")
+    }
+}
+
+pub fn normalize_prompt(_raw: Option<String>) -> Option<String> {
+    todo!("stub")
+}
+
+pub fn slugify_asset_name(_prompt: &str) -> String {
+    todo!("stub")
 }
 
 #[cfg(test)]
@@ -59,6 +75,7 @@ mod tests {
 
         let request = AssetRequest {
             name: "demo".into(),
+            prompt: None,
             kind,
             style_card: test_style_card(),
         };

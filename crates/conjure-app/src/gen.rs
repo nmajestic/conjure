@@ -139,6 +139,10 @@ pub fn offline_seed(request: &AssetRequest) -> u64 {
     hash
 }
 
+pub fn stage_pending_assets(_state: &mut AppState, _generated: Generated) {
+    todo!("stub")
+}
+
 pub fn run_offline(state: &mut AppState, request: AssetRequest) {
     state.r#gen.run_id = state.r#gen.run_id.wrapping_add(1);
     if let Some(tx) = &state.gen_tx {

@@ -727,6 +727,7 @@ mod tests {
             .collect();
         AssetRequest {
             name: "hero".to_string(),
+            prompt: None,
             kind: AssetKind::Sprite {
                 size: Dimensions { w: 4, h: 4 },
             },
@@ -1404,6 +1405,7 @@ mod tests {
         for size in [3072u32, 4096] {
             let request = AssetRequest {
                 name: format!("huge-{size}"),
+                prompt: None,
                 kind: AssetKind::Sprite {
                     size: Dimensions { w: size, h: size },
                 },

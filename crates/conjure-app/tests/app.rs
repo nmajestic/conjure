@@ -177,6 +177,7 @@ fn demo_card() -> StyleCard {
 fn demo_request() -> AssetRequest {
     AssetRequest {
         name: "demo".into(),
+        prompt: None,
         kind: AssetKind::Sprite {
             size: Dimensions { w: 16, h: 16 },
         },
