@@ -32,3 +32,4 @@
 | 2026-12-02T04:22:00-08:00 | `spec DONE feat/starter-cards-and-offline-gen scale=M` | `plan` |
 | 2026-12-02T04:25:50-08:00 | `plan DONE 3 tasks 2 waves scale=M` | `write-tests` |
 | 2026-12-02T04:28:10-08:00 | `write-tests DONE 9 tests` | `implement` |
+| 2026-12-02T04:35:20-08:00 | `implement DONE 3 commits` | `verify` |
