@@ -34,4 +34,4 @@ n/a
 ## Approved test changes
 | Date | Test | Change | Why | Commit |
 |---|---|---|---|---|
-| — | — | — | — | — |
+| 2026-12-02 | `starter_and_offline` (`crates/conjure-app/tests/starter_and_offline.rs`) | Initialize `Store::create(&dir)` in `temp_root`, wire `gen_tx` + JSON headless script in `ac4`/`e2`, and seed `"no local model servers and no opencode models found"` in `ac5` | Fixture setup bugs prevented `Screen::Browse` and headless `GenCommand::Discover`; approved by user | `337e530` |
