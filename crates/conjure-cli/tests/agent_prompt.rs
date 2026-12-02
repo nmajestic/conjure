@@ -144,14 +144,12 @@ fn spawn_mock_http(
 fn ac2_cli_agent_prompt_flag_overrides_request_prompt() {
     let dir = temp_dir("ac2");
     let req_path = write_request_json(&dir, "old prompt");
-    let asset_json = serde_json::json!([{
-        "style_card_id": "test-card",
-        "width": 2,
-        "height": 2,
-        "pixels": [0, 1, 1, 0]
-    }])
+    let spec_json = serde_json::json!({
+        "type": "sprite",
+        "rows": ["01", "10"]
+    })
     .to_string();
-    let (base_url, _count, bodies, handle) = spawn_mock_http(asset_json);
+    let (base_url, _count, bodies, handle) = spawn_mock_http(spec_json);
 
     let out = cli()
         .arg("agent")

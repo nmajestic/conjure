@@ -60,19 +60,12 @@ fn first_text(result: &CallToolResult) -> String {
 
 fn sample_compact_spec_json() -> String {
     json!({
-        "id": "crystal-lantern",
-        "kind": "sprite",
-        "size": { "w": 4, "h": 4 },
-        "legend": {
-            ".": null,
-            "o": "ink",
-            "g": "moss"
-        },
+        "type": "sprite",
         "rows": [
-            ".oo.",
-            "oggo",
-            "oggo",
-            ".oo."
+            "0110",
+            "1221",
+            "1221",
+            "0110"
         ]
     })
     .to_string()
@@ -126,10 +119,20 @@ async fn ac2_mcp_conjure_generate_passes_request_prompt_to_model() {
         first_text(&res)
     );
     let body: serde_json::Value = serde_json::from_str(&first_text(&res)).expect("valid json");
-    let assets = body["assets"].as_array().expect("assets array");
+    assert_eq!(body["used_fallback"].as_bool(), Some(false));
+    let assets: Vec<conjure_core::Asset> =
+        serde_json::from_value(body["assets"].clone()).expect("valid assets");
     assert!(!assets.is_empty(), "expected at least one returned asset");
+    let request = conjure_core::AssetRequest {
+        name: "crystal-lantern".to_string(),
+        kind: conjure_core::AssetKind::Sprite {
+            size: conjure_core::Dimensions { w: 4, h: 4 },
+        },
+        style_card: card,
+        prompt: Some("crystal lantern".to_string()),
+    };
     assert!(
-        assets.iter().all(|a| a["verified"].as_bool() == Some(true)),
+        conjure_core::verify_request(&request, &assets).passed,
         "expected all returned assets to be verified: {assets:?}"
     );
     assert!(
