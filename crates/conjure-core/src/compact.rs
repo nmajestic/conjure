@@ -146,24 +146,24 @@ pub fn index_to_char(i: u8) -> char {
 const MAX_EXPAND_ERRORS: usize = 20;
 
 #[derive(Default)]
-struct ErrorCollector {
+pub(crate) struct ErrorCollector {
     shown: Vec<String>,
     total: usize,
 }
 
 impl ErrorCollector {
-    fn push(&mut self, msg: String) {
+    pub(crate) fn push(&mut self, msg: String) {
         self.total += 1;
         if self.shown.len() < MAX_EXPAND_ERRORS {
             self.shown.push(msg);
         }
     }
 
-    fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.total == 0
     }
 
-    fn finish(mut self) -> String {
+    pub(crate) fn finish(mut self) -> String {
         if self.total > MAX_EXPAND_ERRORS {
             self.shown.push(format!(
                 "... and {} more error(s)",
@@ -275,15 +275,55 @@ pub fn expand(request: &AssetRequest, spec: &CompactSpec) -> Result<Vec<Asset>, 
             }
             Ok(assets)
         }
-        (_, CompactSpec::SpriteDraw { .. } | CompactSpec::TilesetDraw { .. }) => {
-            Err("draw spec not implemented".to_string())
+        (AssetKind::Sprite { size }, CompactSpec::SpriteDraw { canvas }) => {
+            crate::draw::validate_canvas(canvas, palette_len, "sprite", "", &mut errors);
+            if !errors.is_empty() {
+                return Err(errors.finish());
+            }
+            let pixels = crate::draw::rasterize_canvas(canvas, *size, card);
+            Ok(vec![Asset {
+                style_card_id: card.id.clone(),
+                width: size.w,
+                height: size.h,
+                pixels,
+            }])
         }
-        (AssetKind::Sprite { .. }, CompactSpec::Tileset { .. }) => {
-            Err("spec is a tileset but request expects a sprite".to_string())
+        (AssetKind::Tileset { tile_size, count }, CompactSpec::TilesetDraw { tiles }) => {
+            if tiles.len() != *count {
+                errors.push(format!(
+                    "tileset has {} tiles, expected {}",
+                    tiles.len(),
+                    count
+                ));
+            }
+            let mut assets = Vec::with_capacity(*count);
+            for (t, tile) in tiles.iter().enumerate() {
+                let subject = format!("tile {t}");
+                let prefix = format!("{subject}: ");
+                crate::draw::validate_canvas(tile, palette_len, &subject, &prefix, &mut errors);
+                if errors.is_empty() {
+                    let pixels = crate::draw::rasterize_canvas(tile, *tile_size, card);
+                    assets.push(Asset {
+                        style_card_id: card.id.clone(),
+                        width: tile_size.w,
+                        height: tile_size.h,
+                        pixels,
+                    });
+                }
+            }
+            if !errors.is_empty() {
+                return Err(errors.finish());
+            }
+            Ok(assets)
         }
-        (AssetKind::Tileset { .. }, CompactSpec::Sprite { .. }) => {
-            Err("spec is a sprite but request expects a tileset".to_string())
-        }
+        (
+            AssetKind::Sprite { .. },
+            CompactSpec::Tileset { .. } | CompactSpec::TilesetDraw { .. },
+        ) => Err("spec is a tileset but request expects a sprite".to_string()),
+        (
+            AssetKind::Tileset { .. },
+            CompactSpec::Sprite { .. } | CompactSpec::SpriteDraw { .. },
+        ) => Err("spec is a sprite but request expects a tileset".to_string()),
     }
 }
 
