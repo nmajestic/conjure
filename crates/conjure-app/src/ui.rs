@@ -623,7 +623,7 @@ fn preview_pane(s: &AppState, t: Theme) -> El {
                             |s: &mut AppState| crate::store_io::zoom(s, 1),
                         )),
                 )
-                .child(refine_bar(s, t));
+                .child(refine_bar(s, false, t));
             return pane.child(pending_col);
         }
         if let Some(card) = &s.r#gen.pending_card {
@@ -695,11 +695,11 @@ fn preview_pane(s: &AppState, t: Theme) -> El {
                     |s: &mut AppState| crate::store_io::zoom(s, 1),
                 )),
         )
-        .child(refine_bar(s, t));
+        .child(refine_bar(s, true, t));
     pane
 }
 
-fn refine_bar(s: &AppState, t: Theme) -> El {
+fn refine_bar(s: &AppState, from_saved: bool, t: Theme) -> El {
     let g = &s.r#gen;
     let inert = g.state == RunState::Running || no_model(g);
     let run_btn = if inert {
@@ -721,7 +721,7 @@ fn refine_bar(s: &AppState, t: Theme) -> El {
             false,
             false,
             t,
-            run_refine,
+            move |s: &mut AppState| run_refine(s, from_saved),
         )
     };
     row()
@@ -1723,86 +1723,85 @@ fn run_generate(s: &mut AppState) {
     }
 }
 
-fn run_refine(s: &mut AppState) {
+fn run_refine(s: &mut AppState, from_saved: bool) {
     let instruction = s.r#gen.refine_prompt.trim().to_string();
     if instruction.is_empty() {
         s.notice = Some("refine prompt is required".to_string());
         return;
     }
-    let (request, previous, card_hash) = if s.preview.is_some()
-        && let Some((asset_hash, asset_name)) = s.selection.last().cloned()
-    {
-        let Some(row) = s
-            .assets
-            .iter()
-            .find(|r| r.hash == asset_hash && r.name == asset_name)
-        else {
-            s.notice = Some(format!("no asset {asset_hash}"));
+    let (request, previous, card_hash) =
+        if from_saved && let Some((asset_hash, asset_name)) = s.selection.last().cloned() {
+            let Some(row) = s
+                .assets
+                .iter()
+                .find(|r| r.hash == asset_hash && r.name == asset_name)
+            else {
+                s.notice = Some(format!("no asset {asset_hash}"));
+                return;
+            };
+            let card_hash = row.card_hash.clone();
+            let root = match conjure_store::locate(&s.root) {
+                Ok(root) => root,
+                Err(e) => {
+                    s.notice = Some(format!("error: {e}"));
+                    return;
+                }
+            };
+            let store = match conjure_store::Store::open(&root) {
+                Ok(store) => store,
+                Err(e) => {
+                    s.notice = Some(format!("error: {e}"));
+                    return;
+                }
+            };
+            let asset = match store.load_asset(&asset_hash) {
+                Ok(asset) => asset,
+                Err(e) => {
+                    s.notice = Some(format!("error: {e}"));
+                    return;
+                }
+            };
+            let card = match store.load_card(&card_hash) {
+                Ok(card) => card,
+                Err(e) => {
+                    s.notice = Some(format!("error: {e}"));
+                    return;
+                }
+            };
+            let request = AssetRequest {
+                name: asset_name,
+                kind: AssetKind::Sprite {
+                    size: asset.dimensions(),
+                },
+                style_card: card,
+                prompt: None,
+            };
+            let previous = match conjure_core::compact_from_assets(request.kind, &[asset]) {
+                Ok(p) => p,
+                Err(e) => {
+                    s.notice = Some(e);
+                    return;
+                }
+            };
+            (request, previous, Some(card_hash))
+        } else if !from_saved && let Some(pending) = s.r#gen.pending.as_ref() {
+            let request = pending.request.clone();
+            let previous = match conjure_core::compact_from_assets(request.kind, &pending.assets) {
+                Ok(p) => p,
+                Err(e) => {
+                    s.notice = Some(e);
+                    return;
+                }
+            };
+            let card_hash = s
+                .r#gen
+                .card_hash
+                .clone()
+                .or_else(|| s.selected_card.clone());
+            (request, previous, card_hash)
+        } else {
             return;
         };
-        let card_hash = row.card_hash.clone();
-        let root = match conjure_store::locate(&s.root) {
-            Ok(root) => root,
-            Err(e) => {
-                s.notice = Some(format!("error: {e}"));
-                return;
-            }
-        };
-        let store = match conjure_store::Store::open(&root) {
-            Ok(store) => store,
-            Err(e) => {
-                s.notice = Some(format!("error: {e}"));
-                return;
-            }
-        };
-        let asset = match store.load_asset(&asset_hash) {
-            Ok(asset) => asset,
-            Err(e) => {
-                s.notice = Some(format!("error: {e}"));
-                return;
-            }
-        };
-        let card = match store.load_card(&card_hash) {
-            Ok(card) => card,
-            Err(e) => {
-                s.notice = Some(format!("error: {e}"));
-                return;
-            }
-        };
-        let request = AssetRequest {
-            name: asset_name,
-            kind: AssetKind::Sprite {
-                size: asset.dimensions(),
-            },
-            style_card: card,
-            prompt: None,
-        };
-        let previous = match conjure_core::compact_from_assets(request.kind, &[asset]) {
-            Ok(p) => p,
-            Err(e) => {
-                s.notice = Some(e);
-                return;
-            }
-        };
-        (request, previous, Some(card_hash))
-    } else if let Some(pending) = s.r#gen.pending.as_ref() {
-        let request = pending.request.clone();
-        let previous = match conjure_core::compact_from_assets(request.kind, &pending.assets) {
-            Ok(p) => p,
-            Err(e) => {
-                s.notice = Some(e);
-                return;
-            }
-        };
-        let card_hash = s
-            .r#gen
-            .card_hash
-            .clone()
-            .or_else(|| s.selected_card.clone());
-        (request, previous, card_hash)
-    } else {
-        return;
-    };
 
     let exemplars = card_hash
         .as_deref()
