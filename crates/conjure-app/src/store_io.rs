@@ -35,6 +35,7 @@ pub fn refresh(state: &mut AppState) {
             hash: card.hash,
             id: card.id,
             name: card.name,
+            palette: Vec::new(),
         })
         .collect();
     state.assets = assets
@@ -58,6 +59,10 @@ pub fn initialize(state: &mut AppState) {
         return;
     }
     refresh(state);
+}
+
+pub fn open_project(_state: &mut AppState, _dir: &Path) {
+    todo!("not implemented")
 }
 
 pub fn select(state: &mut AppState, hash: &str, name: &str) {

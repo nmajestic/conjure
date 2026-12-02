@@ -1,6 +1,8 @@
 use conjure_core::{Asset, StyleCard};
 
 const MISSING: [u8; 4] = [255, 0, 255, 255];
+pub const CHECKER_LIGHT: [u8; 4] = [68, 68, 76, 255];
+pub const CHECKER_DARK: [u8; 4] = [44, 44, 50, 255];
 
 /// Hard cap on composed preview pixels (1 << 24 = 16,777,216 px = 64 MiB RGBA).
 /// The export cap guards sheets; this guards the viewer. Like every other cap
@@ -38,7 +40,11 @@ pub fn compose(asset: &Asset, card: &StyleCard, zoom: u32) -> Option<Preview> {
     })
 }
 
-fn palette_rgba(card: &StyleCard) -> Vec<[u8; 4]> {
+pub fn compose_rgba(_asset: &Asset, _card: &StyleCard, _zoom: u32) -> Option<Vec<u8>> {
+    todo!("not implemented")
+}
+
+pub fn palette_rgba(card: &StyleCard) -> Vec<[u8; 4]> {
     card.palette
         .iter()
         .enumerate()
