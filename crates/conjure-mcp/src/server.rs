@@ -221,11 +221,77 @@ impl ConjureMcp {
                 return tool_error(&format!("unknown provider {other} (use http or opencode)"));
             }
         };
+        let exemplars = match p.reference_hashes {
+            Some(ref hashes) if !hashes.is_empty() => {
+                if hashes.len() > conjure_core::MAX_EXEMPLARS {
+                    return tool_error("at most 2 reference_hashes are allowed");
+                }
+                let store = match self.store() {
+                    Ok(store) => store,
+                    Err(e) => return tool_error(&e),
+                };
+                let mut out = Vec::with_capacity(hashes.len());
+                for prefix in hashes {
+                    let resolved = match store.resolve_asset(prefix) {
+                        Ok(r) => r,
+                        Err(e) => return tool_error(&e.to_string()),
+                    };
+                    let summary = match store.asset_summary(&resolved) {
+                        Ok(s) => s,
+                        Err(e) => return tool_error(&e.to_string()),
+                    };
+                    let asset = match store.load_asset(&resolved) {
+                        Ok(a) => a,
+                        Err(e) => return tool_error(&e.to_string()),
+                    };
+                    if asset.style_card_id != request.style_card.id {
+                        return tool_error(&format!(
+                            "reference asset {prefix} has style_card_id {}, expected {}",
+                            asset.style_card_id, request.style_card.id
+                        ));
+                    }
+                    let exemplar = match conjure_core::exemplar_from_asset(&summary.name, &asset) {
+                        Ok(ex) => ex,
+                        Err(e) => return tool_error(&e),
+                    };
+                    out.push(exemplar);
+                }
+                out
+            }
+            _ => Vec::new(),
+        };
+        let refinement = match (p.refine_from, p.refine_instruction) {
+            (None, None) => None,
+            (Some(_), None) | (None, Some(_)) => {
+                return tool_error("refine_from and refine_instruction must be provided together");
+            }
+            (Some(spec_val), Some(instr)) => {
+                let instruction = instr.trim().to_owned();
+                if instruction.is_empty() {
+                    return tool_error("refine_instruction must not be empty");
+                }
+                let previous: conjure_core::CompactSpec = match serde_json::from_value(spec_val) {
+                    Ok(spec) => spec,
+                    Err(e) => return tool_error(&format!("invalid refine_from: {e}")),
+                };
+                if let Err(e) = conjure_core::expand(&request, &previous) {
+                    return tool_error(&format!("invalid refine_from: {e}"));
+                }
+                Some(conjure_agent::Refinement {
+                    previous,
+                    instruction,
+                })
+            }
+        };
+        let context = conjure_agent::GenContext {
+            exemplars,
+            refinement,
+        };
         let opts = conjure_agent::GenOpts {
             max_repairs: p.max_repairs.unwrap_or(3),
             on_event: None,
         };
-        match conjure_agent::generate(&backend, &request, &opts).await {
+        match conjure_agent::generate_with_context(&backend, &request, &context, &opts).await {
             Ok(result) => success(&results::GenOutput {
                 assets: result.assets,
                 repairs_used: result.repairs_used,
