@@ -1,7 +1,7 @@
 use conjure_core::{Asset, AssetRequest, CompactSpec};
 use conjure_inference::Message;
 
-use crate::prompt::{system_prompt, user_prompt};
+use crate::prompt::{refine_user_prompt, system_prompt_with_exemplars, user_prompt};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GenEvent {
@@ -41,16 +41,89 @@ pub struct GenResult {
     pub used_fallback: bool,
 }
 
-pub async fn generate(
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refinement {
+    pub previous: conjure_core::CompactSpec,
+    pub instruction: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GenContext {
+    pub exemplars: Vec<conjure_core::ReferenceExemplar>,
+    pub refinement: Option<Refinement>,
+}
+
+fn validate_exemplars(exemplars: &[conjure_core::ReferenceExemplar]) -> Result<(), String> {
+    if exemplars.len() > conjure_core::MAX_EXEMPLARS {
+        return Err(format!(
+            "too many exemplars: {} (max {})",
+            exemplars.len(),
+            conjure_core::MAX_EXEMPLARS
+        ));
+    }
+    for (idx, ex) in exemplars.iter().enumerate() {
+        if ex.name.trim().is_empty() {
+            return Err(format!("exemplar {idx} name must not be empty"));
+        }
+        if ex.width == 0
+            || ex.height == 0
+            || ex.width > conjure_core::MAX_EXEMPLAR_DIM
+            || ex.height > conjure_core::MAX_EXEMPLAR_DIM
+        {
+            return Err(format!(
+                "exemplar '{}' dimensions {}x{} out of bounds (1..={})",
+                ex.name,
+                ex.width,
+                ex.height,
+                conjure_core::MAX_EXEMPLAR_DIM
+            ));
+        }
+        if ex.rows.len() != ex.height as usize {
+            return Err(format!(
+                "exemplar '{}' row count {} does not match height {}",
+                ex.name,
+                ex.rows.len(),
+                ex.height
+            ));
+        }
+        for (row_idx, row) in ex.rows.iter().enumerate() {
+            let char_count = row.chars().count();
+            if char_count != ex.width as usize {
+                return Err(format!(
+                    "exemplar '{}' row {} has {} chars, expected {}",
+                    ex.name, row_idx, char_count, ex.width
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub async fn generate_with_context(
     backend: &conjure_inference::Backend,
     request: &AssetRequest,
+    context: &GenContext,
     opts: &GenOpts,
 ) -> Result<GenResult, String> {
     request.style_card.validate()?;
+    validate_exemplars(&context.exemplars)?;
+
     let mut messages = vec![
-        Message::system(system_prompt(request)),
+        Message::system(system_prompt_with_exemplars(request, &context.exemplars)),
         Message::user(user_prompt(request)),
     ];
+
+    if let Some(ref refine) = context.refinement {
+        let instruction = refine.instruction.trim();
+        if instruction.is_empty() {
+            return Err("refine instruction must not be empty".to_string());
+        }
+        conjure_core::expand(request, &refine.previous)?;
+        let prev_json = serde_json::to_string(&refine.previous).map_err(|e| e.to_string())?;
+        messages.push(Message::assistant(prev_json));
+        messages.push(Message::user(refine_user_prompt(instruction)));
+    }
+
     let mut last_assets: Option<Vec<Asset>> = None;
 
     for attempt in 0..=opts.max_repairs {
@@ -121,6 +194,14 @@ pub async fn generate(
     })
 }
 
+pub async fn generate(
+    backend: &conjure_inference::Backend,
+    request: &AssetRequest,
+    opts: &GenOpts,
+) -> Result<GenResult, String> {
+    generate_with_context(backend, request, &GenContext::default(), opts).await
+}
+
 pub(crate) fn parse_json<T: serde::de::DeserializeOwned>(reply: &str) -> Result<T, String> {
     let text = strip_code_fence(reply);
     let json =
@@ -175,6 +256,7 @@ fn balanced_json(text: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::prompt::system_prompt;
     use conjure_core::style::{Dimensions, Grid, Outline, PaletteColor, Shading, Style, StyleCard};
     use conjure_core::{AssetKind, verify_request};
     use httpmock::{Method, MockServer};

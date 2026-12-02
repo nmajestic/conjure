@@ -4,11 +4,115 @@ use crate::asset::Asset;
 use crate::spec::{AssetKind, AssetRequest};
 use crate::style::Dimensions;
 
+pub const MAX_EXEMPLAR_DIM: u32 = 32;
+pub const MAX_EXEMPLARS: usize = 2;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CompactSpec {
     Sprite { rows: Vec<String> },
     Tileset { tiles: Vec<Vec<String>> },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReferenceExemplar {
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub rows: Vec<String>,
+}
+
+pub fn asset_to_rows(asset: &Asset) -> Result<Vec<String>, String> {
+    if asset.width == 0 || asset.height == 0 {
+        return Err(format!(
+            "asset dimensions must be non-zero, got {}x{}",
+            asset.width, asset.height
+        ));
+    }
+    let width = asset.width as usize;
+    let height = asset.height as usize;
+    let expected_len = width
+        .checked_mul(height)
+        .ok_or_else(|| format!("asset dimensions {}x{} overflow", asset.width, asset.height))?;
+    if asset.pixels.len() != expected_len {
+        return Err(format!(
+            "asset has {} pixels, expected {} ({}x{})",
+            asset.pixels.len(),
+            expected_len,
+            asset.width,
+            asset.height
+        ));
+    }
+    let mut rows = Vec::with_capacity(height);
+    for (r, chunk) in asset.pixels.chunks_exact(width).enumerate() {
+        let mut row = String::with_capacity(width);
+        for (c, &p) in chunk.iter().enumerate() {
+            if p >= 32 {
+                return Err(format!("pixel at ({c}, {r}) has index {p}, must be < 32"));
+            }
+            row.push(index_to_char(p));
+        }
+        rows.push(row);
+    }
+    Ok(rows)
+}
+
+pub fn compact_from_assets(kind: AssetKind, assets: &[Asset]) -> Result<CompactSpec, String> {
+    match kind {
+        AssetKind::Sprite { size } => {
+            if assets.len() != 1 {
+                return Err(format!("sprite requires 1 asset, got {}", assets.len()));
+            }
+            let asset = &assets[0];
+            if asset.width != size.w || asset.height != size.h {
+                return Err(format!(
+                    "sprite asset has dimensions {}x{}, expected {}x{}",
+                    asset.width, asset.height, size.w, size.h
+                ));
+            }
+            let rows = asset_to_rows(asset)?;
+            Ok(CompactSpec::Sprite { rows })
+        }
+        AssetKind::Tileset { tile_size, count } => {
+            if assets.len() != count {
+                return Err(format!(
+                    "tileset requires {count} assets, got {}",
+                    assets.len()
+                ));
+            }
+            let mut tiles = Vec::with_capacity(count);
+            for (i, asset) in assets.iter().enumerate() {
+                if asset.width != tile_size.w || asset.height != tile_size.h {
+                    return Err(format!(
+                        "tile {i} has dimensions {}x{}, expected {}x{}",
+                        asset.width, asset.height, tile_size.w, tile_size.h
+                    ));
+                }
+                tiles.push(asset_to_rows(asset)?);
+            }
+            Ok(CompactSpec::Tileset { tiles })
+        }
+    }
+}
+
+pub fn exemplar_from_asset(name: &str, asset: &Asset) -> Result<ReferenceExemplar, String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err("exemplar name must not be empty".to_string());
+    }
+    if asset.width > MAX_EXEMPLAR_DIM || asset.height > MAX_EXEMPLAR_DIM {
+        return Err(format!(
+            "exemplar dimensions {}x{} exceed max {}x{}",
+            asset.width, asset.height, MAX_EXEMPLAR_DIM, MAX_EXEMPLAR_DIM
+        ));
+    }
+    let rows = asset_to_rows(asset)?;
+    Ok(ReferenceExemplar {
+        name: trimmed.to_string(),
+        width: asset.width,
+        height: asset.height,
+        rows,
+    })
 }
 
 pub fn char_to_index(c: char) -> Option<u8> {

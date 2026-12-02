@@ -1,6 +1,14 @@
 use conjure_core::{AssetKind, AssetRequest, StyleCardRequest, index_to_char};
 
+#[allow(dead_code)]
 pub(crate) fn system_prompt(request: &AssetRequest) -> String {
+    system_prompt_with_exemplars(request, &[])
+}
+
+pub(crate) fn system_prompt_with_exemplars(
+    request: &AssetRequest,
+    exemplars: &[conjure_core::ReferenceExemplar],
+) -> String {
     let mut prompt = String::new();
     prompt.push_str("you are a pixel artist generating tile assets for a game.\n\n");
 
@@ -53,11 +61,33 @@ pub(crate) fn system_prompt(request: &AssetRequest) -> String {
         )),
     }
 
+    if !exemplars.is_empty() {
+        prompt.push_str(
+            "reference exemplars (match this visual style, proportions, and palette usage):\n",
+        );
+        for ex in exemplars {
+            prompt.push_str(&format!(
+                "- {} ({}x{}):\n{}\n",
+                ex.name,
+                ex.width,
+                ex.height,
+                ex.rows.join("\n")
+            ));
+        }
+        prompt.push('\n');
+    }
+
     prompt.push_str(&format!(
         "hard requirement: every row is EXACTLY the right char count ({} chars), no spaces, no padding.\n",
         kind_width(request)
     ));
     prompt
+}
+
+pub(crate) fn refine_user_prompt(instruction: &str) -> String {
+    format!(
+        "refine the previous asset according to this instruction: {instruction}. preserve everything not asked to change and respond with ONLY the updated JSON spec, no code fences, no commentary."
+    )
 }
 
 pub(crate) fn user_prompt(request: &AssetRequest) -> String {

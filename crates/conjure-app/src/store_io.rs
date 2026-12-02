@@ -138,6 +138,42 @@ pub fn open_project(state: &mut AppState, dir: &Path) {
     state.r#gen.used_fallback = false;
     state.r#gen.pending = None;
     state.r#gen.pending_card = None;
+    state.r#gen.set_refine_prompt("");
+}
+
+pub fn eligible_exemplars<'a>(state: &'a AppState, card_hash: &str) -> Vec<&'a AssetRow> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for row in &state.assets {
+        if row.card_hash == card_hash
+            && row.w <= conjure_core::MAX_EXEMPLAR_DIM
+            && row.h <= conjure_core::MAX_EXEMPLAR_DIM
+            && seen.insert(row.hash.as_str())
+        {
+            out.push(row);
+            if out.len() >= conjure_core::MAX_EXEMPLARS {
+                break;
+            }
+        }
+    }
+    out
+}
+
+pub fn load_exemplars(state: &AppState, card_hash: &str) -> Vec<conjure_core::ReferenceExemplar> {
+    if !state.r#gen.use_exemplars {
+        return Vec::new();
+    }
+    let Ok(store) = open_store(state) else {
+        return Vec::new();
+    };
+    eligible_exemplars(state, card_hash)
+        .into_iter()
+        .filter_map(|row| {
+            let asset = store.load_asset(&row.hash).ok()?;
+            conjure_core::exemplar_from_asset(&row.name, &asset).ok()
+        })
+        .take(conjure_core::MAX_EXEMPLARS)
+        .collect()
 }
 
 pub fn select(state: &mut AppState, hash: &str, name: &str) {

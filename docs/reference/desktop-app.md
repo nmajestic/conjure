@@ -48,6 +48,10 @@ header (always visible, whether or not an asset is selected):
     tilesets, a `#1`/`#2`/… tile switcher selects which tile to inspect, and
     **save** / **discard** controls persist the staged assets to `.conjure/` or
     clear the preview.
+    - **Refine bar:** shown below the preview for both unsaved pending previews
+      and selected saved assets, letting you enter a follow-up instruction to
+      iteratively refine the current asset and stage the updated result in the
+      preview.
   - **Style Card Inspector:** shown when no asset is selected and either an
     unsaved pending style card is staged or a saved style card is selected in
     the Library. Displays the card's display name, `id`, and status
@@ -91,7 +95,10 @@ header (always visible, whether or not an asset is selected):
      dimensions (independent **Width** and **Height** steppers, synced by
      default to the selected style card's `grid.tile_size`) or **Tileset**
      dimensions (independent **Width**, **Height**, and **Count** steppers),
-     with `8×8`, `16×16`, and `32×32` size presets. Run to stream events
+     with `8×8`, `16×16`, and `32×32` size presets, and an optional **`use
+     style examples`** toggle (includes up to 2 compact `<= 32×32` saved
+     assets from the active style card as reference exemplars). Run to stream
+     events
      (`model call`, `spec parsed`, `verify failed: N error(s)`,
      `repair turn N`, `fallback engaged`, `passed`), which stages the result in
      the center **Asset Preview** (**preview-before-save**) with **save**

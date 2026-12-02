@@ -601,26 +601,29 @@ fn preview_pane(s: &AppState, t: Theme) -> El {
                         .border(1.0, t.separator),
                 );
             }
-            pending_col = pending_col.child(strip).child(
-                row()
-                    .gap(8.0)
-                    .child(button(
-                        "zoom-out".to_string(),
-                        "zoom out".to_string(),
-                        false,
-                        false,
-                        t,
-                        |s: &mut AppState| crate::store_io::zoom(s, -1),
-                    ))
-                    .child(button(
-                        "zoom-in".to_string(),
-                        "zoom in".to_string(),
-                        false,
-                        false,
-                        t,
-                        |s: &mut AppState| crate::store_io::zoom(s, 1),
-                    )),
-            );
+            pending_col = pending_col
+                .child(strip)
+                .child(
+                    row()
+                        .gap(8.0)
+                        .child(button(
+                            "zoom-out".to_string(),
+                            "zoom out".to_string(),
+                            false,
+                            false,
+                            t,
+                            |s: &mut AppState| crate::store_io::zoom(s, -1),
+                        ))
+                        .child(button(
+                            "zoom-in".to_string(),
+                            "zoom in".to_string(),
+                            false,
+                            false,
+                            t,
+                            |s: &mut AppState| crate::store_io::zoom(s, 1),
+                        )),
+                )
+                .child(refine_bar(s, false, t));
             return pane.child(pending_col);
         }
         if let Some(card) = &s.r#gen.pending_card {
@@ -670,27 +673,72 @@ fn preview_pane(s: &AppState, t: Theme) -> El {
                 .border(1.0, t.separator),
         );
     }
-    pane = pane.child(strip).child(
-        row()
-            .gap(8.0)
-            .child(button(
-                "zoom-out".to_string(),
-                "zoom out".to_string(),
-                false,
-                false,
-                t,
-                |s: &mut AppState| crate::store_io::zoom(s, -1),
-            ))
-            .child(button(
-                "zoom-in".to_string(),
-                "zoom in".to_string(),
-                false,
-                false,
-                t,
-                |s: &mut AppState| crate::store_io::zoom(s, 1),
-            )),
-    );
+    pane = pane
+        .child(strip)
+        .child(
+            row()
+                .gap(8.0)
+                .child(button(
+                    "zoom-out".to_string(),
+                    "zoom out".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| crate::store_io::zoom(s, -1),
+                ))
+                .child(button(
+                    "zoom-in".to_string(),
+                    "zoom in".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| crate::store_io::zoom(s, 1),
+                )),
+        )
+        .child(refine_bar(s, true, t));
     pane
+}
+
+fn refine_bar(s: &AppState, from_saved: bool, t: Theme) -> El {
+    let g = &s.r#gen;
+    let inert = g.state == RunState::Running || no_model(g);
+    let run_btn = if inert {
+        text("refine")
+            .font(type_::LABEL)
+            .color(t.text_secondary)
+            .key("refine-run")
+            .role("button")
+            .label("refine")
+            .px(10.0)
+            .py(5.0)
+            .radius(radius::SM)
+            .fill(t.control_off)
+            .inert()
+    } else {
+        button(
+            "refine-run".to_string(),
+            "refine".to_string(),
+            false,
+            false,
+            t,
+            move |s: &mut AppState| run_refine(s, from_saved),
+        )
+    };
+    row()
+        .key("refine-bar")
+        .gap(8.0)
+        .items_center()
+        .child(
+            text_input(&g.refine_prompt_edit, type_::BODY)
+                .key("refine-prompt")
+                .label("Refine prompt")
+                .single_line()
+                .on_edit(|s: &mut AppState| &mut s.r#gen.refine_prompt_edit)
+                .on_input_change(|s: &mut AppState, _| {
+                    s.r#gen.refine_prompt = s.r#gen.refine_prompt_edit.text.clone();
+                }),
+        )
+        .child(run_btn)
 }
 
 /// Sheet layout, scale and the destination folder, once an asset is selected.
@@ -1471,7 +1519,21 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                 .font(type_::MONO_CAPTION)
                 .color(t.text_secondary),
         )
-        .child(dims_row);
+        .child(dims_row)
+        .child({
+            let eligible = g
+                .card_hash
+                .as_deref()
+                .map_or(0, |h| crate::store_io::eligible_exemplars(s, h).len());
+            button(
+                "gen-use-exemplars".to_string(),
+                format!("use style examples ({eligible})"),
+                g.use_exemplars,
+                g.use_exemplars,
+                t,
+                |s: &mut AppState| s.r#gen.use_exemplars = !s.r#gen.use_exemplars,
+            )
+        });
 
     // While a run is active only the cancel control shows; there is no run button.
     if g.state == RunState::Running {
@@ -1486,6 +1548,11 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                 if let Some(tx) = &s.gen_tx {
                     let _ = tx.send(GenCommand::Cancel);
                 }
+                s.r#gen.state = RunState::Idle;
+                s.r#gen.pending = None;
+                s.r#gen.pending_preview = None;
+                s.r#gen.pending_tile = 0;
+                s.r#gen.set_refine_prompt("");
             },
         ));
     } else {
@@ -1641,12 +1708,130 @@ fn run_generate(s: &mut AppState) {
         } else {
             String::new()
         };
+        let context = conjure_agent::GenContext {
+            exemplars: crate::store_io::load_exemplars(s, &card_hash),
+            refinement: None,
+        };
         let _ = tx.send(GenCommand::Start {
             run_id: s.r#gen.run_id,
             provider: s.r#gen.provider,
             model: s.r#gen.model.clone(),
             base_url,
             request,
+            context,
+        });
+    }
+}
+
+fn run_refine(s: &mut AppState, from_saved: bool) {
+    let instruction = s.r#gen.refine_prompt.trim().to_string();
+    if instruction.is_empty() {
+        s.notice = Some("refine prompt is required".to_string());
+        return;
+    }
+    let (request, previous, card_hash) =
+        if from_saved && let Some((asset_hash, asset_name)) = s.selection.last().cloned() {
+            let Some(row) = s
+                .assets
+                .iter()
+                .find(|r| r.hash == asset_hash && r.name == asset_name)
+            else {
+                s.notice = Some(format!("no asset {asset_hash}"));
+                return;
+            };
+            let card_hash = row.card_hash.clone();
+            let root = match conjure_store::locate(&s.root) {
+                Ok(root) => root,
+                Err(e) => {
+                    s.notice = Some(format!("error: {e}"));
+                    return;
+                }
+            };
+            let store = match conjure_store::Store::open(&root) {
+                Ok(store) => store,
+                Err(e) => {
+                    s.notice = Some(format!("error: {e}"));
+                    return;
+                }
+            };
+            let asset = match store.load_asset(&asset_hash) {
+                Ok(asset) => asset,
+                Err(e) => {
+                    s.notice = Some(format!("error: {e}"));
+                    return;
+                }
+            };
+            let card = match store.load_card(&card_hash) {
+                Ok(card) => card,
+                Err(e) => {
+                    s.notice = Some(format!("error: {e}"));
+                    return;
+                }
+            };
+            let request = AssetRequest {
+                name: asset_name,
+                kind: AssetKind::Sprite {
+                    size: asset.dimensions(),
+                },
+                style_card: card,
+                prompt: None,
+            };
+            let previous = match conjure_core::compact_from_assets(request.kind, &[asset]) {
+                Ok(p) => p,
+                Err(e) => {
+                    s.notice = Some(e);
+                    return;
+                }
+            };
+            (request, previous, Some(card_hash))
+        } else if !from_saved && let Some(pending) = s.r#gen.pending.as_ref() {
+            let request = pending.request.clone();
+            let previous = match conjure_core::compact_from_assets(request.kind, &pending.assets) {
+                Ok(p) => p,
+                Err(e) => {
+                    s.notice = Some(e);
+                    return;
+                }
+            };
+            let card_hash = s
+                .r#gen
+                .card_hash
+                .clone()
+                .or_else(|| s.selected_card.clone());
+            (request, previous, card_hash)
+        } else {
+            return;
+        };
+
+    let exemplars = card_hash
+        .as_deref()
+        .map_or_else(Vec::new, |h| crate::store_io::load_exemplars(s, h));
+
+    if s.r#gen.provider == crate::state::Provider::Offline {
+        crate::r#gen::run_offline_refine(s, request, previous, &instruction);
+        return;
+    }
+
+    if let Some(tx) = &s.gen_tx {
+        s.r#gen.run_id = s.r#gen.run_id.wrapping_add(1);
+        let base_url = if s.r#gen.provider == crate::state::Provider::Http {
+            s.r#gen.base_url.trim().to_string()
+        } else {
+            String::new()
+        };
+        let _ = tx.send(GenCommand::Start {
+            run_id: s.r#gen.run_id,
+            provider: s.r#gen.provider,
+            model: s.r#gen.model.clone(),
+            base_url,
+            request,
+            context: conjure_agent::GenContext {
+                exemplars,
+                refinement: Some(conjure_agent::Refinement {
+                    previous,
+                    instruction,
+                }),
+            },
         });
     }
 }

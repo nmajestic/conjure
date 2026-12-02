@@ -58,6 +58,12 @@ pub struct GenerateParams {
     pub base_url: Option<String>,
     #[schemars(description = "maximum repair turns before generation gives up")]
     pub max_repairs: Option<u32>,
+    #[serde(default)]
+    pub reference_hashes: Option<Vec<String>>,
+    #[serde(default)]
+    pub refine_from: Option<serde_json::Value>,
+    #[serde(default)]
+    pub refine_instruction: Option<String>,
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
