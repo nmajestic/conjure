@@ -24,3 +24,4 @@ n/a
 ## Approved test changes
 | Date | Test | Change | Why | Commit |
 |---|---|---|---|---|
+| 2026-12-02 | nearest_preview.rs (ac2, ac3, decode_png_rgb, fmt) | Use full-window --snap in ac2, [0,0,1,0] sprite in ac3, as_chunks for clippy, rustfmt | ac2 lacked selected asset for --crop preview; [0,1,1,0] lacked CHECKER_DARK at 1x; clippy/fmt on Rust 1.100 | 18b41f9 |
