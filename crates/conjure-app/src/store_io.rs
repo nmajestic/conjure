@@ -509,6 +509,14 @@ fn open_store(state: &AppState) -> Result<Store, StoreError> {
     Store::open(&root)
 }
 
+pub fn eligible_exemplars<'a>(_state: &'a AppState, _card_hash: &str) -> Vec<&'a AssetRow> {
+    todo!("stub")
+}
+
+pub fn load_exemplars(_state: &AppState, _card_hash: &str) -> Vec<conjure_core::ReferenceExemplar> {
+    todo!("stub")
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;

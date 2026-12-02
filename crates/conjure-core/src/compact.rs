@@ -4,11 +4,34 @@ use crate::asset::Asset;
 use crate::spec::{AssetKind, AssetRequest};
 use crate::style::Dimensions;
 
+pub const MAX_EXEMPLAR_DIM: u32 = 32;
+pub const MAX_EXEMPLARS: usize = 2;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CompactSpec {
     Sprite { rows: Vec<String> },
     Tileset { tiles: Vec<Vec<String>> },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReferenceExemplar {
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub rows: Vec<String>,
+}
+
+pub fn asset_to_rows(_asset: &Asset) -> Result<Vec<String>, String> {
+    todo!("stub")
+}
+
+pub fn compact_from_assets(_kind: AssetKind, _assets: &[Asset]) -> Result<CompactSpec, String> {
+    todo!("stub")
+}
+
+pub fn exemplar_from_asset(_name: &str, _asset: &Asset) -> Result<ReferenceExemplar, String> {
+    todo!("stub")
 }
 
 pub fn char_to_index(c: char) -> Option<u8> {

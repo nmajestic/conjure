@@ -1647,6 +1647,7 @@ fn run_generate(s: &mut AppState) {
             model: s.r#gen.model.clone(),
             base_url,
             request,
+            context: conjure_agent::GenContext::default(),
         });
     }
 }

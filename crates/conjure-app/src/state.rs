@@ -93,6 +93,9 @@ pub struct GenPanel {
     pub pending_tile: usize,
     pub pending_preview: Option<Preview>,
     pub run_id: u64,
+    pub use_exemplars: bool,
+    pub refine_prompt: String,
+    pub refine_prompt_edit: rune::TextEdit,
 }
 
 impl GenPanel {
@@ -136,6 +139,10 @@ impl GenPanel {
     pub fn set_card_prompt(&mut self, prompt: impl Into<String>) {
         self.card_prompt = prompt.into();
         self.card_prompt_edit = rune::TextEdit::new(&self.card_prompt);
+    }
+
+    pub fn set_refine_prompt(&mut self, _prompt: impl Into<String>) {
+        todo!("stub")
     }
 }
 
@@ -223,6 +230,9 @@ impl AppState {
                 pending_tile: 0,
                 pending_preview: None,
                 run_id: 0,
+                use_exemplars: true,
+                refine_prompt: String::new(),
+                refine_prompt_edit: rune::TextEdit::new(""),
             },
             gen_tx: None,
         };

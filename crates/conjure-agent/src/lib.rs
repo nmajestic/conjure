@@ -3,4 +3,7 @@ mod r#gen;
 mod prompt;
 
 pub use card::{CardGenResult, generate_card};
-pub use r#gen::{GenEvent, GenObserver, GenOpts, GenResult, generate};
+pub use r#gen::{
+    GenContext, GenEvent, GenObserver, GenOpts, GenResult, Refinement, generate,
+    generate_with_context,
+};

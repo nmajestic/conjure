@@ -10,7 +10,10 @@ pub mod verify;
 
 pub use asset::Asset;
 pub use card_gen::generate_card;
-pub use compact::{CompactSpec, char_to_index, expand, index_to_char};
+pub use compact::{
+    CompactSpec, MAX_EXEMPLAR_DIM, MAX_EXEMPLARS, ReferenceExemplar, asset_to_rows, char_to_index,
+    compact_from_assets, exemplar_from_asset, expand, index_to_char,
+};
 pub use generate::generate;
 pub use repair::repair;
 pub use spec::{AssetKind, AssetRequest, normalize_prompt, slugify_asset_name};

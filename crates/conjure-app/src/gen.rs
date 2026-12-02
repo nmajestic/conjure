@@ -16,6 +16,8 @@ pub enum GenCommand {
         model: String,
         base_url: String,
         request: AssetRequest,
+        #[allow(dead_code)]
+        context: conjure_agent::GenContext,
     },
     StartCard {
         run_id: u64,
@@ -190,6 +192,23 @@ pub fn run_offline(state: &mut AppState, request: AssetRequest) {
     }
 }
 
+pub fn offline_refine_seed(
+    _request: &AssetRequest,
+    _previous: &conjure_core::CompactSpec,
+    _instruction: &str,
+) -> u64 {
+    todo!("stub")
+}
+
+pub fn run_offline_refine(
+    _state: &mut AppState,
+    _request: AssetRequest,
+    _previous: conjure_core::CompactSpec,
+    _instruction: &str,
+) {
+    todo!("stub")
+}
+
 pub fn run_offline_card(state: &mut AppState, request: conjure_core::StyleCardRequest) {
     state.r#gen.run_id = state.r#gen.run_id.wrapping_add(1);
     if let Some(tx) = &state.gen_tx {
@@ -265,6 +284,7 @@ fn run(
             model,
             base_url,
             request,
+            context: _,
         } => {
             if let Some(join) = current.lock().unwrap().take() {
                 join.abort();

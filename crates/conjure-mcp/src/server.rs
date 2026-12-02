@@ -1051,6 +1051,9 @@ mod tests {
                     model: "x".to_string(),
                     base_url: None,
                     max_repairs: None,
+                    reference_hashes: None,
+                    refine_from: None,
+                    refine_instruction: None,
                 },
                 "provider http requires base_url",
             ),
@@ -1061,6 +1064,9 @@ mod tests {
                     model: "x".to_string(),
                     base_url: Some("http://127.0.0.1:9/v1".to_string()),
                     max_repairs: None,
+                    reference_hashes: None,
+                    refine_from: None,
+                    refine_instruction: None,
                 },
                 "provider opencode does not take base_url",
             ),
@@ -1071,6 +1077,9 @@ mod tests {
                     model: "x".to_string(),
                     base_url: None,
                     max_repairs: None,
+                    reference_hashes: None,
+                    refine_from: None,
+                    refine_instruction: None,
                 },
                 "unknown provider weird (use http or opencode)",
             ),
@@ -1477,6 +1486,9 @@ mod tests {
                 model: "x".to_string(),
                 base_url: Some(format!("{}/v1", mock.base_url())),
                 max_repairs: Some(3),
+                reference_hashes: None,
+                refine_from: None,
+                refine_instruction: None,
             }))
             .await
             .unwrap();
@@ -1510,6 +1522,9 @@ mod tests {
                 model: "test-model".to_string(),
                 base_url: None,
                 max_repairs: Some(0),
+                reference_hashes: None,
+                refine_from: None,
+                refine_instruction: None,
             })),
         )
         .await

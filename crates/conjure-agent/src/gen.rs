@@ -41,6 +41,27 @@ pub struct GenResult {
     pub used_fallback: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refinement {
+    pub previous: conjure_core::CompactSpec,
+    pub instruction: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GenContext {
+    pub exemplars: Vec<conjure_core::ReferenceExemplar>,
+    pub refinement: Option<Refinement>,
+}
+
+pub async fn generate_with_context(
+    _backend: &conjure_inference::Backend,
+    _request: &AssetRequest,
+    _context: &GenContext,
+    _opts: &GenOpts,
+) -> Result<GenResult, String> {
+    todo!("stub")
+}
+
 pub async fn generate(
     backend: &conjure_inference::Backend,
     request: &AssetRequest,
