@@ -29,7 +29,7 @@ impl Default for GenOpts {
     }
 }
 
-fn emit(opts: &GenOpts, event: GenEvent) {
+pub(crate) fn emit(opts: &GenOpts, event: GenEvent) {
     if let Some(observer) = &opts.on_event {
         observer(&event);
     }
@@ -121,11 +121,15 @@ pub async fn generate(
     })
 }
 
-fn parse_spec(reply: &str) -> Result<CompactSpec, String> {
+pub(crate) fn parse_json<T: serde::de::DeserializeOwned>(reply: &str) -> Result<T, String> {
     let text = strip_code_fence(reply);
     let json =
         balanced_json(text).ok_or_else(|| "no JSON object found in the reply".to_string())?;
     serde_json::from_str(json).map_err(|err| err.to_string())
+}
+
+fn parse_spec(reply: &str) -> Result<CompactSpec, String> {
+    parse_json(reply)
 }
 
 fn strip_code_fence(text: &str) -> &str {
