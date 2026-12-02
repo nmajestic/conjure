@@ -3,7 +3,7 @@
 - **Run:** 0002-studio-shell-and-controls
 - **Branch:** feat/studio-shell-and-controls
 - **Scale:** M
-- **State:** RUNNING
+- **State:** DONE
 - **Waiting on:** —
 - **PR:** —
 
@@ -16,7 +16,7 @@
 | implement | DONE | `implement DONE 1 fix commit (b86130a)` |
 | verify | DONE | `verify PASS round 3` |
 | review | DONE | `review PASS round 2` |
-| open-pr | RUNNING | |
+| open-pr | DONE | `open-pr DONE` |
 
 ## Counters
 | Counter | Value |
@@ -40,3 +40,4 @@
 | 2026-12-02T03:33:25-08:00 | `implement DONE 1 fix commit (b86130a)` | `verify` |
 | 2026-12-02T03:34:05-08:00 | `verify PASS round 3` | `review` |
 | 2026-12-02T03:34:50-08:00 | `review PASS round 2` | `open-pr` |
+| 2026-12-02T03:35:05-08:00 | `open-pr DONE` | — |
