@@ -170,7 +170,7 @@ fn sample_card_json(id: &str, name: &str, notes: &str) -> String {
             { "name": "amber", "hex": "#ffbf00" },
             { "name": "soot", "hex": "#1e1b18" }
         ],
-        "grid": { "tile_w": 16, "tile_h": 16, "unit_scale": 1 },
+        "grid": { "tile_size": { "w": 16, "h": 16 }, "unit_scale": 1 },
         "style": {
             "outline": "one",
             "outline_color": "#1e1b18",
@@ -332,6 +332,10 @@ fn ac3_http_card_generation_streams_events_and_handles_failure() {
         s.r#gen.set_card_prompt("Victorian steampunk");
         s
     });
+    let tx = conjure_app::r#gen::spawn(app.handle());
+    app.handle().update(move |s, _| {
+        s.gen_tx = Some(tx);
+    });
 
     let trace = run_headless(app, r#"[{"t":0.1,"key":"card-gen-run"}]"#, 120);
     let last = trace.last().expect("trace should have snapshots");
@@ -375,6 +379,10 @@ fn ac3_http_card_generation_streams_events_and_handles_failure() {
         s.r#gen.mode = GenMode::StyleCard;
         s.r#gen.set_card_prompt("Victorian steampunk");
         s
+    });
+    let tx2 = conjure_app::r#gen::spawn(app2.handle());
+    app2.handle().update(move |s, _| {
+        s.gen_tx = Some(tx2);
     });
 
     let trace2 = run_headless(app2, r#"[{"t":0.1,"key":"card-gen-run"}]"#, 150);
@@ -449,7 +457,7 @@ fn ac5_saved_card_inspector_and_asset_preview_switching() {
     let mut rt = runtime_for(&root.0);
     rt.frame(1.0 / 60.0);
 
-    tap(&mut rt, &format!("card-{card_hash}"));
+    tap(&mut rt, &format!("browse-card-{}", &card_hash[..8]));
     assert!(has_element(&rt, "card-inspector"));
     assert_eq!(element_text(&rt, "card-inspector-name"), "Brass Guild");
     assert!(
@@ -460,7 +468,7 @@ fn ac5_saved_card_inspector_and_asset_preview_switching() {
     assert!(element_text(&rt, "card-inspector-color-1").contains("#b08d57"));
     assert!(element_text(&rt, "card-inspector-notes").contains("Warm brass and amber glow"));
 
-    tap(&mut rt, &format!("asset-{asset_hash}"));
+    tap(&mut rt, &format!("browse-asset-{}", &asset_hash[..8]));
     assert!(!has_element(&rt, "card-inspector"));
     assert!(rt.state.preview.is_some());
 }
@@ -495,6 +503,7 @@ fn ac6_cancel_discard_and_project_switch_clear_pending_card() {
         s.r#gen.note = Some("running".into());
         s.gen_tx = Some(tx);
     }
+    rt.invalidate();
     rt.frame(1.0 / 60.0);
     tap(&mut rt, "gen-cancel");
     assert_eq!(rt.state.r#gen.state, RunState::Idle);
@@ -581,6 +590,7 @@ fn e3_e4_card_steppers_clamp_and_regenerate_replaces_pending() {
     tap(&mut rt, "card-palette-minus");
     assert_eq!(rt.state.r#gen.card_palette_size, 2);
     rt.state.r#gen.card_palette_size = 32;
+    rt.invalidate();
     rt.frame(1.0 / 60.0);
     tap(&mut rt, "card-palette-plus");
     assert_eq!(rt.state.r#gen.card_palette_size, 32);
@@ -592,11 +602,13 @@ fn e3_e4_card_steppers_clamp_and_regenerate_replaces_pending() {
 
     // E-4: regenerating replaces pending_card without saving the prior card.
     rt.state.r#gen.set_card_prompt("first theme");
+    rt.invalidate();
     rt.frame(1.0 / 60.0);
     tap(&mut rt, "card-gen-run");
     let first_id = rt.state.r#gen.pending_card.as_ref().unwrap().id.clone();
 
     rt.state.r#gen.set_card_prompt("second theme");
+    rt.invalidate();
     rt.frame(1.0 / 60.0);
     tap(&mut rt, "card-gen-run");
     let second_id = rt.state.r#gen.pending_card.as_ref().unwrap().id.clone();
