@@ -17,6 +17,13 @@ pub enum GenCommand {
         base_url: String,
         request: AssetRequest,
     },
+    StartCard {
+        run_id: u64,
+        provider: Provider,
+        model: String,
+        base_url: String,
+        request: conjure_core::StyleCardRequest,
+    },
     Cancel,
 }
 
@@ -158,6 +165,30 @@ pub fn run_offline(state: &mut AppState, request: AssetRequest) {
             .map(|d| d.message.clone())
             .or_else(|| Some("offline verification failed".to_string()));
         state.r#gen.pending = None;
+    }
+}
+
+pub fn run_offline_card(state: &mut AppState, request: conjure_core::StyleCardRequest) {
+    state.r#gen.run_id = state.r#gen.run_id.wrapping_add(1);
+    if let Some(tx) = &state.gen_tx {
+        let _ = tx.send(GenCommand::Cancel);
+    }
+    state.selection.clear();
+    state.preview = None;
+    state.r#gen.used_fallback = false;
+    match conjure_core::generate_card(&request) {
+        Ok(card) => {
+            state.r#gen.events = vec!["offline card".to_string(), "passed".to_string()];
+            state.r#gen.state = RunState::Passed;
+            state.r#gen.note = Some("offline mode: deterministic style card ready".to_string());
+            state.r#gen.pending_card = Some(card);
+        }
+        Err(e) => {
+            state.r#gen.events = vec!["offline card".to_string()];
+            state.r#gen.state = RunState::Failed;
+            state.r#gen.note = Some(format!("error: {e}"));
+            state.r#gen.pending_card = None;
+        }
     }
 }
 
@@ -303,6 +334,100 @@ fn run(
                             }
                             s.r#gen.state = RunState::Failed;
                             s.r#gen.note = Some(format!("error: {e}"));
+                        });
+                    }
+                }
+            });
+            *current.lock().unwrap() = Some(join);
+        }
+        GenCommand::StartCard {
+            run_id,
+            provider,
+            model,
+            base_url,
+            request,
+        } => {
+            if let Some(join) = current.lock().unwrap().take() {
+                join.abort();
+            }
+            if provider == Provider::Offline {
+                handle.update(move |s, _| {
+                    if s.r#gen.run_id == run_id {
+                        run_offline_card(s, request);
+                    }
+                });
+                return;
+            }
+            if let Err(note) = provider_rule(provider.as_str(), &base_url) {
+                handle.update(move |s, _| {
+                    if s.r#gen.run_id != run_id {
+                        return;
+                    }
+                    s.r#gen.note = Some(note);
+                    s.r#gen.state = RunState::Failed;
+                });
+                return;
+            }
+            let backend = match provider {
+                Provider::Http => conjure_inference::Backend::Http(conjure_inference::Client::new(
+                    base_url.clone(),
+                    model.clone(),
+                )),
+                Provider::OpenCode => {
+                    conjure_inference::Backend::OpenCode(conjure_inference::OpenCodeCli::new(
+                        conjure_inference::opencode_bin(),
+                        model.clone(),
+                    ))
+                }
+                Provider::Offline => unreachable!(),
+            };
+            handle.update(move |s, _| {
+                if s.r#gen.run_id != run_id {
+                    return;
+                }
+                s.r#gen.state = RunState::Running;
+                s.r#gen.events.clear();
+                s.r#gen.note = None;
+                s.r#gen.used_fallback = false;
+                s.r#gen.pending_card = None;
+            });
+            let observer_handle = handle.clone();
+            let observer: conjure_agent::GenObserver =
+                std::sync::Arc::new(move |event: &conjure_agent::GenEvent| {
+                    let line = event_line(event);
+                    observer_handle.update(move |s, _| {
+                        if s.r#gen.run_id != run_id {
+                            return;
+                        }
+                        s.r#gen.events.push(line);
+                    });
+                });
+            let opts = conjure_agent::GenOpts {
+                max_repairs: 3,
+                on_event: Some(observer),
+            };
+            let finish_handle = handle.clone();
+            let join = rt.spawn(async move {
+                match conjure_agent::generate_card(&backend, &request, &opts).await {
+                    Ok(result) => {
+                        finish_handle.update(move |s, _| {
+                            if s.r#gen.run_id != run_id {
+                                return;
+                            }
+                            s.selection.clear();
+                            s.preview = None;
+                            s.r#gen.state = RunState::Passed;
+                            s.r#gen.pending_card = Some(result.style_card);
+                        });
+                    }
+                    Err(e) => {
+                        finish_handle.update(move |s, _| {
+                            if s.r#gen.run_id != run_id {
+                                return;
+                            }
+                            s.r#gen.state = RunState::Failed;
+                            s.r#gen.note = Some(format!("error: {e}"));
+                            s.r#gen.pending_card = None;
                         });
                     }
                 }
