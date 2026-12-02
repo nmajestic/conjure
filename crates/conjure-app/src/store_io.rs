@@ -128,6 +128,8 @@ pub fn open_project(state: &mut AppState, dir: &Path) {
     state.selected_card = None;
     state.selection.clear();
     state.preview = None;
+    state.r#gen.pending_preview = None;
+    state.r#gen.pending_tile = 0;
     state.export.message = None;
     state.r#gen.card_hash = None;
     state.r#gen.state = RunState::Idle;
@@ -171,6 +173,9 @@ pub fn select(state: &mut AppState, hash: &str, name: &str) {
     };
     state.selection = vec![(hash.to_string(), name.to_string())];
     state.selected_card = Some(card_hash.clone());
+    if state.r#gen.card_hash.as_deref() != Some(card_hash.as_str()) {
+        state.r#gen.sync_dims_from_card(&card);
+    }
     state.r#gen.card_hash = Some(card_hash);
     match pixels::compose(&asset, &card, state.zoom) {
         Some(preview) => state.preview = Some(preview),
@@ -187,20 +192,59 @@ pub fn select(state: &mut AppState, hash: &str, name: &str) {
 pub fn select_card(state: &mut AppState, card_hash: &str) {
     state.selected_card = Some(card_hash.to_string());
     state.r#gen.card_hash = Some(card_hash.to_string());
+    if let Some(row) = state.cards.iter().find(|row| row.hash == card_hash) {
+        state.r#gen.sync_dims_from_card(&row.card);
+    }
     state.selection.clear();
     state.preview = None;
+    state.r#gen.pending_preview = None;
 }
 
-pub fn select_gen_card(_state: &mut AppState, _card_hash: &str) {
-    todo!("stub")
+pub fn select_gen_card(state: &mut AppState, card_hash: &str) {
+    state.r#gen.card_hash = Some(card_hash.to_string());
+    if let Some(row) = state.cards.iter().find(|row| row.hash == card_hash) {
+        state.r#gen.sync_dims_from_card(&row.card);
+    }
 }
 
-pub fn select_pending_tile(_state: &mut AppState, _index: usize) {
-    todo!("stub")
+pub fn select_pending_tile(state: &mut AppState, index: usize) {
+    let composed = if let Some(pending) = &state.r#gen.pending
+        && let Some(asset) = pending.assets.get(index)
+    {
+        Some((
+            asset.width,
+            asset.height,
+            pixels::compose(asset, &pending.request.style_card, state.zoom),
+        ))
+    } else {
+        None
+    };
+    let Some((w, h, preview)) = composed else {
+        return;
+    };
+    state.r#gen.pending_tile = index;
+    state.selection.clear();
+    state.preview = None;
+    match preview {
+        Some(preview) => state.r#gen.pending_preview = Some(preview),
+        None => {
+            state.r#gen.pending_preview = None;
+            state.notice = Some(format!(
+                "preview too large: {w}x{h} at zoom {} exceeds the viewer cap",
+                state.zoom
+            ));
+        }
+    }
 }
 
-pub fn discard_generated(_state: &mut AppState) {
-    todo!("stub")
+pub fn discard_generated(state: &mut AppState) {
+    state.r#gen.pending = None;
+    state.r#gen.pending_preview = None;
+    state.r#gen.pending_tile = 0;
+    state.r#gen.note = None;
+    if state.r#gen.state == RunState::Passed {
+        state.r#gen.state = RunState::Idle;
+    }
 }
 
 pub fn zoom(state: &mut AppState, delta: i32) {
@@ -211,6 +255,20 @@ pub fn zoom(state: &mut AppState, delta: i32) {
     let next = (position as i32 + delta).clamp(0, ZOOM_STEPS.len() as i32 - 1) as usize;
     state.zoom = ZOOM_STEPS[next];
     let Some((hash, _name)) = state.selection.last().cloned() else {
+        if let Some(pending) = &state.r#gen.pending
+            && state.r#gen.pending_preview.is_some()
+            && let Some(asset) = pending.assets.get(state.r#gen.pending_tile)
+        {
+            match pixels::compose(asset, &pending.request.style_card, state.zoom) {
+                Some(preview) => state.r#gen.pending_preview = Some(preview),
+                None => {
+                    state.notice = Some(format!(
+                        "preview too large: {}x{} at zoom {} exceeds the viewer cap",
+                        asset.width, asset.height, state.zoom
+                    ));
+                }
+            }
+        }
         return;
     };
     let Some(row) = state.assets.iter().find(|row| row.hash == hash) else {
@@ -313,8 +371,20 @@ pub fn save_generated(state: &mut AppState) {
             state.r#gen.note = Some(format!("error: {e}"));
             state.r#gen.pending = Some(pending);
         }
-        Ok(_) => {
+        Ok(ids) => {
+            state.r#gen.pending_preview = None;
+            state.r#gen.pending_tile = 0;
+            if state.r#gen.state == RunState::Passed {
+                state.r#gen.state = RunState::Idle;
+            }
             refresh(state);
+            let first_name = match pending.request.kind {
+                conjure_core::AssetKind::Sprite { .. } => pending.request.name.clone(),
+                conjure_core::AssetKind::Tileset { .. } => format!("{}#0", pending.request.name),
+            };
+            if let Some(first_hash) = ids.first() {
+                select(state, first_hash, &first_name);
+            }
             state.notice = Some(format!("saved {} assets", pending.assets.len()));
         }
     }
