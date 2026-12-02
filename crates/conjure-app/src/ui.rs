@@ -60,7 +60,34 @@ fn srgb(rgba: [u8; 4]) -> Color {
 
 /// Step a dimension within `1..=max`.
 fn step_u32(value: u32, delta: i32, max: u32) -> u32 {
-    (value as i32 + delta).clamp(1, max as i32) as u32
+    step_u32_range(value, delta, 1, max)
+}
+
+/// Step a value within `min..=max`.
+fn step_u32_range(value: u32, delta: i32, min: u32, max: u32) -> u32 {
+    (value as i32 + delta).clamp(min as i32, max as i32) as u32
+}
+
+fn no_model(g: &crate::state::GenPanel) -> bool {
+    match g.provider {
+        crate::state::Provider::Offline => false,
+        crate::state::Provider::Http => g.models.is_empty() && g.opencode_models.is_empty(),
+        crate::state::Provider::OpenCode => g.model.is_empty() && g.opencode_models.is_empty(),
+    }
+}
+
+fn card_preset_button(key: &str, label: &str, size: u32, t: Theme) -> El {
+    button(
+        key.to_string(),
+        label.to_string(),
+        false,
+        false,
+        t,
+        move |s: &mut AppState| {
+            s.r#gen.card_tile_w = size;
+            s.r#gen.card_tile_h = size;
+        },
+    )
 }
 
 fn preset_button(key: &str, label: &str, size: u32, t: Theme) -> El {
@@ -318,7 +345,25 @@ fn library_panel(s: &AppState, t: Theme) -> El {
             stick_bottom: false,
         })
         .border_sides([0.0, 1.0, 0.0, 0.0], t.separator)
-        .child(text("Cards").font(type_::SECTION).color(t.text_secondary));
+        .child(
+            row()
+                .gap(6.0)
+                .items_center()
+                .child(
+                    text("Cards")
+                        .font(type_::SECTION)
+                        .color(t.text_secondary)
+                        .grow(1.0),
+                )
+                .child(button(
+                    "library-new-card".to_string(),
+                    "+ new card".to_string(),
+                    s.r#gen.mode == crate::state::GenMode::StyleCard,
+                    s.r#gen.mode == crate::state::GenMode::StyleCard,
+                    t,
+                    |s: &mut AppState| s.r#gen.mode = crate::state::GenMode::StyleCard,
+                )),
+        );
     for card in &s.cards {
         let hash8 = hash8(&card.hash).to_string();
         let card_hash = card.hash.clone();
@@ -467,10 +512,18 @@ fn library_panel(s: &AppState, t: Theme) -> El {
     panel
 }
 
-/// The selected asset's pixels, metadata, palette and zoom controls.
+/// The selected asset's pixels, metadata, palette and zoom controls, or the Style Card Inspector.
 fn preview_pane(s: &AppState, t: Theme) -> El {
     let mut pane = col().key("viewer").gap(8.0);
     let Some(p) = &s.preview else {
+        if let Some(card) = &s.r#gen.pending_card {
+            return card_inspector(pane, card, None, t);
+        }
+        if let Some(selected_hash) = &s.selected_card
+            && let Some(row) = s.cards.iter().find(|c| &c.hash == selected_hash)
+        {
+            return card_inspector(pane, &row.card, Some(&row.hash), t);
+        }
         return pane.child(
             text("select an asset")
                 .font(type_::BODY)
@@ -635,6 +688,134 @@ fn export_panel(s: &AppState, t: Theme) -> El {
         )
 }
 
+/// Render the center-pane Style Card Inspector for a pending or saved card.
+fn card_inspector(
+    pane: El,
+    card: &conjure_core::StyleCard,
+    saved_hash: Option<&str>,
+    t: Theme,
+) -> El {
+    let status = match saved_hash {
+        Some(h) => format!("saved · {}", hash8(h)),
+        None => "unsaved preview".to_string(),
+    };
+    let mut inspector = col()
+        .key("card-inspector")
+        .gap(10.0)
+        .child(
+            text(card.name.clone())
+                .key("card-inspector-name")
+                .font(type_::SECTION)
+                .color(t.text),
+        )
+        .child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(
+                    text(card.id.clone())
+                        .key("card-inspector-id")
+                        .font(type_::MONO_CAPTION)
+                        .color(t.text_secondary),
+                )
+                .child(
+                    text(status)
+                        .key("card-inspector-status")
+                        .font(type_::MONO_CAPTION)
+                        .color(t.text_secondary),
+                ),
+        );
+    if saved_hash.is_none() {
+        inspector = inspector.child(
+            row()
+                .gap(8.0)
+                .child(button(
+                    "card-inspector-save".to_string(),
+                    "save card".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| crate::store_io::save_pending_card(s),
+                ))
+                .child(button(
+                    "card-inspector-discard".to_string(),
+                    "discard".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| crate::store_io::discard_pending_card(s),
+                )),
+        );
+    }
+    let palette_rgba = crate::pixels::palette_rgba(card);
+    let mut palette_col = col().key("card-inspector-palette").gap(4.0);
+    for (i, entry) in card.palette.iter().enumerate() {
+        let rgba = palette_rgba.get(i).copied().unwrap_or([0, 0, 0, 0]);
+        let label = if i == 0 {
+            format!("{i}: {} ({}, transparent)", entry.name, entry.hex)
+        } else {
+            format!("{i}: {} ({})", entry.name, entry.hex)
+        };
+        palette_col = palette_col.child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(
+                    el().size(16.0, 16.0)
+                        .radius(3.0)
+                        .fill(srgb(rgba))
+                        .border(1.0, t.separator),
+                )
+                .child(
+                    text(label)
+                        .key(format!("card-inspector-color-{i}"))
+                        .font(type_::MONO_CAPTION)
+                        .color(t.text),
+                ),
+        );
+    }
+    inspector = inspector
+        .child(palette_col)
+        .child(
+            text(format!(
+                "{}×{} · scale {}",
+                card.grid.tile_size.w, card.grid.tile_size.h, card.grid.unit_scale
+            ))
+            .key("card-inspector-grid")
+            .font(type_::MONO_CAPTION)
+            .color(t.text_secondary),
+        )
+        .child(
+            text(format!(
+                "outline: {:?} ({}) · shading: {:?} · proportions: {} · era: {} · theme: {}",
+                card.style.outline,
+                card.style.outline_color,
+                card.style.shading,
+                card.style.proportions,
+                card.style.era,
+                card.style.theme
+            ))
+            .key("card-inspector-style")
+            .font(type_::MONO_CAPTION)
+            .color(t.text_secondary),
+        );
+    if let Some(notes) = card
+        .style
+        .notes
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+    {
+        inspector = inspector.child(
+            text(notes.to_string())
+                .key("card-inspector-notes")
+                .font(type_::BODY)
+                .color(t.text_secondary),
+        );
+    }
+    pane.child(inspector)
+}
+
 /// Provider, model, style card, name and shape: everything a generation needs.
 fn gen_cockpit(s: &AppState, t: Theme) -> El {
     let g = &s.r#gen;
@@ -780,6 +961,224 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
             .font(type_::MONO_CAPTION)
             .color(t.text_secondary),
         );
+    }
+
+    cockpit = cockpit.child(
+        row()
+            .gap(6.0)
+            .child(button(
+                "gen-mode-asset".to_string(),
+                "asset".to_string(),
+                g.mode == crate::state::GenMode::Asset,
+                g.mode == crate::state::GenMode::Asset,
+                t,
+                |s: &mut AppState| s.r#gen.mode = crate::state::GenMode::Asset,
+            ))
+            .child(button(
+                "gen-mode-card".to_string(),
+                "style card".to_string(),
+                g.mode == crate::state::GenMode::StyleCard,
+                g.mode == crate::state::GenMode::StyleCard,
+                t,
+                |s: &mut AppState| s.r#gen.mode = crate::state::GenMode::StyleCard,
+            )),
+    );
+
+    if g.mode == crate::state::GenMode::StyleCard {
+        cockpit = cockpit
+            .child(
+                text("Style prompt")
+                    .font(type_::MONO_CAPTION)
+                    .color(t.text_secondary),
+            )
+            .child(
+                text_input(&g.card_prompt_edit, type_::BODY)
+                    .key("card-prompt")
+                    .label("Style prompt")
+                    .focusable(true)
+                    .on_edit(|s: &mut AppState| &mut s.r#gen.card_prompt_edit)
+                    .on_input_change(|s: &mut AppState, _| {
+                        s.r#gen.card_prompt = s.r#gen.card_prompt_edit.text.clone()
+                    }),
+            )
+            .child(
+                row()
+                    .key("card-palette-controls")
+                    .gap(6.0)
+                    .items_center()
+                    .child(
+                        text("Palette")
+                            .font(type_::MONO_CAPTION)
+                            .color(t.text_secondary),
+                    )
+                    .child(button(
+                        "card-palette-minus".to_string(),
+                        "-".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| {
+                            s.r#gen.card_palette_size =
+                                step_u32_range(s.r#gen.card_palette_size, -1, 2, 32);
+                        },
+                    ))
+                    .child(
+                        text(g.card_palette_size.to_string())
+                            .key("card-palette-value")
+                            .font(type_::MONO_CAPTION)
+                            .color(t.text),
+                    )
+                    .child(button(
+                        "card-palette-plus".to_string(),
+                        "+".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| {
+                            s.r#gen.card_palette_size =
+                                step_u32_range(s.r#gen.card_palette_size, 1, 2, 32);
+                        },
+                    )),
+            )
+            .child(
+                row()
+                    .gap(6.0)
+                    .child(card_preset_button("card-preset-8", "8×8", 8, t))
+                    .child(card_preset_button("card-preset-16", "16×16", 16, t))
+                    .child(card_preset_button("card-preset-32", "32×32", 32, t)),
+            )
+            .child(
+                row()
+                    .key("card-dims")
+                    .gap(6.0)
+                    .items_center()
+                    .child(text("W").font(type_::MONO_CAPTION).color(t.text_secondary))
+                    .child(button(
+                        "card-w-minus".to_string(),
+                        "-".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| {
+                            s.r#gen.card_tile_w = step_u32_range(s.r#gen.card_tile_w, -1, 1, 128);
+                        },
+                    ))
+                    .child(
+                        text(g.card_tile_w.to_string())
+                            .key("card-w-value")
+                            .font(type_::MONO_CAPTION)
+                            .color(t.text),
+                    )
+                    .child(button(
+                        "card-w-plus".to_string(),
+                        "+".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| {
+                            s.r#gen.card_tile_w = step_u32_range(s.r#gen.card_tile_w, 1, 1, 128);
+                        },
+                    ))
+                    .child(text("H").font(type_::MONO_CAPTION).color(t.text_secondary))
+                    .child(button(
+                        "card-h-minus".to_string(),
+                        "-".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| {
+                            s.r#gen.card_tile_h = step_u32_range(s.r#gen.card_tile_h, -1, 1, 128);
+                        },
+                    ))
+                    .child(
+                        text(g.card_tile_h.to_string())
+                            .key("card-h-value")
+                            .font(type_::MONO_CAPTION)
+                            .color(t.text),
+                    )
+                    .child(button(
+                        "card-h-plus".to_string(),
+                        "+".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| {
+                            s.r#gen.card_tile_h = step_u32_range(s.r#gen.card_tile_h, 1, 1, 128);
+                        },
+                    )),
+            );
+
+        if g.state == RunState::Running {
+            cockpit = cockpit.child(button(
+                "gen-cancel".to_string(),
+                "cancel".to_string(),
+                false,
+                false,
+                t,
+                |s: &mut AppState| {
+                    s.r#gen.run_id = s.r#gen.run_id.wrapping_add(1);
+                    s.r#gen.state = RunState::Idle;
+                    s.r#gen.note = Some("cancelled".to_string());
+                    if let Some(tx) = &s.gen_tx {
+                        let _ = tx.send(GenCommand::Cancel);
+                    }
+                },
+            ));
+        } else {
+            let no_model = no_model(g);
+            if no_model {
+                cockpit = cockpit.child(
+                    text("generate card")
+                        .font(type_::LABEL)
+                        .color(t.text_secondary)
+                        .key("card-gen-run")
+                        .role("button")
+                        .label("generate card")
+                        .px(10.0)
+                        .py(5.0)
+                        .radius(radius::SM)
+                        .fill(t.control_off)
+                        .inert(),
+                );
+            } else {
+                cockpit = cockpit.child(button(
+                    "card-gen-run".to_string(),
+                    "generate card".to_string(),
+                    false,
+                    false,
+                    t,
+                    run_generate_card,
+                ));
+            }
+            let note = g
+                .note
+                .clone()
+                .or_else(|| no_model.then(|| "no model available".to_string()))
+                .unwrap_or_default();
+            cockpit = cockpit.child(
+                text(note)
+                    .key("gen-note")
+                    .font(type_::MONO_CAPTION)
+                    .color(t.text_secondary),
+            );
+        }
+
+        let mut log = col().key("gen-events").gap(2.0);
+        for (i, event) in g.events.iter().enumerate() {
+            log = log.child(
+                text(event.clone())
+                    .key(format!("gen-event-{i}"))
+                    .font(type_::MONO_CAPTION)
+                    .color(t.text_secondary),
+            );
+        }
+        return cockpit
+            .child(
+                text("Events")
+                    .font(type_::MONO_CAPTION)
+                    .color(t.text_secondary),
+            )
+            .child(log.scroll(ScrollSpec { stick_bottom: true }).max_h(140.0));
     }
 
     let mut cards = row().key("gen-cards").gap(6.0);
@@ -958,13 +1357,7 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
             },
         ));
     } else {
-        let no_model = match g.provider {
-            crate::state::Provider::Offline => false,
-            crate::state::Provider::Http => {
-                g.base_url.trim().is_empty() && g.models.is_empty() && g.opencode_models.is_empty()
-            }
-            crate::state::Provider::OpenCode => g.model.is_empty() && g.opencode_models.is_empty(),
-        };
+        let no_model = no_model(g);
         if no_model {
             // Inert: drawn and named, but pressing it does nothing.
             cockpit = cockpit.child(
@@ -1107,6 +1500,42 @@ fn run_generate(s: &mut AppState) {
             String::new()
         };
         let _ = tx.send(GenCommand::Start {
+            run_id: s.r#gen.run_id,
+            provider: s.r#gen.provider,
+            model: s.r#gen.model.clone(),
+            base_url,
+            request,
+        });
+    }
+}
+
+/// Validate the style card creator form and dispatch `StartCard` or offline generation.
+fn run_generate_card(s: &mut AppState) {
+    let prompt = s.r#gen.card_prompt.trim().to_string();
+    if prompt.is_empty() {
+        s.notice = Some("style prompt is required".to_string());
+        return;
+    }
+    let request = conjure_core::StyleCardRequest {
+        prompt,
+        palette_size: Some(s.r#gen.card_palette_size as usize),
+        tile_size: Some(Dimensions {
+            w: s.r#gen.card_tile_w,
+            h: s.r#gen.card_tile_h,
+        }),
+    };
+    if s.r#gen.provider == crate::state::Provider::Offline {
+        crate::r#gen::run_offline_card(s, request);
+        return;
+    }
+    if let Some(tx) = &s.gen_tx {
+        s.r#gen.run_id = s.r#gen.run_id.wrapping_add(1);
+        let base_url = if s.r#gen.provider == crate::state::Provider::Http {
+            s.r#gen.base_url.trim().to_string()
+        } else {
+            String::new()
+        };
+        let _ = tx.send(GenCommand::StartCard {
             run_id: s.r#gen.run_id,
             provider: s.r#gen.provider,
             model: s.r#gen.model.clone(),
