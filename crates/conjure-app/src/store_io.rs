@@ -70,6 +70,30 @@ pub fn initialize(state: &mut AppState) {
     refresh(state);
 }
 
+pub fn add_starter_card(state: &mut AppState, starter_id: &str) {
+    let Some(card) = conjure_core::starter_card(starter_id) else {
+        state.notice = Some(format!("error: unknown starter card '{starter_id}'"));
+        return;
+    };
+    let store = match open_store(state) {
+        Ok(store) => store,
+        Err(e) => {
+            state.notice = Some(format!("error: {e}"));
+            return;
+        }
+    };
+    let hash = match store.save_card(&card) {
+        Ok(hash) => hash,
+        Err(e) => {
+            state.notice = Some(format!("error: {e}"));
+            return;
+        }
+    };
+    state.notice = None;
+    refresh(state);
+    select_card(state, &hash);
+}
+
 pub fn open_project(state: &mut AppState, dir: &Path) {
     let store_res = if dir.join(".conjure").exists() {
         Store::open(dir)

@@ -630,7 +630,7 @@ fn cancel_aborts_a_slow_model() {
     let tx = conjure_app::r#gen::spawn(handle.clone());
     handle.update(move |s, _| {
         s.gen_tx = Some(tx);
-        s.r#gen.provider = "opencode".to_string();
+        s.r#gen.provider = conjure_app::state::Provider::OpenCode;
         s.r#gen.base_url.clear();
         s.r#gen.model = "stub".to_string();
         s.r#gen.card_hash = Some(card_hash);
@@ -695,7 +695,10 @@ fn no_model_state_disables_run() {
         s.gen_tx = Some(initial);
         s.r#gen.base_url.clear();
     });
-    tx.send(GenCommand::Discover).unwrap();
+    tx.send(GenCommand::Discover {
+        custom_base_url: None,
+    })
+    .unwrap();
 
     let trace = run_headless(app, r#"[{"t":1.0,"key":"gen-run"}]"#, 45);
 

@@ -359,6 +359,40 @@ fn library_panel(s: &AppState, t: Theme) -> El {
                 .child(dots),
         );
     }
+    panel = panel.child(
+        text("Starter cards")
+            .font(type_::SECTION)
+            .color(t.text_secondary),
+    );
+    for starter in conjure_core::starter_cards() {
+        let id = starter.id.clone();
+        let label = format!("+ {}", starter.name);
+        let mut dots = row().gap(3.0).items_center();
+        for rgba in crate::pixels::palette_rgba(&starter).into_iter().take(6) {
+            dots = dots.child(
+                el().size(10.0, 10.0)
+                    .radius(2.0)
+                    .fill(srgb(rgba))
+                    .border(1.0, t.separator),
+            );
+        }
+        panel = panel.child(
+            row()
+                .key(format!("starter-card-{}", starter.id))
+                .role("button")
+                .label(label.clone())
+                .focusable(true)
+                .gap(6.0)
+                .px(8.0)
+                .py(5.0)
+                .items_center()
+                .radius(radius::SM)
+                .fill(t.control_track)
+                .on_press(move |s: &mut AppState| crate::store_io::add_starter_card(s, &id))
+                .child(text(label).font(type_::LABEL).color(t.text).grow(1.0))
+                .child(dots),
+        );
+    }
     if !s.assets.is_empty() {
         let visible: Vec<_> = match s.selected_card.as_deref() {
             Some(selected_card) => s
@@ -630,42 +664,56 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                 .child(button(
                     "gen-provider-http".to_string(),
                     "http".to_string(),
-                    g.provider == "http",
-                    g.provider == "http",
+                    g.provider == crate::state::Provider::Http,
+                    g.provider == crate::state::Provider::Http,
                     t,
-                    |s: &mut AppState| s.r#gen.provider = "http".to_string(),
+                    |s: &mut AppState| s.r#gen.provider = crate::state::Provider::Http,
                 ))
                 .child(button(
                     "gen-provider-opencode".to_string(),
                     "opencode".to_string(),
-                    g.provider == "opencode",
-                    g.provider == "opencode",
+                    g.provider == crate::state::Provider::OpenCode,
+                    g.provider == crate::state::Provider::OpenCode,
                     t,
                     |s: &mut AppState| {
-                        s.r#gen.provider = "opencode".to_string();
-                        // provider_rule rejects an opencode start that carries a base_url.
-                        s.r#gen.base_url.clear();
+                        s.r#gen.provider = crate::state::Provider::OpenCode;
                     },
                 ))
                 .child(button(
-                    "gen-refresh-models".to_string(),
-                    "refresh models".to_string(),
-                    false,
-                    false,
+                    "gen-provider-offline".to_string(),
+                    "offline".to_string(),
+                    g.provider == crate::state::Provider::Offline,
+                    g.provider == crate::state::Provider::Offline,
                     t,
                     |s: &mut AppState| {
-                        if let Some(tx) = &s.gen_tx {
-                            let _ = tx.send(GenCommand::Discover);
-                        }
+                        s.r#gen.provider = crate::state::Provider::Offline;
                     },
                 )),
-        );
-    if g.provider == "http" {
+        )
+        .child(row().gap(8.0).child(button(
+            "gen-refresh-models".to_string(),
+            "refresh models".to_string(),
+            false,
+            false,
+            t,
+            |s: &mut AppState| {
+                if let Some(tx) = &s.gen_tx {
+                    let _ = tx.send(GenCommand::Discover {
+                        custom_base_url: Some(s.r#gen.base_url.clone()),
+                    });
+                }
+            },
+        )));
+    if g.provider == crate::state::Provider::Http {
         cockpit = cockpit.child(
-            text(g.base_url.clone())
+            text_input(&g.base_url_edit, type_::MONO_CAPTION)
                 .key("gen-baseurl")
-                .font(type_::MONO_CAPTION)
-                .color(t.text_secondary),
+                .label("Server URL")
+                .single_line()
+                .on_edit(|s: &mut AppState| &mut s.r#gen.base_url_edit)
+                .on_input_change(|s: &mut AppState, _| {
+                    s.r#gen.base_url = s.r#gen.base_url_edit.text.clone();
+                }),
         );
     }
 
@@ -674,7 +722,9 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
     for (i, (base_url, model)) in g.models.iter().enumerate() {
         let base_url = base_url.clone();
         let model = model.clone();
-        let active = g.provider == "http" && g.model == *model && g.base_url == *base_url;
+        let active = g.provider == crate::state::Provider::Http
+            && g.model == *model
+            && g.base_url == *base_url;
         models = models.child(button(
             format!("gen-model-{i}"),
             format!("{model} — {base_url}"),
@@ -682,8 +732,8 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
             active,
             t,
             move |s: &mut AppState| {
-                s.r#gen.provider = "http".to_string();
-                s.r#gen.base_url = base_url.clone();
+                s.r#gen.provider = crate::state::Provider::Http;
+                s.r#gen.set_base_url(base_url.clone());
                 s.r#gen.model = model.clone();
             },
         ));
@@ -691,7 +741,7 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
     for (i, model) in g.opencode_models.iter().enumerate() {
         let model = model.clone();
         let index = g.models.len() + i;
-        let active = g.provider == "opencode" && g.model == *model;
+        let active = g.provider == crate::state::Provider::OpenCode && g.model == *model;
         models = models.child(button(
             format!("gen-model-{index}"),
             format!("{model} — opencode"),
@@ -699,8 +749,7 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
             active,
             t,
             move |s: &mut AppState| {
-                s.r#gen.provider = "opencode".to_string();
-                s.r#gen.base_url.clear();
+                s.r#gen.provider = crate::state::Provider::OpenCode;
                 s.r#gen.model = model.clone();
             },
         ));
@@ -718,6 +767,19 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                 })
                 .max_h(120.0),
         );
+    if g.models.is_empty()
+        && g.opencode_models.is_empty()
+        && g.provider != crate::state::Provider::Offline
+    {
+        cockpit = cockpit.child(
+            text(
+                "No models found. Start Ollama (http://localhost:11434/v1) or LM Studio (http://localhost:1234/v1) and click refresh models, switch to OpenCode, or use Offline mode for deterministic placeholders.",
+            )
+            .key("gen-setup-help")
+            .font(type_::MONO_CAPTION)
+            .color(t.text_secondary),
+        );
+    }
 
     let mut cards = row().key("gen-cards").gap(6.0);
     for card in &s.cards {
@@ -895,10 +957,13 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
             },
         ));
     } else {
-        let no_model = g.provider == "http"
-            && g.base_url.is_empty()
-            && g.models.is_empty()
-            && g.opencode_models.is_empty();
+        let no_model = match g.provider {
+            crate::state::Provider::Offline => false,
+            crate::state::Provider::Http => {
+                g.base_url.trim().is_empty() && g.models.is_empty() && g.opencode_models.is_empty()
+            }
+            crate::state::Provider::OpenCode => g.model.is_empty() && g.opencode_models.is_empty(),
+        };
         if no_model {
             // Inert: drawn and named, but pressing it does nothing.
             cockpit = cockpit.child(
@@ -1029,13 +1094,22 @@ fn run_generate(s: &mut AppState) {
         kind,
         style_card: card,
     };
+    if s.r#gen.provider == crate::state::Provider::Offline {
+        crate::r#gen::run_offline(s, request);
+        return;
+    }
     if let Some(tx) = &s.gen_tx {
         s.r#gen.run_id = s.r#gen.run_id.wrapping_add(1);
+        let base_url = if s.r#gen.provider == crate::state::Provider::Http {
+            s.r#gen.base_url.trim().to_string()
+        } else {
+            String::new()
+        };
         let _ = tx.send(GenCommand::Start {
             run_id: s.r#gen.run_id,
-            provider: s.r#gen.provider.clone(),
+            provider: s.r#gen.provider,
             model: s.r#gen.model.clone(),
-            base_url: s.r#gen.base_url.clone(),
+            base_url,
             request,
         });
     }
