@@ -159,7 +159,11 @@ pub async fn generate_with_context(
             }
         };
 
-        let report = conjure_core::verify_request(request, &assets);
+        let report = if opts.check_quality {
+            conjure_core::verify_quality(request, &assets)
+        } else {
+            conjure_core::verify_request(request, &assets)
+        };
         if report.passed {
             emit(opts, GenEvent::Passed);
             return Ok(GenResult {
