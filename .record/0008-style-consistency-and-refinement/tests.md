@@ -40,3 +40,6 @@ n/a
 ## Approved test changes
 | Date | Test | Change | Why | Commit |
 |---|---|---|---|---|
+| 2026-12-02 | `ac3_conversational_refinement_over_http_and_opencode_with_repair_loop` | Capture final CLI arg and emit NDJSON text event in OpenCode stub | `OpenCodeCli::chat` passes prompt as final arg and parses NDJSON `type=text` | b88ccb0 |
+| 2026-12-02 | `ac4_cli_agent_reference_and_refine_flags_sent_to_model` | Serialize real `Vec<Asset>` JSON in `write_assets_json` and assert `"01"`/`"10"` rows | Helper used invented schema instead of `conjure_core::Asset` | b88ccb0 |
+| 2026-12-02 | `ac7_and_e4_...` & `e1_and_e5_...` | Return valid `CompactSpec` JSON in mock helpers and set `Provider::Offline` on offline `Runtime`s | Helpers used invented schema and offline `Runtime`s defaulted to `Provider::Http` | b88ccb0 |
