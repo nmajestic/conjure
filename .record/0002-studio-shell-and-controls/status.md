@@ -14,15 +14,15 @@
 | plan | DONE | `plan DONE 3 tasks 2 waves scale=M` |
 | write-tests | DONE | `write-tests DONE 9 tests 9ef7f09` |
 | implement | DONE | `implement DONE 1 fix commit (4a5f4d7)` |
-| verify | RUNNING | round 2 |
-| review | PENDING | |
+| verify | DONE | `verify PASS round 2` |
+| review | RUNNING | round 1 (Full) |
 | open-pr | PENDING | |
 
 ## Counters
 | Counter | Value |
 |---|---|
 | plan revisions | 0 |
-| verify rounds / consecutive fails | 1 / 1 |
+| verify rounds / consecutive fails | 2 / 0 |
 | review rounds / consecutive findings | 0 / 0 |
 | CI rounds / consecutive fails | 0 / 0 |
 
@@ -35,3 +35,4 @@
 | 2026-12-02T02:33:22-08:00 | `implement DONE 3 commits` | `verify` |
 | 2026-12-02T02:34:11-08:00 | `verify FAIL round 1: tests` | `implement (Fix)` |
 | 2026-12-02T02:55:37-08:00 | `implement DONE 1 fix commit (4a5f4d7)` | `verify` |
+| 2026-12-02T02:56:21-08:00 | `verify PASS round 2` | `review` |
