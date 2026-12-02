@@ -19,8 +19,12 @@ edition = "2024"
 # dependency's own [patch.crates-io] does not apply to this workspace, so the
 # patches are repeated here at the pinned revision.
 [patch.crates-io]
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "1505f9210322e9bc75bf0f67c4134dde950fa9d2" }
-winit = { git = "https://github.com/anomalyco/rune", rev = "1505f9210322e9bc75bf0f67c4134dde950fa9d2" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "1505f9210322e9bc75bf0f67c4134dde950fa9d2" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "1505f9210322e9bc75bf0f67c4134dde950fa9d2" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "1505f9210322e9bc75bf0f67c4134dde950fa9d2" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "49e88231aa09fdd9467d2febd2180b5c396ef8d6" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "49e88231aa09fdd9467d2febd2180b5c396ef8d6" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "49e88231aa09fdd9467d2febd2180b5c396ef8d6" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "49e88231aa09fdd9467d2febd2180b5c396ef8d6" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "49e88231aa09fdd9467d2febd2180b5c396ef8d6" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "49e88231aa09fdd9467d2febd2180b5c396ef8d6" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "49e88231aa09fdd9467d2febd2180b5c396ef8d6" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "49e88231aa09fdd9467d2febd2180b5c396ef8d6" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "49e88231aa09fdd9467d2febd2180b5c396ef8d6" }
