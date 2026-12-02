@@ -43,7 +43,7 @@ pub struct Style {
     pub proportions: String,
     pub era: String,
     pub theme: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
 }
 
@@ -67,25 +67,49 @@ pub struct StyleCardRequest {
 
 impl StyleCardRequest {
     pub fn validate(&self) -> Result<(), String> {
-        todo!("not implemented")
+        if self.prompt.trim().is_empty() {
+            return Err("style card prompt must not be empty".to_string());
+        }
+        if let Some(size) = self.palette_size
+            && !(StyleCard::MIN_PALETTE..=StyleCard::MAX_PALETTE).contains(&size)
+        {
+            return Err(format!(
+                "palette_size must be between {} and {}, found {}",
+                StyleCard::MIN_PALETTE,
+                StyleCard::MAX_PALETTE,
+                size
+            ));
+        }
+        if let Some(ts) = self.tile_size
+            && (ts.w == 0 || ts.h == 0)
+        {
+            return Err(format!(
+                "tile_size must be positive, found {}x{}",
+                ts.w, ts.h
+            ));
+        }
+        Ok(())
     }
+}
+
+pub(crate) fn parse_hex_rgb(hex: &str) -> Result<[u8; 3], String> {
+    let bytes = hex.strip_prefix('#').unwrap_or(hex).as_bytes();
+    if bytes.len() != 6 && bytes.len() != 8 {
+        return Err(format!("invalid hex {hex}"));
+    }
+    let mut out = [0u8; 3];
+    for (i, slot) in out.iter_mut().enumerate() {
+        let start = i * 2;
+        let pair = std::str::from_utf8(&bytes[start..start + 2])
+            .map_err(|_| format!("invalid hex {hex}"))?;
+        *slot = u8::from_str_radix(pair, 16).map_err(|_| format!("invalid hex {hex}"))?;
+    }
+    Ok(out)
 }
 
 impl PaletteColor {
     pub fn rgb(&self) -> Result<[u8; 3], String> {
-        let bytes = self.hex.strip_prefix('#').unwrap_or(&self.hex).as_bytes();
-        if bytes.len() != 6 && bytes.len() != 8 {
-            return Err(format!("invalid hex {}", self.hex));
-        }
-        let mut out = [0u8; 3];
-        for (i, slot) in out.iter_mut().enumerate() {
-            let start = i * 2;
-            let pair = std::str::from_utf8(&bytes[start..start + 2])
-                .map_err(|_| format!("invalid hex {}", self.hex))?;
-            *slot =
-                u8::from_str_radix(pair, 16).map_err(|_| format!("invalid hex {}", self.hex))?;
-        }
-        Ok(out)
+        parse_hex_rgb(&self.hex)
     }
 }
 
@@ -100,6 +124,24 @@ impl StyleCard {
     pub const MAX_PALETTE: usize = 32;
 
     pub fn validate(&self) -> Result<(), String> {
+        if self.id.trim().is_empty() {
+            return Err("style card id must not be empty".to_string());
+        }
+        if self.name.trim().is_empty() {
+            return Err("style card name must not be empty".to_string());
+        }
+        if self.grid.tile_size.w == 0 || self.grid.tile_size.h == 0 {
+            return Err(format!(
+                "grid tile_size must be positive, found {}x{}",
+                self.grid.tile_size.w, self.grid.tile_size.h
+            ));
+        }
+        if self.grid.unit_scale == 0 {
+            return Err("grid unit_scale must be positive, found 0".to_string());
+        }
+        parse_hex_rgb(&self.style.outline_color)
+            .map_err(|_| format!("invalid outline_color hex {}", self.style.outline_color))?;
+
         let len = self.palette.len();
         if len < Self::MIN_PALETTE {
             return Err(format!(
@@ -116,9 +158,14 @@ impl StyleCard {
             ));
         }
         let mut seen = std::collections::HashSet::new();
-        for color in &self.palette {
+        for (i, color) in self.palette.iter().enumerate() {
+            if color.name.trim().is_empty() {
+                return Err(format!(
+                    "palette color at index {i} must have a non-empty name"
+                ));
+            }
             color.rgb()?;
-            let key = color.hex.to_lowercase();
+            let key = color.hex.trim_start_matches('#').to_lowercase();
             if !seen.insert(key) {
                 return Err(format!("duplicate palette color {}", color.hex));
             }
