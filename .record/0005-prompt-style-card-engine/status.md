@@ -12,8 +12,8 @@
 |---|---|---|
 | spec | DONE | `spec DONE feat/prompt-style-card-engine scale=L` |
 | plan | DONE | `plan DONE 6 tasks 3 waves scale=L` |
-| write-tests | RUNNING | |
-| implement | PENDING | |
+| write-tests | DONE | `write-tests DONE 15 tests d19eb55` |
+| implement | RUNNING | |
 | verify | PENDING | |
 | review | PENDING | |
 | open-pr | PENDING | |
@@ -31,3 +31,4 @@
 |---|---|---|
 | 2026-12-02T16:12:57Z | `spec DONE feat/prompt-style-card-engine scale=L` | `plan` |
 | 2026-12-02T16:15:00Z | `plan DONE 6 tasks 3 waves scale=L` | `write-tests` |
+| 2026-12-02T16:21:30Z | `write-tests DONE 15 tests d19eb55` | `implement` |
