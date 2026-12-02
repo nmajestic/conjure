@@ -41,6 +41,7 @@ fn temp_root(label: &str) -> TempRoot {
         nonce()
     ));
     std::fs::create_dir_all(&dir).unwrap();
+    Store::create(&dir).unwrap();
     TempRoot(dir)
 }
 
@@ -300,9 +301,12 @@ fn ac4_editable_http_url_probed_on_refresh_models() {
 
     let app = gen_app(&root.0, &custom_url);
     let handle = app.handle();
-    let _worker = spawn_gen(handle);
+    let tx = spawn_gen(handle.clone());
+    handle.update(move |s, _| {
+        s.gen_tx = Some(tx);
+    });
 
-    let trace = run_headless(app, "tap gen-refresh-models\n", 90);
+    let trace = run_headless(app, r#"[{"t":0.1,"key":"gen-refresh-models"}]"#, 90);
     models_mock.assert();
     assert!(
         trace
@@ -323,7 +327,7 @@ fn ac5_discovery_auto_selects_model_without_hijacking_offline() {
     let root = temp_root("ac5");
     let mut rt = runtime_for(&root.0);
     rt.state.r#gen.set_base_url("http://127.0.0.1:11434/v1");
-    rt.state.r#gen.note = Some("no models found".into());
+    rt.state.r#gen.note = Some("no local model servers and no opencode models found".into());
     rt.frame(0.0);
 
     // (a) HTTP models matching base_url preferred & auto-selected, stale note cleared.
@@ -481,9 +485,12 @@ fn e2_refresh_with_empty_or_unreachable_custom_url_is_safe() {
 
     let app = gen_app(&root.0, "http://127.0.0.1:9/v1");
     let handle = app.handle();
-    let _worker = spawn_gen(handle);
+    let tx = spawn_gen(handle.clone());
+    handle.update(move |s, _| {
+        s.gen_tx = Some(tx);
+    });
 
-    let trace = run_headless(app, "tap gen-refresh-models\n", 90);
+    let trace = run_headless(app, r#"[{"t":0.1,"key":"gen-refresh-models"}]"#, 90);
     let last = trace.last().unwrap();
     assert!(last.models.is_empty());
     assert!(last.opencode_models.is_empty());
