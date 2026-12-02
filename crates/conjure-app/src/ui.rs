@@ -71,7 +71,12 @@ fn step_u32_range(value: u32, delta: i32, min: u32, max: u32) -> u32 {
 fn no_model(g: &crate::state::GenPanel) -> bool {
     match g.provider {
         crate::state::Provider::Offline => false,
-        crate::state::Provider::Http => g.models.is_empty() && g.opencode_models.is_empty(),
+        crate::state::Provider::Http => {
+            (g.base_url.trim().is_empty()
+                || g.note.as_deref() == Some("no local model servers and no opencode models found"))
+                && g.models.is_empty()
+                && g.opencode_models.is_empty()
+        }
         crate::state::Provider::OpenCode => g.model.is_empty() && g.opencode_models.is_empty(),
     }
 }
@@ -824,8 +829,8 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
         .w(340.0)
         .h_full()
         .px(12.0)
-        .py(12.0)
-        .gap(8.0)
+        .py(8.0)
+        .gap(6.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
@@ -947,7 +952,7 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                 .scroll(ScrollSpec {
                     stick_bottom: false,
                 })
-                .max_h(120.0),
+                .max_h(100.0),
         );
     if g.models.is_empty()
         && g.opencode_models.is_empty()
