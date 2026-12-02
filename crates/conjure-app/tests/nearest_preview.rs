@@ -124,9 +124,7 @@ fn seed_sprite_store(root: &Path, width: u32, height: u32, pixels: Vec<u8>) -> S
         height,
         pixels,
     };
-    let hashes = store
-        .save_assets(&request, &[asset])
-        .expect("save asset");
+    let hashes = store.save_assets(&request, &[asset]).expect("save asset");
     let hash = hashes.into_iter().next().expect("saved hash");
     hash[..hash.len().min(8)].to_string()
 }
@@ -140,13 +138,12 @@ fn decode_png_rgb(path: &Path) -> (u32, u32, Vec<[u8; 3]>) {
     let bytes = &buf[..info.buffer_size()];
     let pixels = match info.color_type {
         png::ColorType::Rgba => bytes
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|c| [c[0], c[1], c[2]])
             .collect(),
-        png::ColorType::Rgb => bytes
-            .chunks_exact(3)
-            .map(|c| [c[0], c[1], c[2]])
-            .collect(),
+        png::ColorType::Rgb => bytes.as_chunks::<3>().0.to_vec(),
         other => panic!("unexpected PNG color type: {other:?}"),
     };
     (info.width, info.height, pixels)
@@ -232,12 +229,7 @@ fn ac1_upscaled_sprite_preview_has_crisp_nearest_edges() {
     let script = format!(r#"[{{"t": 0.1, "key": "browse-asset-{hash}"}}]"#);
     let (w, h, pixels) = snap_preview(&root.0, &out.0, "ac1", &script, "0.5");
 
-    let allowed = [
-        [255, 0, 0],
-        [0, 255, 0],
-        [0, 0, 255],
-        [255, 255, 255],
-    ];
+    let allowed = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255]];
     for &color in &allowed {
         assert!(
             pixels.iter().any(|&px| max_channel_diff(px, color) <= 2),
@@ -280,7 +272,15 @@ fn ac2_workspace_pins_target_rune_revision() {
     let root = temp_root("ac2");
     let out = temp_root("ac2-out");
     seed_sprite_store(&root.0, 2, 2, vec![1, 2, 3, 4]);
-    let (w, h, _pixels) = snap_preview(&root.0, &out.0, "ac2", "[]", "0.1");
+    std::fs::create_dir_all(&out.0).unwrap();
+    let png = out.0.join("ac2.png");
+    let status = Command::new(env!("CARGO_BIN_EXE_conjure-app"))
+        .current_dir(&root.0)
+        .args(["--snap", png.to_str().unwrap(), "--size", "1100x760"])
+        .status()
+        .expect("conjure-app --snap ran");
+    assert!(status.success(), "--snap exited with {status}");
+    let (w, h, _pixels) = decode_png_rgb(&png);
     assert!(w > 0 && h > 0, "smoke snap produced empty image");
 }
 
@@ -289,8 +289,9 @@ fn ac3_transparent_and_opaque_preview_crisp_across_zoom_levels() {
     let _guard = lock_preview();
     let root = temp_root("ac3");
     let out = temp_root("ac3-out");
-    // 2x2 sprite mixing transparent (0) and opaque red (1).
-    let hash = seed_sprite_store(&root.0, 2, 2, vec![0, 1, 1, 0]);
+    // 2x2 sprite mixing transparent (0) and opaque red (1), ensuring both
+    // checkerboard tones and red appear at 1x, 2x, 4x, and 8x.
+    let hash = seed_sprite_store(&root.0, 2, 2, vec![0, 0, 1, 0]);
 
     // Verify zoom clamping via bare Runtime.
     let mut rt = Runtime::new(
@@ -311,7 +312,16 @@ fn ac3_transparent_and_opaque_preview_crisp_across_zoom_levels() {
         rt.frame(1.0 / 60.0);
     }
     assert_eq!(rt.state.zoom, 1);
-    for id in ["zoom-out", "zoom-in", "zoom-in", "zoom-in", "zoom-in"] {
+    let (zx, zy) = rt.find("zoom-out").expect("missing zoom-out");
+    rt.pointer_down(zx, zy);
+    rt.pointer_up(zx, zy);
+    rt.frame(1.0 / 60.0);
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(rt.state.zoom, 1, "zoom-out should clamp at 1");
+
+    for id in ["zoom-in", "zoom-in", "zoom-in", "zoom-in"] {
         let (x, y) = rt.find(id).unwrap_or_else(|| panic!("missing {id}"));
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
@@ -384,11 +394,6 @@ fn e1_non_square_sprite_preserves_aspect_and_crisp_edges() {
         (ratio - 0.5).abs() < 0.02,
         "expected 1:2 aspect ratio (~0.5), got {w}x{h} (ratio {ratio:.4})"
     );
-    let allowed = [
-        [255, 0, 0],
-        [0, 255, 0],
-        [0, 0, 255],
-        [255, 255, 255],
-    ];
+    let allowed = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255]];
     assert_crisp_interior(w, h, &pixels, &allowed);
 }
