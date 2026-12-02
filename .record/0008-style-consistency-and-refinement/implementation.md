@@ -16,6 +16,8 @@
 ## Fixes
 | ID | Source | Status | Commit | Summary |
 |---|---|---|---|---|
+| F1 | review R1-F1 | DONE | `d9233fd` | Bind refine_bar explicitly to saved vs pending preview target |
+| F2 | review R1-F2 | DONE | `7389fe6` | Fix --reference placeholder to <assets.json> in README |
 
 ## Reverted (plan revisions)
 | Task | Reverted by | Rebuilt as |
