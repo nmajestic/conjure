@@ -68,8 +68,11 @@ pub struct GenPanel {
     pub models: Vec<(String, String)>,
     pub opencode_models: Vec<String>,
     pub card_hash: Option<String>,
+    pub prompt: String,
+    pub prompt_edit: rune::TextEdit,
     pub name: String,
     pub name_edit: rune::TextEdit,
+    pub name_custom: bool,
     pub is_sprite: bool,
     pub sprite_w: u32,
     pub sprite_h: u32,
@@ -87,6 +90,8 @@ pub struct GenPanel {
     pub note: Option<String>,
     pub used_fallback: bool,
     pub pending: Option<Generated>,
+    pub pending_tile: usize,
+    pub pending_preview: Option<Preview>,
     pub run_id: u64,
 }
 
@@ -98,6 +103,34 @@ impl GenPanel {
     pub fn set_base_url(&mut self, url: impl Into<String>) {
         self.base_url = url.into();
         self.base_url_edit = rune::TextEdit::new(&self.base_url);
+    }
+
+    pub fn set_prompt(&mut self, prompt: impl Into<String>) {
+        self.prompt = prompt.into();
+        self.prompt_edit = rune::TextEdit::new(&self.prompt);
+        if !self.name_custom {
+            self.name = if self.prompt.trim().is_empty() {
+                String::new()
+            } else {
+                conjure_core::slugify_asset_name(&self.prompt)
+            };
+            self.name_edit = rune::TextEdit::new(&self.name);
+        }
+    }
+
+    pub fn set_name(&mut self, name: impl Into<String>) {
+        self.name = name.into();
+        self.name_edit = rune::TextEdit::new(&self.name);
+        self.name_custom = !self.name.trim().is_empty();
+    }
+
+    pub fn sync_dims_from_card(&mut self, card: &conjure_core::StyleCard) {
+        let w = card.grid.tile_size.w.clamp(1, 128);
+        let h = card.grid.tile_size.h.clamp(1, 128);
+        self.sprite_w = w;
+        self.sprite_h = h;
+        self.tile_w = w;
+        self.tile_h = h;
     }
 
     pub fn set_card_prompt(&mut self, prompt: impl Into<String>) {
@@ -165,9 +198,12 @@ impl AppState {
                 models: Vec::new(),
                 opencode_models: Vec::new(),
                 card_hash: None,
+                prompt: String::new(),
+                prompt_edit: rune::TextEdit::new(""),
                 name: String::new(),
                 name_edit: rune::TextEdit::new(""),
-                is_sprite: false,
+                name_custom: false,
+                is_sprite: true,
                 sprite_w: 16,
                 sprite_h: 16,
                 tile_w: 8,
@@ -184,6 +220,8 @@ impl AppState {
                 note: None,
                 used_fallback: false,
                 pending: None,
+                pending_tile: 0,
+                pending_preview: None,
                 run_id: 0,
             },
             gen_tx: None,
@@ -260,7 +298,7 @@ mod tests {
         assert_eq!(state.r#gen.provider, Provider::Http);
         assert_eq!(state.r#gen.base_url, "http://localhost:11434/v1");
         assert_eq!(state.r#gen.model, "");
-        assert!(!state.r#gen.is_sprite);
+        assert!(state.r#gen.is_sprite);
         assert_eq!((state.r#gen.sprite_w, state.r#gen.sprite_h), (16, 16));
         assert_eq!((state.r#gen.tile_w, state.r#gen.tile_h), (8, 8));
         assert_eq!(state.r#gen.tile_count, 3);

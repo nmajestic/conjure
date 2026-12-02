@@ -12,8 +12,8 @@ usage:
   conjure validate <request.json> <assets.json>
   conjure repair <request.json> <assets.json>
   conjure models
-  conjure agent <request.json> --base-url <url> --model <id>
-  conjure agent <request.json> --provider opencode --model <id>
+  conjure agent <request.json> --base-url <url> --model <id> [--prompt <text>]
+  conjure agent <request.json> --provider opencode --model <id> [--prompt <text>]
   conjure card-generate <prompt> --base-url <url> --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
   conjure card-generate <prompt> --provider opencode --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
   conjure card-generate <prompt> --provider offline [--palette-size <2-32>] [--tile-size <WxH>]
@@ -28,8 +28,8 @@ usage:
   conjure mcp [--root <path>] [--http 127.0.0.1:9711]";
 
 const AGENT_USAGE: &str = "\
-usage: conjure agent <request.json> --base-url <url> --model <id>
-       conjure agent <request.json> --provider opencode --model <id>";
+usage: conjure agent <request.json> --base-url <url> --model <id> [--prompt <text>]
+       conjure agent <request.json> --provider opencode --model <id> [--prompt <text>]";
 
 fn main() -> ExitCode {
     let argv: Vec<String> = env::args().collect();
@@ -45,7 +45,7 @@ fn main() -> ExitCode {
         "validate" => run_validate(&args[1..]),
         "repair" => run_repair(&args[1..]),
         "models" => run_models(&argv),
-        "agent" => run_agent(&argv),
+        "agent" => run_agent(&args[1..]),
         "card-generate" => run_card_generate(&args[1..]),
         "init" => run_init(&args[1..]),
         "save" => run_save(&args[1..]),
@@ -230,20 +230,6 @@ enum AgentSpec<'a> {
     OpenCode { model: &'a str },
 }
 
-fn agent_spec(argv: &[String]) -> Option<AgentSpec<'_>> {
-    if argv.len() != 7 || argv[5] != "--model" {
-        return None;
-    }
-    match argv[3].as_str() {
-        "--base-url" => Some(AgentSpec::Http {
-            base_url: &argv[4],
-            model: &argv[6],
-        }),
-        "--provider" if argv[4] == "opencode" => Some(AgentSpec::OpenCode { model: &argv[6] }),
-        _ => None,
-    }
-}
-
 impl<'a> AgentSpec<'a> {
     fn backend(self) -> conjure_inference::Backend {
         match self {
@@ -257,15 +243,105 @@ impl<'a> AgentSpec<'a> {
     }
 }
 
-fn run_agent(argv: &[String]) -> ExitCode {
-    let Some(spec) = agent_spec(argv) else {
+fn run_agent(args: &[String]) -> ExitCode {
+    let Some(request_path) = args.first() else {
         eprintln!("{AGENT_USAGE}");
         return ExitCode::from(2);
     };
-    let request = match read_json::<AssetRequest>(&argv[2]) {
+
+    let mut provider: Option<&str> = None;
+    let mut base_url: Option<&str> = None;
+    let mut model: Option<&str> = None;
+    let mut prompt: Option<&str> = None;
+
+    let mut i = 1;
+    while i < args.len() {
+        let flag = args[i].as_str();
+        let Some(val) = args.get(i + 1) else {
+            return err(&format!("missing value for {flag}"));
+        };
+        match flag {
+            "--provider" => {
+                if provider.is_some() {
+                    return err("duplicate --provider flag");
+                }
+                provider = Some(val.as_str());
+            }
+            "--base-url" => {
+                if base_url.is_some() {
+                    return err("duplicate --base-url flag");
+                }
+                base_url = Some(val.as_str());
+            }
+            "--model" => {
+                if model.is_some() {
+                    return err("duplicate --model flag");
+                }
+                model = Some(val.as_str());
+            }
+            "--prompt" => {
+                if prompt.is_some() {
+                    return err("duplicate --prompt flag");
+                }
+                prompt = Some(val.as_str());
+            }
+            other => return err(&format!("unknown flag {other:?}")),
+        }
+        i += 2;
+    }
+
+    let trimmed_prompt = match prompt {
+        Some(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return err("prompt must not be empty");
+            }
+            Some(trimmed.to_string())
+        }
+        None => None,
+    };
+
+    let resolved_provider = match (provider, base_url) {
+        (Some(p), _) => p,
+        (None, Some(_)) => "http",
+        (None, None) => {
+            eprintln!("{AGENT_USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+
+    let spec = match resolved_provider {
+        "http" => {
+            let (Some(base_url), Some(model)) = (base_url, model) else {
+                eprintln!("{AGENT_USAGE}");
+                return ExitCode::from(2);
+            };
+            AgentSpec::Http { base_url, model }
+        }
+        "opencode" => {
+            if base_url.is_some() {
+                return err("--base-url is not supported with --provider opencode");
+            }
+            let Some(model) = model else {
+                eprintln!("{AGENT_USAGE}");
+                return ExitCode::from(2);
+            };
+            AgentSpec::OpenCode { model }
+        }
+        other => {
+            return err(&format!(
+                "unknown --provider {other:?} (expected http or opencode)"
+            ));
+        }
+    };
+
+    let mut request = match read_json::<AssetRequest>(request_path) {
         Ok(r) => r,
         Err(e) => return err(&e),
     };
+    if let Some(p) = trimmed_prompt {
+        request.prompt = Some(p);
+    }
     if let Err(e) = request.style_card.validate() {
         eprintln!("error: invalid style card: {e}");
         return ExitCode::from(2);

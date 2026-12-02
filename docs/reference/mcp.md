@@ -24,6 +24,8 @@ The `conjure-mcp` binary takes the same flags.
 
 Inputs and outputs are JSON using Conjure's own types (`StyleCard`,
 `AssetRequest`, `Asset`, `CompactSpec`, `ValidationReport`, `Dimensions`).
+`AssetRequest` accepts an optional `prompt` string on `conjure_generate` and
+`conjure_generate_seeded`.
 
 ### Check and transform (no model, no store)
 

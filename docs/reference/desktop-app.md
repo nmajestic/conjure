@@ -38,10 +38,16 @@ header (always visible, whether or not an asset is selected):
   one-click buttons add built-in starter style cards (`dungeon-16bit`,
   `gameboy-4color`, `cozy-pastel`).
 - **Center canvas (Preview, Style Card Inspector & Export):**
-  - **Asset Preview:** when an asset is selected, a zoomable (`1×`–`8×`,
-    clamped at both ends), pixel-exact render of the indices in the card's
-    palette, with index `0` rendered over a two-tone checkerboard transparency
-    backdrop, plus the palette strip, dimensions, and hash.
+  - **Asset Preview:** shown when a saved asset is selected or when a
+    generated asset is staged in the live **preview-before-save** canvas.
+    Renders a pixel-exact, nearest-neighbor zoomable (`1×`–`8×`, clamped at both
+    ends) view of the indices in the card's palette, with index `0` over a
+    two-tone checkerboard transparency backdrop, plus the palette strip,
+    dimensions, and hash (or **`unsaved preview`** / **`placeholder fallback`**
+    when generated offline or via deterministic fallback). For multi-tile
+    tilesets, a `#1`/`#2`/… tile switcher selects which tile to inspect, and
+    **save** / **discard** controls persist the staged assets to `.conjure/` or
+    clear the preview.
   - **Style Card Inspector:** shown when no asset is selected and either an
     unsaved pending style card is staged or a saved style card is selected in
     the Library. Displays the card's display name, `id`, and status
@@ -79,13 +85,17 @@ header (always visible, whether or not an asset is selected):
    toggle switches between **`asset`** (default) and **`style card`** without
    resetting the configured provider, server URL, or selected model.
    - **In `asset` mode:** Pick an existing style card (automatically synced when
-     selecting or saving a card, or added via the built-in starter cards), a
-     name, and either sprite dimensions (independent **Width** and **Height**
-     steppers) or tileset dimensions (independent **Width**, **Height**, and
-     **Count** steppers), with `8×8`, `16×16`, and `32×32` size presets. Run to
-     stream events (`model call`, `spec parsed`, `verify failed: N error(s)`,
-     `repair turn N`, `fallback engaged`, `passed`), then save the generated
-     assets with one click (`conjure save`).
+     selecting or saving a card, or added via the built-in starter cards), enter
+     an **Asset prompt** (which auto-slugifies into an export-safe **Asset
+     name** until manually edited or cleared), and choose either **Sprite**
+     dimensions (independent **Width** and **Height** steppers, synced by
+     default to the selected style card's `grid.tile_size`) or **Tileset**
+     dimensions (independent **Width**, **Height**, and **Count** steppers),
+     with `8×8`, `16×16`, and `32×32` size presets. Run to stream events
+     (`model call`, `spec parsed`, `verify failed: N error(s)`,
+     `repair turn N`, `fallback engaged`, `passed`), which stages the result in
+     the center **Asset Preview** (**preview-before-save**) with **save**
+     (`conjure save`) and **discard** controls.
    - **In `style card` mode:** Enter a **Style prompt** (an empty or
      whitespace-only prompt displays the global notice `"style prompt is
      required"` and makes no model call), choose **Palette colors** (`2`–`32`,

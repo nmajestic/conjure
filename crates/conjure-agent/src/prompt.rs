@@ -42,6 +42,17 @@ pub(crate) fn system_prompt(request: &AssetRequest) -> String {
         style.theme
     ));
 
+    match request.kind {
+        AssetKind::Sprite { size } => prompt.push_str(&format!(
+            "composition guidance (sprite): center the subject within the {}x{} grid, keep a readable silhouette against transparent '0' background pixels, and honor the palette, outline, shading, proportions, era, theme, and style notes.\n\n",
+            size.w, size.h
+        )),
+        AssetKind::Tileset { tile_size, count } => prompt.push_str(&format!(
+            "composition guidance (tileset): draw {} cohesive, distinct {}x{} tiles that share the palette, outline, shading, era, theme, and style notes.\n\n",
+            count, tile_size.w, tile_size.h
+        )),
+    }
+
     prompt.push_str(&format!(
         "hard requirement: every row is EXACTLY the right char count ({} chars), no spaces, no padding.\n",
         kind_width(request)
@@ -50,13 +61,17 @@ pub(crate) fn system_prompt(request: &AssetRequest) -> String {
 }
 
 pub(crate) fn user_prompt(request: &AssetRequest) -> String {
+    let subject = match request.effective_prompt() {
+        Some(desc) => format!(" subject prompt: {desc}."),
+        None => String::new(),
+    };
     match request.kind {
         AssetKind::Sprite { size } => format!(
-            "draw the sprite '{}' as a {}x{} pixel grid. respond with ONLY the JSON spec, no code fences, no commentary.",
+            "draw the sprite '{}' as a {}x{} pixel grid.{subject} respond with ONLY the JSON spec, no code fences, no commentary.",
             request.name, size.w, size.h
         ),
         AssetKind::Tileset { tile_size, count } => format!(
-            "draw the tileset '{}' as {} tiles, each {}x{}. respond with ONLY the JSON spec, no code fences, no commentary.",
+            "draw the tileset '{}' as {} tiles, each {}x{}.{subject} respond with ONLY the JSON spec, no code fences, no commentary.",
             request.name, count, tile_size.w, tile_size.h
         ),
     }

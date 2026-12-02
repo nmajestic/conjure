@@ -177,6 +177,7 @@ fn demo_card() -> StyleCard {
 fn demo_request() -> AssetRequest {
     AssetRequest {
         name: "demo".into(),
+        prompt: None,
         kind: AssetKind::Sprite {
             size: Dimensions { w: 16, h: 16 },
         },
@@ -552,6 +553,7 @@ fn generate_with_httpmock_streams_events_and_saves() {
     let mock_url = server.base_url();
     handle.update(move |s, _| {
         s.gen_tx = Some(tx);
+        s.r#gen.is_sprite = false;
         s.r#gen.models = vec![(mock_url.clone(), "mock-model".to_string())];
         s.r#gen.model = "mock-model".to_string();
         s.r#gen.base_url = mock_url;
@@ -631,6 +633,7 @@ fn cancel_aborts_a_slow_model() {
     let tx = conjure_app::r#gen::spawn(handle.clone());
     handle.update(move |s, _| {
         s.gen_tx = Some(tx);
+        s.r#gen.is_sprite = false;
         s.r#gen.provider = conjure_app::state::Provider::OpenCode;
         s.r#gen.base_url.clear();
         s.r#gen.model = "stub".to_string();

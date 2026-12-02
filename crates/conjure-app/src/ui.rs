@@ -521,10 +521,112 @@ fn library_panel(s: &AppState, t: Theme) -> El {
 fn preview_pane(s: &AppState, t: Theme) -> El {
     let mut pane = col().key("viewer").gap(8.0);
     let Some(p) = &s.preview else {
+        if let (Some(pending), Some(p)) = (&s.r#gen.pending, &s.r#gen.pending_preview) {
+            let mut header = row()
+                .gap(8.0)
+                .items_center()
+                .child(
+                    text(pending.request.name.clone())
+                        .key("pending-asset-name")
+                        .font(type_::BODY)
+                        .color(t.text),
+                )
+                .child(
+                    text("unsaved preview")
+                        .key("pending-asset-status")
+                        .font(type_::MONO_CAPTION)
+                        .color(t.text_secondary),
+                );
+            if pending.used_fallback {
+                header = header.child(
+                    text("placeholder fallback")
+                        .key("pending-asset-fallback")
+                        .font(type_::MONO_CAPTION)
+                        .color(t.text_secondary),
+                );
+            }
+            header = header
+                .child(button(
+                    "pending-asset-save".to_string(),
+                    "save".to_string(),
+                    true,
+                    false,
+                    t,
+                    |s: &mut AppState| crate::store_io::save_generated(s),
+                ))
+                .child(button(
+                    "pending-asset-discard".to_string(),
+                    "discard".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| crate::store_io::discard_generated(s),
+                ));
+            let mut pending_col = col().key("pending-asset-preview").gap(8.0).child(header);
+            if pending.assets.len() > 1 {
+                let mut tiles = row().key("pending-tiles").gap(6.0);
+                for i in 0..pending.assets.len() {
+                    let active = s.r#gen.pending_tile == i;
+                    tiles = tiles.child(button(
+                        format!("pending-tile-{i}"),
+                        format!("#{}", i + 1),
+                        active,
+                        active,
+                        t,
+                        move |s: &mut AppState| crate::store_io::select_pending_tile(s, i),
+                    ));
+                }
+                pending_col = pending_col.child(tiles);
+            }
+            pending_col = pending_col
+                .child(
+                    el().key("preview")
+                        .aspect_fit(p.w as f32 / p.h as f32)
+                        .max_h(280.0)
+                        .pixels_fit(&p.pixels, SurfaceFit::Fit)
+                        .image_filter(ImageFilter::Nearest),
+                )
+                .child(
+                    text(format!("{}x{} at zoom ×{}", p.w, p.h, p.zoom))
+                        .font(type_::MONO_CAPTION)
+                        .color(t.text_secondary),
+                );
+            let mut strip = row().key("swatches").gap(6.0);
+            for (i, rgba) in p.palette.iter().enumerate() {
+                strip = strip.child(
+                    el().key(format!("palette-{i}"))
+                        .size(18.0, 18.0)
+                        .radius(4.0)
+                        .fill(srgb(*rgba))
+                        .border(1.0, t.separator),
+                );
+            }
+            pending_col = pending_col.child(strip).child(
+                row()
+                    .gap(8.0)
+                    .child(button(
+                        "zoom-out".to_string(),
+                        "zoom out".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| crate::store_io::zoom(s, -1),
+                    ))
+                    .child(button(
+                        "zoom-in".to_string(),
+                        "zoom in".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| crate::store_io::zoom(s, 1),
+                    )),
+            );
+            return pane.child(pending_col);
+        }
         if let Some(card) = &s.r#gen.pending_card {
             return card_inspector(pane, card, None, t);
         }
-        if let Some(selected_hash) = &s.selected_card
+        if let Some(selected_hash) = s.selected_card.as_ref().or(s.r#gen.card_hash.as_ref())
             && let Some(row) = s.cards.iter().find(|c| &c.hash == selected_hash)
         {
             return card_inspector(pane, &row.card, Some(&row.hash), t);
@@ -1186,7 +1288,7 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
             .child(log.scroll(ScrollSpec { stick_bottom: true }).max_h(140.0));
     }
 
-    let mut cards = row().key("gen-cards").gap(6.0);
+    let mut cards = col().key("gen-cards").gap(4.0);
     for card in &s.cards {
         let hash8 = hash8(&card.hash).to_string();
         let card_hash = card.hash.clone();
@@ -1197,7 +1299,7 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
             active,
             active,
             t,
-            move |s: &mut AppState| s.r#gen.card_hash = Some(card_hash.clone()),
+            move |s: &mut AppState| crate::store_io::select_gen_card(s, &card_hash),
         ));
     }
     cockpit = cockpit
@@ -1206,7 +1308,7 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                 .font(type_::MONO_CAPTION)
                 .color(t.text_secondary),
         )
-        .child(cards.scroll_x());
+        .child(cards);
 
     let (w_val, h_val) = if g.is_sprite {
         (g.sprite_w, g.sprite_h)
@@ -1296,6 +1398,30 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
 
     cockpit = cockpit
         .child(
+            text("Asset prompt")
+                .font(type_::MONO_CAPTION)
+                .color(t.text_secondary),
+        )
+        .child(
+            text_input(&g.prompt_edit, type_::BODY)
+                .key("gen-prompt")
+                .label("Asset prompt")
+                .on_edit(|s: &mut AppState| &mut s.r#gen.prompt_edit)
+                .on_input_change(|s: &mut AppState, _| {
+                    let text = s.r#gen.prompt_edit.text.clone();
+                    s.r#gen.prompt = text.clone();
+                    if !s.r#gen.name_custom {
+                        let slug = if text.trim().is_empty() {
+                            String::new()
+                        } else {
+                            conjure_core::slugify_asset_name(&text)
+                        };
+                        s.r#gen.name = slug;
+                        s.r#gen.name_edit = rune::TextEdit::new(&s.r#gen.name);
+                    }
+                }),
+        )
+        .child(
             text("Asset name")
                 .font(type_::MONO_CAPTION)
                 .color(t.text_secondary),
@@ -1307,7 +1433,8 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                 .single_line()
                 .on_edit(|s: &mut AppState| &mut s.r#gen.name_edit)
                 .on_input_change(|s: &mut AppState, _| {
-                    s.r#gen.name = s.r#gen.name_edit.text.clone()
+                    s.r#gen.name = s.r#gen.name_edit.text.clone();
+                    s.r#gen.name_custom = !s.r#gen.name.trim().is_empty();
                 }),
         )
         .child(
@@ -1446,11 +1573,20 @@ fn run_generate(s: &mut AppState) {
         s.notice = Some("select a style card first".to_string());
         return;
     };
-    let name = s.r#gen.name.clone();
-    if name.is_empty() {
-        s.notice = Some("name is required".to_string());
+    let prompt = conjure_core::normalize_prompt(Some(s.r#gen.prompt.clone()));
+    let trimmed_name = s.r#gen.name.trim().to_string();
+    if prompt.is_none() && trimmed_name.is_empty() {
+        s.notice = Some("asset prompt or name is required".to_string());
         return;
     }
+    let name = if trimmed_name.is_empty() {
+        let derived = conjure_core::slugify_asset_name(prompt.as_deref().unwrap_or_default());
+        s.r#gen.name = derived.clone();
+        s.r#gen.name_edit = rune::TextEdit::new(&s.r#gen.name);
+        derived
+    } else {
+        trimmed_name
+    };
     let root = match conjure_store::locate(&s.root) {
         Ok(root) => root,
         Err(e) => {
@@ -1490,6 +1626,7 @@ fn run_generate(s: &mut AppState) {
     };
     let request = AssetRequest {
         name,
+        prompt,
         kind,
         style_card: card,
     };

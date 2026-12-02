@@ -123,6 +123,9 @@ pub fn offline_seed(request: &AssetRequest) -> u64 {
     };
     feed(request.style_card.id.as_bytes());
     feed(request.name.as_bytes());
+    if let Some(prompt) = request.effective_prompt() {
+        feed(prompt.as_bytes());
+    }
     match request.kind {
         conjure_core::AssetKind::Sprite { size } => {
             feed(b"sprite");
@@ -139,6 +142,22 @@ pub fn offline_seed(request: &AssetRequest) -> u64 {
     hash
 }
 
+pub fn stage_pending_assets(state: &mut AppState, generated: Generated) {
+    state.selection.clear();
+    state.preview = None;
+    state.r#gen.pending_card = None;
+    state.r#gen.pending_tile = 0;
+    let preview = generated.assets.first().and_then(|asset| {
+        let composed = crate::pixels::compose(asset, &generated.request.style_card, state.zoom);
+        if composed.is_none() {
+            state.notice = Some("preview exceeds viewer cap".to_string());
+        }
+        composed
+    });
+    state.r#gen.pending_preview = preview;
+    state.r#gen.pending = Some(generated);
+}
+
 pub fn run_offline(state: &mut AppState, request: AssetRequest) {
     state.r#gen.run_id = state.r#gen.run_id.wrapping_add(1);
     if let Some(tx) = &state.gen_tx {
@@ -152,11 +171,14 @@ pub fn run_offline(state: &mut AppState, request: AssetRequest) {
         state.r#gen.state = RunState::Passed;
         state.r#gen.events.push("passed".to_string());
         state.r#gen.note = Some("offline mode: assets are deterministic placeholders".to_string());
-        state.r#gen.pending = Some(Generated {
-            request,
-            assets,
-            used_fallback: true,
-        });
+        stage_pending_assets(
+            state,
+            Generated {
+                request,
+                assets,
+                used_fallback: true,
+            },
+        );
     } else {
         state.r#gen.state = RunState::Failed;
         state.r#gen.note = report
@@ -175,6 +197,9 @@ pub fn run_offline_card(state: &mut AppState, request: conjure_core::StyleCardRe
     }
     state.selection.clear();
     state.preview = None;
+    state.r#gen.pending = None;
+    state.r#gen.pending_preview = None;
+    state.r#gen.pending_tile = 0;
     state.r#gen.used_fallback = false;
     match conjure_core::generate_card(&request) {
         Ok(card) => {
@@ -284,6 +309,8 @@ fn run(
                 s.r#gen.note = None;
                 s.r#gen.used_fallback = false;
                 s.r#gen.pending = None;
+                s.r#gen.pending_preview = None;
+                s.r#gen.pending_tile = 0;
             });
             // The observer stays cheap: handle.update only queues the closure.
             let observer_handle = handle.clone();
@@ -314,11 +341,14 @@ fn run(
                                 return;
                             }
                             s.r#gen.state = RunState::Passed;
-                            s.r#gen.pending = Some(Generated {
-                                request,
-                                assets: result.assets,
-                                used_fallback: result.used_fallback,
-                            });
+                            stage_pending_assets(
+                                s,
+                                Generated {
+                                    request,
+                                    assets: result.assets,
+                                    used_fallback: result.used_fallback,
+                                },
+                            );
                             if result.used_fallback {
                                 s.r#gen.note = Some(
                                     "fallback engaged: assets are deterministic placeholders"
@@ -416,6 +446,9 @@ fn run(
                             }
                             s.selection.clear();
                             s.preview = None;
+                            s.r#gen.pending = None;
+                            s.r#gen.pending_preview = None;
+                            s.r#gen.pending_tile = 0;
                             s.r#gen.state = RunState::Passed;
                             s.r#gen.pending_card = Some(result.style_card);
                         });

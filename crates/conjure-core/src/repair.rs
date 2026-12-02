@@ -92,6 +92,7 @@ mod tests {
     fn idempotent() {
         let request = AssetRequest {
             name: "tiles".to_string(),
+            prompt: None,
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 2, h: 2 },
                 count: 2,
@@ -113,6 +114,7 @@ mod tests {
     fn corrupted_input_repairs_to_valid() {
         let request = AssetRequest {
             name: "tiles".to_string(),
+            prompt: None,
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 2, h: 2 },
                 count: 2,
@@ -141,6 +143,7 @@ mod tests {
     fn valid_input_unchanged() {
         let request = AssetRequest {
             name: "sprite".to_string(),
+            prompt: None,
             kind: AssetKind::Sprite {
                 size: Dimensions { w: 2, h: 2 },
             },
@@ -160,6 +163,7 @@ mod tests {
     fn empty_assets_are_padded() {
         let request = AssetRequest {
             name: "tiles".to_string(),
+            prompt: None,
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 2, h: 2 },
                 count: 3,
@@ -180,6 +184,7 @@ mod tests {
     fn empty_palette_leaves_indices_unchanged() {
         let request = AssetRequest {
             name: "sprite".to_string(),
+            prompt: None,
             kind: AssetKind::Sprite {
                 size: Dimensions { w: 2, h: 1 },
             },
@@ -201,6 +206,7 @@ mod tests {
     fn palette_256_does_not_divide_by_zero() {
         let request = AssetRequest {
             name: "sprite".to_string(),
+            prompt: None,
             kind: AssetKind::Sprite {
                 size: Dimensions { w: 2, h: 2 },
             },

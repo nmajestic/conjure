@@ -13,7 +13,7 @@ pub use card_gen::generate_card;
 pub use compact::{CompactSpec, char_to_index, expand, index_to_char};
 pub use generate::generate;
 pub use repair::repair;
-pub use spec::{AssetKind, AssetRequest};
+pub use spec::{AssetKind, AssetRequest, normalize_prompt, slugify_asset_name};
 pub use starter::{starter_card, starter_cards};
 pub use style::{
     Dimensions, Grid, Outline, PaletteColor, Shading, Style, StyleCard, StyleCardRequest,

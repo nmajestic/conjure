@@ -450,6 +450,7 @@ fn ac5_saved_card_inspector_and_asset_preview_switching() {
             size: Dimensions { w: 16, h: 16 },
         },
         name: "gear".into(),
+        prompt: None,
         style_card: card.clone(),
     };
     let assets = generate(&request, 42);

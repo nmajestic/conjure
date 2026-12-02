@@ -232,6 +232,7 @@ mod tests {
         let card = style_card(4);
         let request = AssetRequest {
             name: "hero".to_string(),
+            prompt: None,
             kind: AssetKind::Sprite {
                 size: Dimensions { w: 2, h: 2 },
             },
@@ -324,6 +325,7 @@ mod tests {
         let card = style_card(2);
         let request = AssetRequest {
             name: "floor".to_string(),
+            prompt: None,
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 2, h: 2 },
                 count: 2,
@@ -346,6 +348,7 @@ mod tests {
         let card = style_card(4);
         let request = AssetRequest {
             name: "hero".to_string(),
+            prompt: None,
             kind: AssetKind::Sprite {
                 size: Dimensions { w: 2, h: 2 },
             },
