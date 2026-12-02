@@ -163,15 +163,25 @@ fn assert_toolless_conjure_config(raw: &str, source: &str) -> Value {
         .unwrap_or_else(|err| panic!("{source} is not valid JSON: {err}; raw={raw:?}"));
     let permissions = config
         .pointer("/agents/conjure/permissions")
-        .and_then(Value::as_object)
+        .and_then(Value::as_array)
         .unwrap_or_else(|| {
-            panic!("{source} must define agents.conjure.permissions object; got: {config}")
+            panic!("{source} must define agents.conjure.permissions array; got: {config}")
         });
+    assert!(
+        permissions
+            .iter()
+            .all(|rule| rule.get("effect").and_then(Value::as_str) == Some("deny")),
+        "{source} must only contain deny rules in agents.conjure.permissions; got: {permissions:?}"
+    );
     for tool in ["*", "edit", "shell", "subagent"] {
-        assert_eq!(
-            permissions.get(tool).and_then(Value::as_str),
-            Some("deny"),
-            "{source} must deny `{tool}` in agents.conjure.permissions; got: {permissions:?}"
+        let denied = permissions.iter().any(|rule| {
+            rule.get("action").and_then(Value::as_str) == Some(tool)
+                && rule.get("resource").and_then(Value::as_str) == Some("*")
+                && rule.get("effect").and_then(Value::as_str) == Some("deny")
+        });
+        assert!(
+            denied,
+            "{source} must deny `{tool}` on `*` in agents.conjure.permissions; got: {permissions:?}"
         );
     }
     config
