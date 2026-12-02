@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::asset::Asset;
+use crate::draw::DrawCanvas;
 use crate::spec::{AssetKind, AssetRequest};
 use crate::style::Dimensions;
 
@@ -10,8 +11,19 @@ pub const MAX_EXEMPLARS: usize = 2;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CompactSpec {
-    Sprite { rows: Vec<String> },
-    Tileset { tiles: Vec<Vec<String>> },
+    Sprite {
+        rows: Vec<String>,
+    },
+    Tileset {
+        tiles: Vec<Vec<String>>,
+    },
+    SpriteDraw {
+        #[serde(flatten)]
+        canvas: DrawCanvas,
+    },
+    TilesetDraw {
+        tiles: Vec<DrawCanvas>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -262,6 +274,9 @@ pub fn expand(request: &AssetRequest, spec: &CompactSpec) -> Result<Vec<Asset>, 
                 return Err(errors.finish());
             }
             Ok(assets)
+        }
+        (_, CompactSpec::SpriteDraw { .. } | CompactSpec::TilesetDraw { .. }) => {
+            Err("draw spec not implemented".to_string())
         }
         (AssetKind::Sprite { .. }, CompactSpec::Tileset { .. }) => {
             Err("spec is a tileset but request expects a sprite".to_string())

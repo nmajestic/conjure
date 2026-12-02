@@ -411,6 +411,7 @@ fn run(
                 });
             let opts = conjure_agent::GenOpts {
                 max_repairs: 3,
+                check_quality: false,
                 on_event: Some(observer),
             };
             let finish_handle = handle.clone();
@@ -517,6 +518,7 @@ fn run(
                 });
             let opts = conjure_agent::GenOpts {
                 max_repairs: 3,
+                check_quality: false,
                 on_event: Some(observer),
             };
             let finish_handle = handle.clone();

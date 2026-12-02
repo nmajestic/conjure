@@ -17,6 +17,7 @@ pub type GenObserver = std::sync::Arc<dyn Fn(&GenEvent) + Send + Sync>;
 
 pub struct GenOpts {
     pub max_repairs: u32,
+    pub check_quality: bool,
     pub on_event: Option<GenObserver>,
 }
 
@@ -24,6 +25,7 @@ impl Default for GenOpts {
     fn default() -> Self {
         Self {
             max_repairs: 3,
+            check_quality: false,
             on_event: None,
         }
     }

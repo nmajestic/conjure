@@ -11,6 +11,10 @@ pub enum DiagnosticCode {
     PixelCountMismatch,
     PaletteIndexOutOfBounds,
     CountMismatch,
+    EmptyAsset,
+    MonochromeAsset,
+    DuplicateTile,
+    MissingOutline,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,6 +27,10 @@ pub struct Diagnostic {
 pub struct ValidationReport {
     pub passed: bool,
     pub errors: Vec<Diagnostic>,
+}
+
+pub fn verify_quality(_request: &AssetRequest, _assets: &[Asset]) -> ValidationReport {
+    todo!("verify_quality not implemented")
 }
 
 impl ValidationReport {

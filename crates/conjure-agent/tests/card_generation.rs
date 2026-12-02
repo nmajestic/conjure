@@ -156,6 +156,7 @@ async fn ac3_card_generation_repairs_and_emits_events() {
     let events_clone = Arc::clone(&events);
     let opts = GenOpts {
         max_repairs: 3,
+        check_quality: false,
         on_event: Some(Arc::new(move |ev| {
             events_clone.lock().expect("lock").push(ev.clone());
         })),
@@ -305,6 +306,7 @@ EOF\n\
     let oc_events_clone = Arc::clone(&oc_events);
     let oc_opts = GenOpts {
         max_repairs: 3,
+        check_quality: false,
         on_event: Some(Arc::new(move |ev| {
             oc_events_clone.lock().expect("lock").push(ev.clone());
         })),
@@ -349,6 +351,7 @@ async fn ac4_card_generation_exhausted_repairs_fails_without_fallback() {
     let events_clone = Arc::clone(&events);
     let opts = GenOpts {
         max_repairs: 2,
+        check_quality: false,
         on_event: Some(Arc::new(move |ev| {
             events_clone.lock().expect("lock").push(ev.clone());
         })),
