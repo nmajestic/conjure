@@ -11,6 +11,7 @@
 ## Fixes
 | ID | Source | Status | Commit | Summary |
 |---|---|---|---|---|
+| F1 | review R1-F1, R1-F2, R1-F3 | DONE | `6b8ad90` | Pass `working_dir` into `spawn_opencode` error formatting, assert `--standalone` position and `OPENCODE_CONFIG_CONTENT` on default cwd in unit tests |
 
 ## Reverted (plan revisions)
 | Task | Reverted by | Rebuilt as |
