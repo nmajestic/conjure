@@ -220,7 +220,7 @@ fn ac3_switch_project_cancels_running_generation_and_clears_pending() {
     assert!(state.r#gen.note.is_none());
     assert!(state.r#gen.pending.is_none());
     assert!(
-        rx.try_recv().is_ok(),
+        matches!(rx.try_recv(), Ok(conjure_app::r#gen::GenCommand::Cancel)),
         "switching projects must send Cancel to active generation"
     );
 }
