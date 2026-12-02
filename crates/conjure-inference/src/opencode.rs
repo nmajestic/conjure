@@ -38,7 +38,7 @@ impl OpenCodeCli {
             .collect::<Vec<_>>()
             .join("\n\n");
 
-        let child = spawn_opencode(&self.bin, |cmd| {
+        let child = spawn_opencode(&self.bin, self.working_dir.as_deref(), |cmd| {
             cmd.arg("run")
                 .arg("--format")
                 .arg("json")
@@ -50,9 +50,6 @@ impl OpenCodeCli {
                 .arg("--standalone")
                 .arg(&prompt)
                 .env("OPENCODE_CONFIG_CONTENT", CONJURE_AGENT_CONFIG);
-            if let Some(dir) = &self.working_dir {
-                cmd.current_dir(dir);
-            }
         })
         .await?;
 
@@ -121,11 +118,8 @@ pub async fn list_opencode_models_in_dir(
     working_dir: Option<&Path>,
     timeout_secs: u64,
 ) -> Result<Vec<String>, String> {
-    let child = spawn_opencode(bin, |cmd| {
+    let child = spawn_opencode(bin, working_dir, |cmd| {
         cmd.arg("models");
-        if let Some(dir) = working_dir {
-            cmd.current_dir(dir);
-        }
     })
     .await?;
 
@@ -153,6 +147,7 @@ pub async fn list_opencode_models_in_dir(
 
 async fn spawn_opencode(
     bin: &str,
+    working_dir: Option<&Path>,
     configure: impl Fn(&mut Command),
 ) -> Result<tokio::process::Child, String> {
     if bin.is_empty() {
@@ -160,6 +155,14 @@ async fn spawn_opencode(
             "cannot run opencode: binary path is empty (CONJURE_OPENCODE_BIN is empty)".to_string(),
         );
     }
+
+    let spawn_err = |detail: &dyn std::fmt::Display| match working_dir {
+        Some(dir) => format!(
+            "cannot run opencode at {bin} in {}: {detail}",
+            dir.display()
+        ),
+        None => format!("cannot run opencode at {bin}: {detail}"),
+    };
 
     // OpenCode waits for stdin EOF when stdin is not a tty, even if the
     // prompt was passed as argv. A parent whose stdin is an open pipe
@@ -170,6 +173,9 @@ async fn spawn_opencode(
     let mut last_busy = None;
     for attempt in 0..4 {
         let mut cmd = Command::new(bin);
+        if let Some(dir) = working_dir {
+            cmd.current_dir(dir);
+        }
         configure(&mut cmd);
         cmd.stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -181,17 +187,15 @@ async fn spawn_opencode(
                 last_busy = Some(err);
                 tokio::time::sleep(Duration::from_millis(20 * (attempt as u64 + 1))).await;
             }
-            Err(err) => return Err(format!("cannot run opencode at {bin}: {err}")),
+            Err(err) => return Err(spawn_err(&err)),
         }
     }
 
-    Err(format!(
-        "cannot run opencode at {bin}: {}",
-        last_busy
-            .as_ref()
-            .map(std::string::ToString::to_string)
-            .unwrap_or_else(|| "executable file busy".to_string())
-    ))
+    let detail = last_busy
+        .as_ref()
+        .map(std::string::ToString::to_string)
+        .unwrap_or_else(|| "executable file busy".to_string());
+    Err(spawn_err(&detail))
 }
 
 fn failure_detail(stderr: &str, stdout: &str) -> String {
@@ -408,7 +412,21 @@ fi
             "got: {args}"
         );
         assert!(args.contains("test-model"), "got: {args}");
-        assert!(args.contains("--agent conjure"), "got: {args}");
+        let agent_at = args
+            .find("--agent conjure")
+            .unwrap_or_else(|| panic!("missing --agent conjure, got: {args}"));
+        let standalone_at = args
+            .find("--standalone")
+            .unwrap_or_else(|| panic!("missing --standalone, got: {args}"));
+        let prompt_at = args
+            .rfind("user: hi")
+            .unwrap_or_else(|| panic!("missing trailing prompt, got: {args}"));
+        assert!(args.ends_with("user: hi"), "got: {args}");
+        assert!(
+            agent_at + "--agent conjure".len() < standalone_at
+                && standalone_at + "--standalone".len() < prompt_at,
+            "expected --standalone after --agent conjure and before trailing prompt, got: {args}"
+        );
     }
 
     #[cfg(unix)]
@@ -919,12 +937,16 @@ if [ "$1" = "run" ]; then
     printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_API_KEY"
     printf 'CONJURE_TEST_SECRET=%s\n' "$CONJURE_TEST_SECRET"
   } > '__MARKER__'
+  printf '%s' "$OPENCODE_CONFIG_CONTENT" > '__CONFIG__'
   printf '%s\n' '{"type":"text","part":{"text":"env-ok"}}'
 fi
 "#
             .replace("__MARKER__", &dir.join("env.txt").display().to_string())
+            .replace("__CONFIG__", &dir.join("config.json").display().to_string())
         });
-        let marker = stub.path.parent().expect("stub dir").join("env.txt");
+        let stub_dir = stub.path.parent().expect("stub dir");
+        let marker = stub_dir.join("env.txt");
+        let config_dump = stub_dir.join("config.json");
         let result = OpenCodeCli::new(stub.path.to_string_lossy(), "test-model")
             .chat(&[Message::user("hi")])
             .await;
@@ -961,6 +983,11 @@ fi
             marker_value(&dump, "CONJURE_TEST_SECRET").is_empty(),
             "injected CONJURE_TEST_SECRET"
         );
+        let child_config = fs::read_to_string(&config_dump).expect("config dump");
+        assert_eq!(
+            child_config, CONJURE_AGENT_CONFIG,
+            "OPENCODE_CONFIG_CONTENT did not match CONJURE_AGENT_CONFIG"
+        );
     }
 
     #[cfg(unix)]
@@ -995,9 +1022,55 @@ fi
             .position(|arg| arg == "--model")
             .expect("model flag");
         assert_eq!(args.get(model_at + 1).map(String::as_str), Some(model));
+        let agent_at = args
+            .iter()
+            .position(|arg| arg == "--agent")
+            .expect("agent flag");
+        assert_eq!(args.get(agent_at + 1).map(String::as_str), Some("conjure"));
+        let standalone_at = args
+            .iter()
+            .position(|arg| arg == "--standalone")
+            .expect("standalone flag");
+        let prompt_at = args.len() - 1;
+        assert!(
+            agent_at + 1 < standalone_at && standalone_at < prompt_at,
+            "expected --standalone after --agent conjure and before trailing prompt, got: {args:?}"
+        );
         assert_eq!(
             args.last().map(String::as_str),
             Some(format!("user: {prompt}")).as_deref()
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn nonexistent_working_dir_error_mentions_bin_and_dir() {
+        let stub = write_stub("missing-cwd", "#!/bin/sh\nexit 0\n");
+        let bin = stub.path.to_string_lossy().into_owned();
+        let missing_dir =
+            std::env::temp_dir().join(format!("{}.missing-dir", stub_nonce("missing-cwd")));
+        let missing_dir_str = missing_dir.display().to_string();
+
+        let chat_err = OpenCodeCli::new(&bin, "test-model")
+            .with_working_dir(&missing_dir)
+            .chat(&[Message::user("hi")])
+            .await
+            .unwrap_err();
+        assert!(
+            chat_err.contains(&format!(
+                "cannot run opencode at {bin} in {missing_dir_str}:"
+            )),
+            "got: {chat_err}"
+        );
+
+        let models_err = list_opencode_models_in_dir(&bin, Some(&missing_dir), 30)
+            .await
+            .unwrap_err();
+        assert!(
+            models_err.contains(&format!(
+                "cannot run opencode at {bin} in {missing_dir_str}:"
+            )),
+            "got: {models_err}"
         );
     }
 }
