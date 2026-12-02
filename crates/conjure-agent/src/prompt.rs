@@ -144,7 +144,7 @@ pub(crate) fn card_system_prompt(request: &StyleCardRequest) -> String {
           ],\n\
           \"grid\": {{\"tile_size\": {{\"w\": {}, \"h\": {}}}, \"unit_scale\": 1}},\n\
           \"style\": {{\n\
-            \"outline\": \"dark\" | \"none\" | \"colored\",\n\
+            \"outline\": \"none\" | \"one\" | \"two\" | \"heavy\",\n\
             \"outline_color\": \"#RRGGBB\",\n\
             \"shading\": \"flat\" | \"two_tone\" | \"dither\",\n\
             \"proportions\": \"<short description>\",\n\
