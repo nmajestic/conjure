@@ -229,6 +229,7 @@ async fn ac3_conversational_refinement_over_http_and_opencode_with_repair_loop()
     let events_clone = Arc::clone(&events);
     let opts = GenOpts {
         max_repairs: 2,
+        check_quality: false,
         on_event: Some(Arc::new(move |ev| {
             events_clone.lock().expect("lock").push(ev.clone());
         })),

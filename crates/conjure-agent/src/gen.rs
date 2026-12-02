@@ -17,6 +17,7 @@ pub type GenObserver = std::sync::Arc<dyn Fn(&GenEvent) + Send + Sync>;
 
 pub struct GenOpts {
     pub max_repairs: u32,
+    pub check_quality: bool,
     pub on_event: Option<GenObserver>,
 }
 
@@ -24,6 +25,7 @@ impl Default for GenOpts {
     fn default() -> Self {
         Self {
             max_repairs: 3,
+            check_quality: false,
             on_event: None,
         }
     }
@@ -157,7 +159,11 @@ pub async fn generate_with_context(
             }
         };
 
-        let report = conjure_core::verify_request(request, &assets);
+        let report = if opts.check_quality {
+            conjure_core::verify_quality(request, &assets)
+        } else {
+            conjure_core::verify_request(request, &assets)
+        };
         if report.passed {
             emit(opts, GenEvent::Passed);
             return Ok(GenResult {

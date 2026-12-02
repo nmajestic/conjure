@@ -289,6 +289,7 @@ impl ConjureMcp {
         };
         let opts = conjure_agent::GenOpts {
             max_repairs: p.max_repairs.unwrap_or(3),
+            check_quality: false,
             on_event: None,
         };
         match conjure_agent::generate_with_context(&backend, &request, &context, &opts).await {
@@ -366,6 +367,7 @@ impl ConjureMcp {
         };
         let opts = conjure_agent::GenOpts {
             max_repairs: p.max_repairs.unwrap_or(3),
+            check_quality: false,
             on_event: None,
         };
         match conjure_agent::generate_card(&backend, &request, &opts).await {

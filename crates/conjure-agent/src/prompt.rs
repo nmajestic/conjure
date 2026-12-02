@@ -109,14 +109,31 @@ pub(crate) fn user_prompt(request: &AssetRequest) -> String {
 
 fn append_schema(prompt: &mut String, request: &AssetRequest) {
     match request.kind {
-        AssetKind::Sprite { size } => prompt.push_str(&format!(
-            "respond with exactly this JSON schema: {{\"type\":\"sprite\",\"rows\":[\"{} chars per row, {} rows\"]}}\n\n",
-            size.w, size.h
-        )),
-        AssetKind::Tileset { tile_size, count } => prompt.push_str(&format!(
-            "respond with exactly this JSON schema: {{\"type\":\"tileset\",\"tiles\":[[\"...row...\"],...]}}, with exactly {} tiles, each {} rows of {} chars.\n\n",
-            count, tile_size.h, tile_size.w
-        )),
+        AssetKind::Sprite { size } => {
+            prompt.push_str(&format!(
+                "respond with exactly this JSON schema: {{\"type\":\"sprite\",\"rows\":[\"{} chars per row, {} rows\"]}}\n\n",
+                size.w, size.h
+            ));
+            prompt.push_str(
+                "recommended (especially for grids >= 12x12): you may instead respond with a layered DrawSpec:\n\
+                 {\"type\":\"sprite_draw\",\"ops\":[...],\"mirror_x\":false,\"mirror_y\":false,\"auto_shade\":false,\"auto_outline\":false,\"overlay\":[]}\n\
+                 available ops: fill, rect, ellipse, line, polygon, flood_fill, pixel, patch.\n\
+                 optional post-processing: symmetry (mirror_x, mirror_y), auto_shade, auto_outline, and overlay.\n\n",
+            );
+        }
+        AssetKind::Tileset { tile_size, count } => {
+            prompt.push_str(&format!(
+                "respond with exactly this JSON schema: {{\"type\":\"tileset\",\"tiles\":[[\"...row...\"],...]}}, with exactly {} tiles, each {} rows of {} chars.\n\n",
+                count, tile_size.h, tile_size.w
+            ));
+            prompt.push_str(&format!(
+                "recommended (especially for grids >= 12x12): you may instead respond with a layered DrawSpec:\n\
+                 {{\"type\":\"tileset_draw\",\"tiles\":[{{\"ops\":[...],\"mirror_x\":false,\"mirror_y\":false,\"auto_shade\":false,\"auto_outline\":false,\"overlay\":[]}},...]}} with {} tiles.\n\
+                 available ops: fill, rect, ellipse, line, polygon, flood_fill, pixel, patch.\n\
+                 optional post-processing: symmetry (mirror_x, mirror_y), auto_shade, auto_outline, and overlay.\n\n",
+                count
+            ));
+        }
     }
 }
 

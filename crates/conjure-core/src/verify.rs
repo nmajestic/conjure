@@ -1,8 +1,10 @@
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::asset::Asset;
 use crate::spec::{AssetKind, AssetRequest};
-use crate::style::{Dimensions, StyleCard};
+use crate::style::{Dimensions, Outline, StyleCard, parse_hex_rgb};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -11,6 +13,10 @@ pub enum DiagnosticCode {
     PixelCountMismatch,
     PaletteIndexOutOfBounds,
     CountMismatch,
+    EmptyAsset,
+    MonochromeAsset,
+    DuplicateTile,
+    MissingOutline,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,6 +29,94 @@ pub struct Diagnostic {
 pub struct ValidationReport {
     pub passed: bool,
     pub errors: Vec<Diagnostic>,
+}
+
+pub fn verify_quality(request: &AssetRequest, assets: &[Asset]) -> ValidationReport {
+    let mut errors = verify_request(request, assets).errors;
+    let card = &request.style_card;
+    let palette = &card.palette;
+    let is_tileset = matches!(request.kind, AssetKind::Tileset { .. });
+    let is_sprite = matches!(request.kind, AssetKind::Sprite { .. });
+
+    let outline_index = if is_sprite && card.style.outline != Outline::None {
+        parse_hex_rgb(&card.style.outline_color)
+            .ok()
+            .and_then(|outline_rgb| {
+                palette
+                    .iter()
+                    .enumerate()
+                    .skip(1)
+                    .find(|(_, c)| parse_hex_rgb(&c.hex).ok() == Some(outline_rgb))
+                    .and_then(|(idx, _)| u8::try_from(idx).ok())
+            })
+    } else {
+        None
+    };
+
+    for (i, asset) in assets.iter().enumerate() {
+        let prefix = if is_tileset {
+            format!("tile {i}: ")
+        } else {
+            String::new()
+        };
+
+        let is_all_zero = !asset.pixels.is_empty() && asset.pixels.iter().all(|&p| p == 0);
+        if is_all_zero {
+            errors.push(Diagnostic {
+                code: DiagnosticCode::EmptyAsset,
+                message: format!("{prefix}asset is completely transparent (all pixels are 0)"),
+            });
+        } else if !asset.pixels.is_empty() && asset.pixels.len() >= 16 && palette.len() >= 3 {
+            let mut seen = [false; 256];
+            let mut distinct_count = 0usize;
+            for &p in &asset.pixels {
+                if p != 0 && (p as usize) < palette.len() && !seen[usize::from(p)] {
+                    seen[usize::from(p)] = true;
+                    distinct_count += 1;
+                }
+            }
+            if distinct_count < 2 {
+                errors.push(Diagnostic {
+                    code: DiagnosticCode::MonochromeAsset,
+                    message: format!(
+                        "{prefix}asset uses only {distinct_count} distinct opaque palette color(s)"
+                    ),
+                });
+            }
+        }
+
+        if let Some(oid) = outline_index {
+            let has_opaque = asset.pixels.iter().any(|&p| p != 0);
+            if has_opaque && !asset.pixels.contains(&oid) {
+                errors.push(Diagnostic {
+                    code: DiagnosticCode::MissingOutline,
+                    message: format!(
+                        "{prefix}sprite has outline {:?} ({}) but no pixels use outline index {oid}",
+                        card.style.outline, card.style.outline_color
+                    ),
+                });
+            }
+        }
+    }
+
+    if is_tileset {
+        let mut seen: HashMap<&[u8], usize> = HashMap::new();
+        for (i, tile) in assets.iter().enumerate() {
+            if let Some(&first) = seen.get(tile.pixels.as_slice()) {
+                errors.push(Diagnostic {
+                    code: DiagnosticCode::DuplicateTile,
+                    message: format!("tile {i} is identical to tile {first}"),
+                });
+            } else {
+                seen.insert(tile.pixels.as_slice(), i);
+            }
+        }
+    }
+
+    ValidationReport {
+        passed: errors.is_empty(),
+        errors,
+    }
 }
 
 impl ValidationReport {
@@ -363,5 +457,102 @@ mod tests {
             report.errors[0].message,
             "sprite request produced 0 assets, expected 1"
         );
+    }
+
+    #[test]
+    fn verify_quality_detects_empty_asset() {
+        let card = style_card(4);
+        let request = AssetRequest {
+            name: "empty".to_string(),
+            prompt: None,
+            kind: AssetKind::Sprite {
+                size: Dimensions { w: 4, h: 4 },
+            },
+            style_card: card,
+        };
+        let assets = vec![asset(4, 4, vec![0; 16])];
+        let report = verify_quality(&request, &assets);
+        assert!(!report.passed);
+        assert!(
+            report
+                .errors
+                .iter()
+                .any(|d| d.code == DiagnosticCode::EmptyAsset)
+        );
+        assert!(
+            !report
+                .errors
+                .iter()
+                .any(|d| d.code == DiagnosticCode::MonochromeAsset)
+        );
+    }
+
+    #[test]
+    fn verify_quality_detects_monochrome_asset() {
+        let mut card = style_card(4);
+        card.style.outline = Outline::None;
+        let request = AssetRequest {
+            name: "mono".to_string(),
+            prompt: None,
+            kind: AssetKind::Sprite {
+                size: Dimensions { w: 4, h: 4 },
+            },
+            style_card: card,
+        };
+        let mut pixels = vec![0; 16];
+        pixels[0] = 1;
+        pixels[1] = 1;
+        let report = verify_quality(&request, &[asset(4, 4, pixels)]);
+        assert!(!report.passed);
+        assert_eq!(report.errors.len(), 1);
+        assert_eq!(report.errors[0].code, DiagnosticCode::MonochromeAsset);
+    }
+
+    #[test]
+    fn verify_quality_detects_duplicate_tile() {
+        let card = style_card(4);
+        let request = AssetRequest {
+            name: "tiles".to_string(),
+            prompt: None,
+            kind: AssetKind::Tileset {
+                tile_size: Dimensions { w: 2, h: 2 },
+                count: 2,
+            },
+            style_card: card,
+        };
+        let tiles = vec![asset(2, 2, vec![0, 1, 2, 3]), asset(2, 2, vec![0, 1, 2, 3])];
+        let report = verify_quality(&request, &tiles);
+        assert!(!report.passed);
+        assert!(
+            report
+                .errors
+                .iter()
+                .any(|d| d.code == DiagnosticCode::DuplicateTile
+                    && d.message == "tile 1 is identical to tile 0")
+        );
+    }
+
+    #[test]
+    fn verify_quality_detects_missing_outline() {
+        let mut card = style_card(4);
+        card.style.outline = Outline::One;
+        card.style.outline_color = "#000000".to_string();
+        card.palette[1].hex = "#000000".to_string();
+        card.palette[2].hex = "#ff0000".to_string();
+        card.palette[3].hex = "#00ff00".to_string();
+        let request = AssetRequest {
+            name: "no_outline".to_string(),
+            prompt: None,
+            kind: AssetKind::Sprite {
+                size: Dimensions { w: 4, h: 4 },
+            },
+            style_card: card,
+        };
+        let mut pixels = vec![2; 16];
+        pixels[0] = 3;
+        let report = verify_quality(&request, &[asset(4, 4, pixels)]);
+        assert!(!report.passed);
+        assert_eq!(report.errors.len(), 1);
+        assert_eq!(report.errors[0].code, DiagnosticCode::MissingOutline);
     }
 }
