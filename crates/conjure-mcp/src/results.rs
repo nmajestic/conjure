@@ -75,6 +75,17 @@ pub struct GenOutput {
 }
 
 #[derive(serde::Serialize)]
+pub struct GenCardOutput {
+    pub style_card: conjure_core::StyleCard,
+    pub repairs_used: u32,
+}
+
+#[derive(serde::Serialize)]
+pub struct SaveCardOutput {
+    pub card_hash: String,
+}
+
+#[derive(serde::Serialize)]
 pub struct ExportOutput {
     pub png_base64: String,
     pub manifest: conjure_export::Manifest,

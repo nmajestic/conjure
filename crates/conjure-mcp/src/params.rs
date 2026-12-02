@@ -61,6 +61,32 @@ pub struct GenerateParams {
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+pub struct GenerateCardParams {
+    #[schemars(description = "style prompt describing the desired visual style")]
+    pub prompt: String,
+    #[schemars(description = "inference provider: http, opencode, or offline")]
+    pub provider: String,
+    #[schemars(description = "model id as listed by conjure_models (for http or opencode)")]
+    pub model: Option<String>,
+    #[schemars(
+        description = "required for the http provider: base URL of a local OpenAI-compatible server"
+    )]
+    pub base_url: Option<String>,
+    #[schemars(description = "target palette size, 2 to 32")]
+    pub palette_size: Option<usize>,
+    #[schemars(description = "target tile dimensions: { w, h }")]
+    pub tile_size: Option<serde_json::Value>,
+    #[schemars(description = "maximum repair turns before generation gives up")]
+    pub max_repairs: Option<u32>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+pub struct SaveCardParams {
+    #[schemars(description = "style card JSON to validate and save")]
+    pub style_card: serde_json::Value,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct InitParams {
     #[schemars(
         description = "project root directory; defaults to the server's project root; a relative path resolves against it"
@@ -116,6 +142,10 @@ pub fn parse_style_card(value: &serde_json::Value) -> Result<conjure_core::Style
 
 pub fn parse_spec(value: &serde_json::Value) -> Result<conjure_core::CompactSpec, String> {
     serde_json::from_value(value.clone()).map_err(|e| format!("cannot parse spec: {e}"))
+}
+
+pub fn parse_dimensions(value: &serde_json::Value) -> Result<conjure_core::Dimensions, String> {
+    serde_json::from_value(value.clone()).map_err(|e| format!("cannot parse tile_size: {e}"))
 }
 
 #[cfg(test)]
