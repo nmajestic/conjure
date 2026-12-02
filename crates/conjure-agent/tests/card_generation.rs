@@ -65,17 +65,8 @@ async fn ac1_asset_prompt_includes_style_notes() {
     let captured_clone = Arc::clone(&captured_bodies);
 
     let spec_json = serde_json::json!({
-        "id": "brass-lantern",
-        "kind": "sprite",
-        "size": { "w": 16, "h": 16 },
-        "layers": [
-            {
-                "name": "base",
-                "ops": [
-                    { "op": "rect", "x": 4, "y": 4, "w": 8, "h": 8, "color": 1 }
-                ]
-            }
-        ]
+        "type": "sprite",
+        "rows": vec!["0111111111111110"; 16]
     })
     .to_string();
 
@@ -220,7 +211,7 @@ async fn ac3_card_generation_repairs_and_emits_events() {
             { "name": "brass", "hex": "#B5892E" }
         ],
         "style": {
-            "outline": "dark",
+            "outline": "one",
             "outline_color": "#1B1410",
             "shading": "two_tone",
             "proportions": "compact",
@@ -275,6 +266,11 @@ async fn ac3_card_generation_repairs_and_emits_events() {
     let state_file = tmp_dir.join("counter.txt");
     let script_path = tmp_dir.join("opencode-stub.sh");
 
+    let valid_event_line = serde_json::json!({
+        "type": "text",
+        "part": { "text": valid_json }
+    })
+    .to_string();
     let script = format!(
         "#!/usr/bin/env bash\n\
          set -euo pipefail\n\
@@ -284,14 +280,14 @@ async fn ac3_card_generation_repairs_and_emits_events() {
          COUNT=$((COUNT + 1))\n\
          echo \"$COUNT\" > \"$STATE\"\n\
          if [ \"$COUNT\" -eq 1 ]; then\n\
-           echo 'invalid json'\n\
+           echo '{{\"type\":\"text\",\"part\":{{\"text\":\"invalid json\"}}}}'\n\
          else\n\
            cat <<'EOF'\n\
 {}\n\
 EOF\n\
          fi\n",
         state_file.display(),
-        valid_json
+        valid_event_line
     );
     std::fs::write(&script_path, script).expect("write stub script");
     #[cfg(unix)]

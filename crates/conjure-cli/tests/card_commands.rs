@@ -31,17 +31,17 @@ fn valid_card_json(id: &str, name: &str) -> String {
         "name": name,
         "grid": { "tile_size": { "w": 16, "h": 16 }, "unit_scale": 1 },
         "style": {
-            "outline": "dark",
+            "outline": "one",
             "outline_color": "#1a1410",
-            "shading": "cel",
+            "shading": "two_tone",
             "proportions": "chibi",
             "era": "victorian",
             "theme": "steampunk",
             "notes": "tarnished brass"
         },
         "palette": [
-            { "name": "brass", "rgb": "#b58938" },
-            { "name": "charcoal", "rgb": "#231f20" }
+            { "name": "brass", "hex": "#b58938" },
+            { "name": "charcoal", "hex": "#231f20" }
         ]
     })
     .to_string()
@@ -52,8 +52,31 @@ fn spawn_mock_http(card_json: String) -> (String, thread::JoinHandle<()>) {
     let addr = listener.local_addr().unwrap();
     let handle = thread::spawn(move || {
         if let Ok((mut stream, _)) = listener.accept() {
-            let mut buf = [0u8; 4096];
-            let _ = stream.read(&mut buf);
+            let mut req_buf = Vec::new();
+            let mut chunk = [0u8; 4096];
+            loop {
+                let n = stream.read(&mut chunk).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                req_buf.extend_from_slice(&chunk[..n]);
+                if let Some(pos) = req_buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let headers = String::from_utf8_lossy(&req_buf[..pos]);
+                    let content_len = headers
+                        .lines()
+                        .find_map(|line| {
+                            let (k, v) = line.split_once(':')?;
+                            k.trim()
+                                .eq_ignore_ascii_case("content-length")
+                                .then(|| v.trim().parse::<usize>().ok())
+                                .flatten()
+                        })
+                        .unwrap_or(0);
+                    if req_buf.len() >= pos + 4 + content_len {
+                        break;
+                    }
+                }
+            }
             let body = serde_json::json!({
                 "choices": [{
                     "message": { "content": card_json }
@@ -75,7 +98,12 @@ fn spawn_mock_http(card_json: String) -> (String, thread::JoinHandle<()>) {
 fn write_mock_opencode(dir: &Path, card_json: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let script_path = dir.join("mock-opencode.sh");
-    let script = format!("#!/bin/sh\ncat <<'EOF'\n{card_json}\nEOF\n");
+    let event_line = serde_json::json!({
+        "type": "text",
+        "part": { "text": card_json }
+    })
+    .to_string();
+    let script = format!("#!/bin/sh\ncat <<'EOF'\n{event_line}\nEOF\n");
     fs::write(&script_path, script).unwrap();
     let mut perms = fs::metadata(&script_path).unwrap().permissions();
     perms.set_mode(0o755);

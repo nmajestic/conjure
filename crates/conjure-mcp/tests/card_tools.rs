@@ -71,18 +71,18 @@ fn sample_valid_card() -> serde_json::Value {
             "unit_scale": 1
         },
         "style": {
-            "outline": "dark",
+            "outline": "one",
             "outline_color": "#1a1c2c",
-            "shading": "cel",
+            "shading": "two_tone",
             "proportions": "chibi",
             "era": "16-bit",
             "theme": "forest"
         },
         "palette": [
-            { "name": "ink", "rgb": "#1a1c2c" },
-            { "name": "moss", "rgb": "#38b764" },
-            { "name": "leaf", "rgb": "#a7f070" },
-            { "name": "bark", "rgb": "#5d275d" }
+            { "name": "ink", "hex": "#1a1c2c" },
+            { "name": "moss", "hex": "#38b764" },
+            { "name": "leaf", "hex": "#a7f070" },
+            { "name": "bark", "hex": "#5d275d" }
         ]
     })
 }
@@ -143,7 +143,7 @@ async fn ac7_mcp_generate_card_and_save_card() {
     let card_text = serde_json::to_string(&card_for_http).expect("serialize card");
     let _mock = server
         .mock_async(|when, then| {
-            when.method(POST).path("/v1/chat/completions");
+            when.method(POST).path("/chat/completions");
             then.status(200).json_body(json!({
                 "choices": [{
                     "message": { "content": card_text }
