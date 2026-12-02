@@ -135,6 +135,7 @@ pub fn open_project(state: &mut AppState, dir: &Path) {
     state.r#gen.note = None;
     state.r#gen.used_fallback = false;
     state.r#gen.pending = None;
+    state.r#gen.pending_card = None;
 }
 
 pub fn select(state: &mut AppState, hash: &str, name: &str) {
@@ -237,12 +238,41 @@ pub fn zoom(state: &mut AppState, delta: i32) {
     }
 }
 
-pub fn save_pending_card(_state: &mut AppState) {
-    todo!("not implemented")
+pub fn save_pending_card(state: &mut AppState) {
+    let Some(card) = state.r#gen.pending_card.take() else {
+        return;
+    };
+    let store = match open_store(state) {
+        Ok(store) => store,
+        Err(e) => {
+            state.r#gen.pending_card = Some(card);
+            state.r#gen.note = Some(format!("error: {e}"));
+            return;
+        }
+    };
+    match store.save_card(&card) {
+        Ok(hash) => {
+            refresh(state);
+            select_card(state, &hash);
+            state.r#gen.mode = crate::state::GenMode::Asset;
+            state.r#gen.state = RunState::Idle;
+            state.r#gen.note = None;
+            state.notice = Some(format!("saved style card {}", card.name));
+        }
+        Err(e) => {
+            state.r#gen.pending_card = Some(card);
+            state.r#gen.note = Some(format!("error: {e}"));
+        }
+    }
 }
 
-pub fn discard_pending_card(_state: &mut AppState) {
-    todo!("not implemented")
+pub fn discard_pending_card(state: &mut AppState) {
+    state.r#gen.pending_card = None;
+    state.r#gen.events.clear();
+    state.r#gen.note = None;
+    if state.r#gen.state == RunState::Passed {
+        state.r#gen.state = RunState::Idle;
+    }
 }
 
 pub fn save_generated(state: &mut AppState) {
