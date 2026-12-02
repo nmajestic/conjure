@@ -70,6 +70,10 @@ pub fn initialize(state: &mut AppState) {
     refresh(state);
 }
 
+pub fn add_starter_card(_state: &mut AppState, _starter_id: &str) {
+    todo!("add_starter_card not yet implemented")
+}
+
 pub fn open_project(state: &mut AppState, dir: &Path) {
     let store_res = if dir.join(".conjure").exists() {
         Store::open(dir)

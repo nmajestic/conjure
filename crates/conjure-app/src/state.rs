@@ -58,6 +58,16 @@ pub struct GenPanel {
     pub run_id: u64,
 }
 
+impl GenPanel {
+    pub fn provider_name(&self) -> &str {
+        &self.provider
+    }
+
+    pub fn set_base_url(&mut self, url: impl Into<String>) {
+        self.base_url = url.into();
+    }
+}
+
 pub struct Generated {
     pub request: AssetRequest,
     pub assets: Vec<Asset>,

@@ -45,6 +45,26 @@ pub fn provider_rule(provider: &str, base_url: &str) -> Result<(), String> {
     }
 }
 
+pub fn discovery_urls(_custom_base_url: Option<&str>) -> Vec<String> {
+    todo!("discovery_urls not yet implemented")
+}
+
+pub fn apply_discovery(
+    _panel: &mut crate::state::GenPanel,
+    _models: Vec<(String, String)>,
+    _opencode_models: Vec<String>,
+) {
+    todo!("apply_discovery not yet implemented")
+}
+
+pub fn offline_seed(_request: &AssetRequest) -> u64 {
+    todo!("offline_seed not yet implemented")
+}
+
+pub fn run_offline(_state: &mut AppState, _request: AssetRequest) {
+    todo!("run_offline not yet implemented")
+}
+
 pub fn spawn(handle: rune::AppHandle<AppState>) -> std::sync::mpsc::Sender<GenCommand> {
     let (tx, rx) = std::sync::mpsc::channel();
     let current = std::sync::Arc::new(std::sync::Mutex::new(None::<tokio::task::JoinHandle<()>>));
