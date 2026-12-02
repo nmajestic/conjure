@@ -1,7 +1,7 @@
 # Review: Usable studio shell, project switcher, and fixed desktop controls
 
 - **Run:** 0002-studio-shell-and-controls
-- **Verdict:** changes-requested
+- **Verdict:** approved
 
 ## Round 1 — Full — 9a83c22..cde740d
 
@@ -46,3 +46,39 @@
 | — | — | — | — |
 
 **Result:** FINDINGS 2
+
+## Round 2 — Fix — cde740d..ceebd23
+
+| Persona | Result |
+|---|---|
+| spec-auditor | SKIPPED (Fix round: no prior findings) |
+| bug-hunter | CLEAR |
+| attacker | SKIPPED (Fix round: no prior findings) |
+| performance | SKIPPED (Fix round: no prior findings) |
+| reliability | CLEAR |
+| maintainer | SKIPPED (Fix round: no prior findings) |
+| test-skeptic | CLEAR |
+| consumer | SKIPPED (Fix round: no prior findings) |
+
+### Previous findings
+| ID | Status | Evidence |
+|---|---|---|
+| R1-F1 (`F1`) | Fixed | `crates/conjure-app/src/pixels.rs` (`b86130a`) uses `checked_mul` in `compose` and `compose_rgba` before `MAX_PREVIEW_PIXELS`, with `overflowing_dimensions_return_none_without_panicking` unit test |
+| R1-F2 (`F2`) | Fixed | `crates/conjure-app/tests/studio_shell.rs:223` (`fdf5faa`) asserts `matches!(rx.try_recv(), Ok(conjure_app::r#gen::GenCommand::Cancel))` |
+
+### Findings
+| ID | Severity | Where | Problem | Fails when | Fix | From |
+|---|---|---|---|---|---|---|
+| — | — | — | — | — | — | — |
+
+### Dropped
+| Persona finding | Why disproved |
+|---|---|
+| — | — |
+
+### Attention (user decision)
+| ID | Question | Options | Decision |
+|---|---|---|---|
+| — | — | — | — |
+
+**Result:** CLEAR

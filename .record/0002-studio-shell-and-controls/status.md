@@ -15,15 +15,15 @@
 | write-tests | DONE | `write-tests DONE 9 tests 9ef7f09` |
 | implement | DONE | `implement DONE 1 fix commit (b86130a)` |
 | verify | DONE | `verify PASS round 3` |
-| review | RUNNING | `review FINDINGS round 1: 2` |
-| open-pr | PENDING | |
+| review | DONE | `review PASS round 2` |
+| open-pr | RUNNING | |
 
 ## Counters
 | Counter | Value |
 |---|---|
 | plan revisions | 0 |
 | verify rounds / consecutive fails | 3 / 0 |
-| review rounds / consecutive findings | 1 / 1 |
+| review rounds / consecutive findings | 2 / 0 |
 | CI rounds / consecutive fails | 0 / 0 |
 
 ## Log
@@ -39,3 +39,4 @@
 | 2026-12-02T02:58:00-08:00 | `review FINDINGS round 1: 2` | wait for frozen-test approval (`R1-F2`) |
 | 2026-12-02T03:33:25-08:00 | `implement DONE 1 fix commit (b86130a)` | `verify` |
 | 2026-12-02T03:34:05-08:00 | `verify PASS round 3` | `review` |
+| 2026-12-02T03:34:50-08:00 | `review PASS round 2` | `open-pr` |
