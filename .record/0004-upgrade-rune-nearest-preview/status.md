@@ -3,16 +3,16 @@
 - **Run:** 0004-upgrade-rune-nearest-preview
 - **Branch:** fix/upgrade-rune-nearest-preview
 - **Scale:** S
-- **State:** WAITING
-- **Waiting on:** user approval of `.record/0004-upgrade-rune-nearest-preview/plan.md`
+- **State:** RUNNING
+- **Waiting on:** —
 - **PR:** —
 
 ## Stages
 | Stage | State | Last receipt |
 |---|---|---|
 | spec | DONE | `spec DONE fix/upgrade-rune-nearest-preview scale=S` |
-| plan | WAITING | draft ready for approval |
-| write-tests | PENDING | |
+| plan | DONE | `plan DONE 1 tasks 1 waves scale=S` |
+| write-tests | RUNNING | |
 | implement | PENDING | |
 | verify | PENDING | |
 | review | PENDING | |
@@ -30,3 +30,4 @@
 | Time | Receipt | Next |
 |---|---|---|
 | 2026-12-02T06:58Z | `spec DONE fix/upgrade-rune-nearest-preview scale=S` | `plan` |
+| 2026-12-02T07:07Z | `plan DONE 1 tasks 1 waves scale=S` | `write-tests` |
