@@ -12,8 +12,8 @@
 |---|---|---|
 | spec | DONE | `spec DONE fix/upgrade-rune-nearest-preview scale=S` |
 | plan | DONE | `plan DONE 1 tasks 1 waves scale=S` |
-| write-tests | RUNNING | |
-| implement | PENDING | |
+| write-tests | DONE | `write-tests DONE 4 tests 38a8d04` |
+| implement | RUNNING | |
 | verify | PENDING | |
 | review | PENDING | |
 | open-pr | PENDING | |
@@ -31,3 +31,4 @@
 |---|---|---|
 | 2026-12-02T06:58Z | `spec DONE fix/upgrade-rune-nearest-preview scale=S` | `plan` |
 | 2026-12-02T07:07Z | `plan DONE 1 tasks 1 waves scale=S` | `write-tests` |
+| 2026-12-02T07:11Z | `write-tests DONE 4 tests 38a8d04` | `implement` |
