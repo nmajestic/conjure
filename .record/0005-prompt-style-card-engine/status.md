@@ -1,0 +1,32 @@
+# Status: Prompt-to-style-card generation, optional style notes, and CLI/MCP card tools
+
+- **Run:** 0005-prompt-style-card-engine
+- **Branch:** feat/prompt-style-card-engine
+- **Scale:** L
+- **State:** WAITING
+- **Waiting on:** plan approval
+- **PR:** —
+
+## Stages
+| Stage | State | Last receipt |
+|---|---|---|
+| spec | DONE | `spec DONE feat/prompt-style-card-engine scale=L` |
+| plan | WAITING | draft ready for approval |
+| write-tests | PENDING | |
+| implement | PENDING | |
+| verify | PENDING | |
+| review | PENDING | |
+| open-pr | PENDING | |
+
+## Counters
+| Counter | Value |
+|---|---|
+| plan revisions | 0 |
+| verify rounds / consecutive fails | 0 / 0 |
+| review rounds / consecutive findings | 0 / 0 |
+| CI rounds / consecutive fails | 0 / 0 |
+
+## Log
+| Time | Receipt | Next |
+|---|---|---|
+| 2026-12-02T16:12:57Z | `spec DONE feat/prompt-style-card-engine scale=L` | `plan` |
