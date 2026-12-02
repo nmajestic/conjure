@@ -37,3 +37,5 @@ n/a
 ## Approved test changes
 | Date | Test | Change | Why | Commit |
 |---|---|---|---|---|
+| 2026-12-02 | ac2_cli_agent_prompt_flag_overrides_request_prompt | Return valid 2x2 CompactSpec JSON instead of Vec<Asset> from mock HTTP server | Mock returned Vec<Asset> causing repair turn after 1-shot socket closed | e5eecef |
+| 2026-12-02 | ac2_mcp_conjure_generate_passes_request_prompt_to_model | Return valid 4x4 CompactSpec JSON and verify via used_fallback == false + verify_request | Mock used non-existent schema and test checked non-existent Asset.verified field | e5eecef |
