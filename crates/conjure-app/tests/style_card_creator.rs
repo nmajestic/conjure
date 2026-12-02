@@ -329,6 +329,7 @@ fn ac3_http_card_generation_streams_events_and_handles_failure() {
         );
         s.r#gen.model = "qwen2.5-coder".into();
         s.r#gen.mode = GenMode::StyleCard;
+        s.r#gen.card_palette_size = 4;
         s.r#gen.set_card_prompt("Victorian steampunk");
         s
     });
@@ -377,6 +378,7 @@ fn ac3_http_card_generation_streams_events_and_handles_failure() {
         );
         s.r#gen.model = "qwen2.5-coder".into();
         s.r#gen.mode = GenMode::StyleCard;
+        s.r#gen.card_palette_size = 4;
         s.r#gen.set_card_prompt("Victorian steampunk");
         s
     });
