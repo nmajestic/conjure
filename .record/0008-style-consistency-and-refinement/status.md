@@ -14,15 +14,15 @@
 | plan | DONE | plan DONE 6 tasks 3 waves scale=L |
 | write-tests | DONE | write-tests DONE 12 tests 60e3017 |
 | implement | DONE | implement DONE 6 commits |
-| verify | DONE | verify PASS round 1 |
-| review | FAIL | review FINDINGS round 1: 2 |
+| verify | DONE | verify PASS round 2 |
+| review | RUNNING | |
 | open-pr | PENDING | |
 
 ## Counters
 | Counter | Value |
 |---|---|
 | plan revisions | 0 |
-| verify rounds / consecutive fails | 1 / 0 |
+| verify rounds / consecutive fails | 2 / 0 |
 | review rounds / consecutive findings | 1 / 1 |
 | CI rounds / consecutive fails | 0 / 0 |
 
@@ -35,3 +35,4 @@
 | 2026-12-02 | implement DONE 6 commits | verify |
 | 2026-12-02 | verify PASS round 1 | review |
 | 2026-12-02 | review FINDINGS round 1: 2 | implement (Fix) |
+| 2026-12-02 | verify PASS round 2 | review (Fix) |
