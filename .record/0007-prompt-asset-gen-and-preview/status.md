@@ -12,8 +12,8 @@
 |---|---|---|
 | spec | DONE | spec DONE feat/prompt-asset-gen-and-preview scale=L |
 | plan | DONE | plan DONE 6 tasks 3 waves scale=L |
-| write-tests | RUNNING | |
-| implement | PENDING | |
+| write-tests | DONE | write-tests DONE 12 tests 0e998e5 |
+| implement | RUNNING | |
 | verify | PENDING | |
 | review | PENDING | |
 | open-pr | PENDING | |
@@ -31,3 +31,4 @@
 |---|---|---|
 | 2026-12-02 | spec DONE feat/prompt-asset-gen-and-preview scale=L | plan |
 | 2026-12-02 | plan DONE 6 tasks 3 waves scale=L | write-tests |
+| 2026-12-02 | write-tests DONE 12 tests 0e998e5 | implement |
