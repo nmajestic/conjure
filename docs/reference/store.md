@@ -8,8 +8,8 @@ the hash is the version.
 
 Commands look for `.conjure/` in the current directory and then each parent,
 and use the nearest one. `conjure init` creates it in the current directory.
-`conjure save` also creates it there if none is found. Every other command
-fails with `no .conjure/ found (run conjure init)`.
+`conjure save` and `conjure save-card` also create it there if none is found.
+Every other command fails with `no .conjure/ found (run conjure init)`.
 
 `.conjure/` is project data and is not git-ignored by default, so a project
 can commit its library. `blobs/` can grow large.
@@ -85,6 +85,10 @@ CREATE TABLE tags(
    `INSERT OR IGNORE`. Saving identical content again changes nothing,
    including `saved_at`.
 
+Saving a style card alone (`conjure save-card` / `conjure_save_card`) validates
+the card and inserts only the `style_cards` row with `INSERT OR IGNORE`,
+writing nothing on failure.
+
 Pixels are never updated in place. A changed asset is a new row with a new
 hash. Names aren't unique; listings show the name and a short hash.
 
@@ -112,6 +116,7 @@ kept.
 |---|---|---|
 | `conjure init` | Creates `.conjure/` in the current directory | nothing |
 | `conjure save <request.json> <assets.json>` | Verifies, then saves the card and assets | `{"card_hash", "asset_hashes"}` JSON; on failed verification, the `ValidationReport` JSON and exit code 1 |
+| `conjure save-card <card.json>` | Validates, then saves the style card | `{"card_hash"}` JSON |
 | `conjure ls [--tag <tag>]` | Lists cards and assets, optionally only those with a tag | text listing with short hashes |
 | `conjure show <hash-or-prefix>` | Prints one card or asset | its JSON |
 | `conjure tag <hash-or-prefix> <tag>` | Adds a tag to an asset | nothing |

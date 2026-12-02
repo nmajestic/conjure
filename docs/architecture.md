@@ -24,9 +24,9 @@ and the desktop app.
 
 | Crate | What it does | Depends on |
 |---|---|---|
-| `conjure-core` | Style card, request, compact spec, assets, verifier, deterministic generator, repair. Pure. | `serde` |
+| `conjure-core` | Style card (with optional `Style.notes`), `StyleCardRequest`, asset request, compact spec, assets, verifier, deterministic asset and offline style card generators, repair. Pure. | `serde` |
 | `conjure-inference` | Model backends: a keyless OpenAI-compatible HTTP client with local server discovery, and an OpenCode CLI driver. | `reqwest`, `tokio` |
-| `conjure-agent` | The generate → verify → repair loop. | core, inference |
+| `conjure-agent` | The generate → verify → repair loop for assets and model-backed style card generation. | core, inference |
 | `conjure-store` | The project's `.conjure/` library: SQLite metadata and content-addressed pixel blobs. `asset_names(asset_hash, name)` keeps every name an asset was saved under; `list_assets` returns one row per (asset, name), and identical pixels under different names share one blob and one asset row. | core, `rusqlite`, `blake3` |
 | `conjure-export` | Indexed PNG sheets and JSON manifests. | core, `png` |
 | `conjure-cli` | The `conjure` command. | all libraries, mcp |
@@ -87,6 +87,23 @@ result says how many repairs were used and whether the fallback ran.
 
 Progress is reported as events: model call, spec parsed, verify failed,
 repair turn, fallback engaged, passed. The desktop app shows them live.
+
+## Style cards and card generation
+
+`Style` includes an optional `notes: Option<String>` field (omitted from JSON
+when absent, keeping existing card hashes unchanged). When `notes` is present
+and non-empty, `conjure_agent::generate` appends it to the asset system prompt.
+
+`StyleCardRequest` carries a required `prompt` plus optional `palette_size`
+(2–32) and positive `tile_size`, and powers two generation paths:
+
+- **Offline (`conjure_core::generate_card`):** deterministically synthesizes a
+  valid `StyleCard` from the request with zero network or subprocess calls.
+- **Model-backed (`conjure_agent::generate_card`):** runs up to
+  `max_repairs + 1` model calls (`http` or `opencode`), leniently parses and
+  validates the returned `StyleCard` JSON (including requested `palette_size`
+  and `tile_size`), emits the same progress events on repair turns, and returns
+  an actionable error without a dummy fallback if repairs are exhausted.
 
 ## Model backends
 

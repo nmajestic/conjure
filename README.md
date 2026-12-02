@@ -21,7 +21,7 @@ Early development. Everything below is built and tested.
 | 1b | Model loop: the model writes a compact text spec, Conjure expands and verifies it, with up to 3 repair turns and then a deterministic fallback. |
 | 1c | OpenCode as a model provider. |
 | 2 | Project library (`.conjure/`: SQLite and content-addressed files) and indexed PNG + JSON manifest export. |
-| 3 | MCP server with 12 tools over the same operations. |
+| 3 | MCP server with 14 tools over the same operations. |
 | 4 | Linux desktop app: library browser, pixel-exact preview, export, and live generation. |
 
 Planned: engine-specific exporters (Godot, Unity) and packaging.
@@ -69,8 +69,12 @@ conjure repair <request.json> <assets.json>
 conjure models
 conjure agent <request.json> --base-url <url> --model <id>
 conjure agent <request.json> --provider opencode --model <id>
+conjure card-generate <prompt> --base-url <url> --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
+conjure card-generate <prompt> --provider opencode --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
+conjure card-generate <prompt> --provider offline [--palette-size <2-32>] [--tile-size <WxH>]
 conjure init
 conjure save <request.json> <assets.json>
+conjure save-card <card.json>
 conjure ls [--tag <tag>]
 conjure show <hash-or-prefix>
 conjure export <hash-or-prefix>... [--layout strip_horizontal|grid] [--columns <n>] [--scale <1-16>] --out <dir>
