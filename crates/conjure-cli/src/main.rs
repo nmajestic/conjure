@@ -2,7 +2,9 @@ use std::env;
 use std::fs;
 use std::process::ExitCode;
 
-use conjure_core::{Asset, AssetRequest, generate, repair, verify_request};
+use conjure_core::{
+    Asset, AssetRequest, Dimensions, StyleCard, StyleCardRequest, generate, repair, verify_request,
+};
 
 const USAGE: &str = "\
 usage:
@@ -12,8 +14,12 @@ usage:
   conjure models
   conjure agent <request.json> --base-url <url> --model <id>
   conjure agent <request.json> --provider opencode --model <id>
+  conjure card-generate <prompt> --base-url <url> --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
+  conjure card-generate <prompt> --provider opencode --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
+  conjure card-generate <prompt> --provider offline [--palette-size <2-32>] [--tile-size <WxH>]
   conjure init
   conjure save <request.json> <assets.json>
+  conjure save-card <card.json>
   conjure ls [--tag <tag>]
   conjure show <hash-or-prefix>
   conjure export <hash-or-prefix>... --out <dir>
@@ -40,8 +46,10 @@ fn main() -> ExitCode {
         "repair" => run_repair(&args[1..]),
         "models" => run_models(&argv),
         "agent" => run_agent(&argv),
+        "card-generate" => run_card_generate(&args[1..]),
         "init" => run_init(&args[1..]),
         "save" => run_save(&args[1..]),
+        "save-card" => run_save_card(&args[1..]),
         "ls" => run_ls(&args[1..]),
         "show" => run_show(&args[1..]),
         "export" => run_export(&args[1..]),
@@ -283,6 +291,190 @@ fn run_agent(argv: &[String]) -> ExitCode {
             "note: {} repair turns used, fallback engaged: {}",
             result.repairs_used, result.used_fallback
         );
+    }
+    ExitCode::SUCCESS
+}
+
+fn parse_tile_size(raw: &str) -> Result<Dimensions, String> {
+    let Some((w_str, h_str)) = raw.split_once('x').or_else(|| raw.split_once('X')) else {
+        return Err(format!("invalid --tile-size {raw:?} (expected WxH)"));
+    };
+    let w = w_str
+        .parse::<u32>()
+        .map_err(|_| format!("invalid --tile-size {raw:?} (expected WxH)"))?;
+    let h = h_str
+        .parse::<u32>()
+        .map_err(|_| format!("invalid --tile-size {raw:?} (expected WxH)"))?;
+    Ok(Dimensions { w, h })
+}
+
+fn run_card_generate(args: &[String]) -> ExitCode {
+    let Some(prompt) = args.first() else {
+        return err(
+            "card-generate expects <prompt> [--provider <http|opencode|offline>] [--base-url <url>] [--model <id>] [--palette-size <2-32>] [--tile-size <WxH>]",
+        );
+    };
+
+    let mut provider: Option<&str> = None;
+    let mut base_url: Option<&str> = None;
+    let mut model: Option<&str> = None;
+    let mut palette_size: Option<usize> = None;
+    let mut tile_size: Option<Dimensions> = None;
+
+    let mut i = 1;
+    while i < args.len() {
+        let flag = args[i].as_str();
+        let Some(val) = args.get(i + 1) else {
+            return err(&format!("missing value for {flag}"));
+        };
+        match flag {
+            "--provider" => {
+                if provider.is_some() {
+                    return err("duplicate --provider flag");
+                }
+                provider = Some(val.as_str());
+            }
+            "--base-url" => {
+                if base_url.is_some() {
+                    return err("duplicate --base-url flag");
+                }
+                base_url = Some(val.as_str());
+            }
+            "--model" => {
+                if model.is_some() {
+                    return err("duplicate --model flag");
+                }
+                model = Some(val.as_str());
+            }
+            "--palette-size" => {
+                if palette_size.is_some() {
+                    return err("duplicate --palette-size flag");
+                }
+                let parsed = match val.parse::<usize>() {
+                    Ok(n) => n,
+                    Err(_) => return err(&format!("invalid --palette-size {val:?}")),
+                };
+                palette_size = Some(parsed);
+            }
+            "--tile-size" => {
+                if tile_size.is_some() {
+                    return err("duplicate --tile-size flag");
+                }
+                match parse_tile_size(val) {
+                    Ok(dims) => tile_size = Some(dims),
+                    Err(e) => return err(&e),
+                }
+            }
+            other => return err(&format!("unknown flag {other:?}")),
+        }
+        i += 2;
+    }
+
+    let request = StyleCardRequest {
+        prompt: prompt.clone(),
+        palette_size,
+        tile_size,
+    };
+    if let Err(e) = request.validate() {
+        return err(&e);
+    }
+
+    let resolved_provider = match provider {
+        Some(p) => p,
+        None if base_url.is_some() => "http",
+        None => return err("card-generate requires --provider or --base-url"),
+    };
+
+    match resolved_provider {
+        "offline" => {
+            if base_url.is_some() || model.is_some() {
+                return err("--provider offline does not accept --base-url or --model");
+            }
+            let card = match conjure_core::generate_card(&request) {
+                Ok(c) => c,
+                Err(e) => return err(&e),
+            };
+            if let Err(e) = print_json(&card) {
+                return err(&e);
+            }
+            ExitCode::SUCCESS
+        }
+        "http" => {
+            let (Some(url), Some(m)) = (base_url, model) else {
+                return err("--provider http requires both --base-url and --model");
+            };
+            let backend = conjure_inference::Backend::Http(conjure_inference::Client::new(url, m));
+            run_card_generate_with_backend(&backend, &request)
+        }
+        "opencode" => {
+            if base_url.is_some() {
+                return err("--provider opencode does not accept --base-url");
+            }
+            let Some(m) = model else {
+                return err("--provider opencode requires --model");
+            };
+            let backend = conjure_inference::Backend::OpenCode(
+                conjure_inference::OpenCodeCli::new(conjure_inference::opencode_bin(), m),
+            );
+            run_card_generate_with_backend(&backend, &request)
+        }
+        other => err(&format!(
+            "unknown provider {other:?} (expected http, opencode, or offline)"
+        )),
+    }
+}
+
+fn run_card_generate_with_backend(
+    backend: &conjure_inference::Backend,
+    request: &StyleCardRequest,
+) -> ExitCode {
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(rt) => rt,
+        Err(e) => return err(&e.to_string()),
+    };
+    let result = match runtime.block_on(conjure_agent::generate_card(
+        backend,
+        request,
+        &conjure_agent::GenOpts::default(),
+    )) {
+        Ok(r) => r,
+        Err(e) => return err(&e),
+    };
+    if let Err(e) = print_json(&result.style_card) {
+        return err(&e);
+    }
+    if result.repairs_used > 0 {
+        eprintln!("note: {} repair turn(s) used", result.repairs_used);
+    }
+    ExitCode::SUCCESS
+}
+
+#[derive(serde::Serialize)]
+struct SaveCardOutput {
+    card_hash: String,
+}
+
+fn run_save_card(args: &[String]) -> ExitCode {
+    if args.len() != 1 {
+        return err("save-card expects <card.json>");
+    }
+    let card = match read_json::<StyleCard>(&args[0]) {
+        Ok(c) => c,
+        Err(e) => return err(&e),
+    };
+    if let Err(e) = card.validate() {
+        return err(&format!("invalid style card: {e}"));
+    }
+    let store = match find_or_create_store() {
+        Ok(s) => s,
+        Err(e) => return err(&e),
+    };
+    let card_hash = match store.save_card(&card) {
+        Ok(h) => h,
+        Err(e) => return err(&e.to_string()),
+    };
+    if let Err(e) = print_json(&SaveCardOutput { card_hash }) {
+        return err(&e);
     }
     ExitCode::SUCCESS
 }
