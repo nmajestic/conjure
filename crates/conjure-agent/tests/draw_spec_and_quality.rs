@@ -44,6 +44,7 @@ async fn ac6_agent_prompts_draw_spec_and_accepts_sprite_draw_attempt_zero() {
         ],
         "overlay": [
             {
+                "op": "pixel",
                 "x": 7,
                 "y": 6,
                 "color": 3
@@ -128,6 +129,7 @@ async fn ac6_agent_check_quality_repairs_empty_and_monochrome_specs() {
         ],
         "overlay": [
             {
+                "op": "pixel",
                 "x": 1,
                 "y": 1,
                 "color": 3

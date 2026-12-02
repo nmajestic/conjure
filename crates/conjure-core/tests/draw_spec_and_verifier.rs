@@ -474,8 +474,8 @@ fn e1_e2_e5_e6_draw_clipping_outline_fallback_mismatch_and_patch_skip() {
         },
     };
     let patched = expand(&req, &patch_spec).expect("patch with '.' should succeed");
-    assert_eq!(patched[0].pixels[1 * 8 + 1], 3);
-    assert_eq!(patched[0].pixels[1 * 8 + 2], 2);
+    assert_eq!(patched[0].pixels[8 + 1], 3);
+    assert_eq!(patched[0].pixels[8 + 2], 2);
     assert_eq!(patched[0].pixels[2 * 8 + 1], 2);
     assert_eq!(patched[0].pixels[2 * 8 + 2], 4);
 }
@@ -492,7 +492,7 @@ fn ac4_verify_quality_emits_all_four_pixel_art_diagnostics() {
         height: 8,
         pixels: vec![0; 64],
     };
-    assert!(verify_request(&empty_req, &[empty_asset.clone()]).passed);
+    assert!(verify_request(&empty_req, std::slice::from_ref(&empty_asset)).passed);
     let empty_report = verify_quality(&empty_req, &[empty_asset]);
     assert!(!empty_report.passed);
     assert!(
@@ -532,7 +532,7 @@ fn ac4_verify_quality_emits_all_four_pixel_art_diagnostics() {
         height: 16,
         pixels: vec![2; 256],
     };
-    assert!(verify_request(&mono_req, &[mono_asset.clone()]).passed);
+    assert!(verify_request(&mono_req, std::slice::from_ref(&mono_asset)).passed);
     let mono_report = verify_quality(&mono_req, &[mono_asset]);
     assert!(!mono_report.passed);
     assert!(
@@ -579,7 +579,7 @@ fn ac4_verify_quality_emits_all_four_pixel_art_diagnostics() {
         height: 8,
         pixels: no_outline_pixels,
     };
-    assert!(verify_request(&outline_req, &[no_outline_asset.clone()]).passed);
+    assert!(verify_request(&outline_req, std::slice::from_ref(&no_outline_asset)).passed);
     let outline_report = verify_quality(&outline_req, &[no_outline_asset]);
     assert!(!outline_report.passed);
     assert!(
