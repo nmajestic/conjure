@@ -13,6 +13,7 @@
 ## Fixes
 | ID | Source | Status | Commit | Summary |
 |---|---|---|---|---|
+| F1 | verify r1: tests | DONE | `4a5f4d7` | Show all assets before card selection, render `export.message` only in `export-result`, and label `gen-name` input |
 
 ## Reverted (plan revisions)
 | Task | Reverted by | Rebuilt as |

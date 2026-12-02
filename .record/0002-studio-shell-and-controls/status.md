@@ -13,8 +13,8 @@
 | spec | DONE | `spec DONE feat/studio-shell-and-controls scale=M` |
 | plan | DONE | `plan DONE 3 tasks 2 waves scale=M` |
 | write-tests | DONE | `write-tests DONE 9 tests 9ef7f09` |
-| implement | DONE | `implement DONE 3 commits` |
-| verify | RUNNING | round 1 |
+| implement | DONE | `implement DONE 1 fix commit (4a5f4d7)` |
+| verify | RUNNING | round 2 |
 | review | PENDING | |
 | open-pr | PENDING | |
 
@@ -22,7 +22,7 @@
 | Counter | Value |
 |---|---|
 | plan revisions | 0 |
-| verify rounds / consecutive fails | 0 / 0 |
+| verify rounds / consecutive fails | 1 / 1 |
 | review rounds / consecutive findings | 0 / 0 |
 | CI rounds / consecutive fails | 0 / 0 |
 
@@ -33,3 +33,5 @@
 | 2026-12-02T02:26:24-08:00 | `plan DONE 3 tasks 2 waves scale=M` | `write-tests` |
 | 2026-12-02T02:28:53-08:00 | `write-tests DONE 9 tests 9ef7f09` | `implement` |
 | 2026-12-02T02:33:22-08:00 | `implement DONE 3 commits` | `verify` |
+| 2026-12-02T02:34:11-08:00 | `verify FAIL round 1: tests` | `implement (Fix)` |
+| 2026-12-02T02:55:37-08:00 | `implement DONE 1 fix commit (4a5f4d7)` | `verify` |
