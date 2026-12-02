@@ -12,8 +12,8 @@ usage:
   conjure validate <request.json> <assets.json>
   conjure repair <request.json> <assets.json>
   conjure models
-  conjure agent <request.json> --base-url <url> --model <id> [--prompt <text>]
-  conjure agent <request.json> --provider opencode --model <id> [--prompt <text>]
+  conjure agent <request.json> --base-url <url> --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <instruction>]
+  conjure agent <request.json> --provider opencode --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <instruction>]
   conjure card-generate <prompt> --base-url <url> --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
   conjure card-generate <prompt> --provider opencode --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
   conjure card-generate <prompt> --provider offline [--palette-size <2-32>] [--tile-size <WxH>]
@@ -28,8 +28,8 @@ usage:
   conjure mcp [--root <path>] [--http 127.0.0.1:9711]";
 
 const AGENT_USAGE: &str = "\
-usage: conjure agent <request.json> --base-url <url> --model <id> [--prompt <text>]
-       conjure agent <request.json> --provider opencode --model <id> [--prompt <text>]";
+usage: conjure agent <request.json> --base-url <url> --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <instruction>]
+       conjure agent <request.json> --provider opencode --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <instruction>]";
 
 fn main() -> ExitCode {
     let argv: Vec<String> = env::args().collect();
@@ -253,6 +253,9 @@ fn run_agent(args: &[String]) -> ExitCode {
     let mut base_url: Option<&str> = None;
     let mut model: Option<&str> = None;
     let mut prompt: Option<&str> = None;
+    let mut references: Vec<&str> = Vec::new();
+    let mut from_assets: Option<&str> = None;
+    let mut refine: Option<&str> = None;
 
     let mut i = 1;
     while i < args.len() {
@@ -285,6 +288,21 @@ fn run_agent(args: &[String]) -> ExitCode {
                 }
                 prompt = Some(val.as_str());
             }
+            "--reference" => {
+                references.push(val.as_str());
+            }
+            "--from-assets" => {
+                if from_assets.is_some() {
+                    return err("duplicate --from-assets flag");
+                }
+                from_assets = Some(val.as_str());
+            }
+            "--refine" => {
+                if refine.is_some() {
+                    return err("duplicate --refine flag");
+                }
+                refine = Some(val.as_str());
+            }
             other => return err(&format!("unknown flag {other:?}")),
         }
         i += 2;
@@ -300,6 +318,25 @@ fn run_agent(args: &[String]) -> ExitCode {
         }
         None => None,
     };
+
+    let trimmed_refine = match refine {
+        Some(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return err("refine instruction must not be empty");
+            }
+            Some(trimmed.to_string())
+        }
+        None => None,
+    };
+
+    if from_assets.is_some() != trimmed_refine.is_some() {
+        return err("--refine and --from-assets must be provided together");
+    }
+
+    if references.len() > conjure_core::MAX_EXEMPLARS {
+        return err("at most 2 --reference files are allowed");
+    }
 
     let resolved_provider = match (provider, base_url) {
         (Some(p), _) => p,
@@ -346,14 +383,67 @@ fn run_agent(args: &[String]) -> ExitCode {
         eprintln!("error: invalid style card: {e}");
         return ExitCode::from(2);
     }
+
+    let mut exemplars = Vec::with_capacity(references.len());
+    for ref_path in &references {
+        let assets = match read_json::<Vec<Asset>>(ref_path) {
+            Ok(a) => a,
+            Err(e) => return err(&e),
+        };
+        if assets.is_empty() {
+            return err(&format!("reference file {ref_path} contains no assets"));
+        }
+        if assets[0].style_card_id != request.style_card.id {
+            return err(&format!(
+                "reference file {ref_path} style_card_id {:?} does not match request style_card.id {:?}",
+                assets[0].style_card_id, request.style_card.id
+            ));
+        }
+        let name = std::path::Path::new(ref_path)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("reference")
+            .to_string();
+        match conjure_core::exemplar_from_asset(&name, &assets[0]) {
+            Ok(ex) => exemplars.push(ex),
+            Err(e) => return err(&e),
+        }
+    }
+
+    let refinement = match (from_assets, trimmed_refine) {
+        (Some(from_path), Some(instruction)) => {
+            let prev_assets = match read_json::<Vec<Asset>>(from_path) {
+                Ok(a) => a,
+                Err(e) => return err(&e),
+            };
+            let previous = match conjure_core::compact_from_assets(request.kind, &prev_assets) {
+                Ok(p) => p,
+                Err(e) => return err(&e),
+            };
+            Some(conjure_agent::Refinement {
+                previous,
+                instruction,
+            })
+        }
+        (None, None) => None,
+        _ => unreachable!(),
+    };
+
+    let context = conjure_agent::GenContext {
+        exemplars,
+        refinement,
+    };
+
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(rt) => rt,
         Err(e) => return err(&e.to_string()),
     };
     let backend = spec.backend();
-    let result = match runtime.block_on(conjure_agent::generate(
+    let result = match runtime.block_on(conjure_agent::generate_with_context(
         &backend,
         &request,
+        &context,
         &conjure_agent::GenOpts::default(),
     )) {
         Ok(r) => r,
