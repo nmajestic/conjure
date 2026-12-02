@@ -42,6 +42,7 @@ fn gameboy_4color() -> StyleCard {
         id: "gameboy-4color".to_string(),
         name: "Game Boy 4-color".to_string(),
         palette: vec![
+            color("transparent", "#000000"),
             color("lightest", "#e0f8d0"),
             color("light", "#88c070"),
             color("dark", "#346856"),

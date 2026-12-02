@@ -6,28 +6,53 @@ pub fn repair(request: &AssetRequest, assets: &[Asset]) -> Vec<Asset> {
         AssetKind::Sprite { size } => (size, 1),
         AssetKind::Tileset { tile_size, count } => (tile_size, count),
     };
-    let expected = (size.w as usize) * (size.h as usize);
+    let dst_w = size.w as usize;
+    let dst_h = size.h as usize;
+    let expected = dst_w * dst_h;
     let palette_len = request.style_card.palette.len();
     let id = &request.style_card.id;
 
     (0..count)
         .map(|i| {
-            let mut asset = assets.get(i).cloned().unwrap_or_else(|| Asset {
+            let mut pixels = match assets.get(i) {
+                Some(src) => {
+                    let src_w = src.width as usize;
+                    let src_h = src.height as usize;
+                    if src_w > 0
+                        && src_h > 0
+                        && src_w.checked_mul(src_h) == Some(src.pixels.len())
+                        && dst_w > 0
+                        && dst_h > 0
+                    {
+                        let mut buf = vec![0u8; expected];
+                        for y in 0..src_h.min(dst_h) {
+                            for x in 0..src_w.min(dst_w) {
+                                buf[y * dst_w + x] = src.pixels[y * src_w + x];
+                            }
+                        }
+                        buf
+                    } else {
+                        let mut buf = src.pixels.clone();
+                        buf.resize(expected, 0);
+                        buf
+                    }
+                }
+                None => vec![0u8; expected],
+            };
+            if palette_len > 0 {
+                let max_idx = palette_len.saturating_sub(1).min(u8::MAX as usize) as u8;
+                for p in &mut pixels {
+                    if *p as usize >= palette_len {
+                        *p = max_idx;
+                    }
+                }
+            }
+            Asset {
                 style_card_id: id.clone(),
                 width: size.w,
                 height: size.h,
-                pixels: Vec::new(),
-            });
-            asset.width = size.w;
-            asset.height = size.h;
-            asset.style_card_id = id.clone();
-            asset.pixels.resize(expected, 0);
-            if palette_len > 0 {
-                for p in &mut asset.pixels {
-                    *p = ((*p as usize) % palette_len) as u8;
-                }
+                pixels,
             }
-            asset
         })
         .collect()
 }
