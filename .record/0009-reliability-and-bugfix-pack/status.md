@@ -11,8 +11,8 @@
 | Stage | State | Last receipt |
 |---|---|---|
 | spec | DONE | `spec DONE fix/reliability-and-bugfix-pack scale=M` |
-| plan | RUNNING | |
-| write-tests | PENDING | |
+| plan | DONE | `plan DONE 4 tasks 1 wave scale=M` |
+| write-tests | RUNNING | |
 | implement | PENDING | |
 | verify | PENDING | |
 | review | PENDING | |
@@ -30,3 +30,4 @@
 | Time | Receipt | Next |
 |---|---|---|
 | 2026-12-02 | `spec DONE fix/reliability-and-bugfix-pack scale=M` | `plan` |
+| 2026-12-02 | `plan DONE 4 tasks 1 wave scale=M` | `write-tests` |
