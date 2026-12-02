@@ -73,81 +73,157 @@ fn generate_sprite_pixels(card: &StyleCard, size: Dimensions, seed: u64) -> Vec<
     let w = size.w as i32;
     let h = size.h as i32;
     let mut rng = SplitMix64::new(seed);
+    let non_zero = card.palette.len().saturating_sub(1).max(2);
 
-    let margin = if w >= 8 && h >= 8 { 2 } else { 1 };
-    let use_outline = w >= 6 && h >= 6;
-    let pad = if use_outline { margin + 1 } else { margin };
-
-    let shadow = 1u8;
-    let mid = 2u8;
-    let highlight = if card.palette.len() >= 4 { 3u8 } else { 2u8 };
-    let accent = if card.palette.len() >= 5 {
-        4u8
+    let body_idx = (rng.next() as usize) % non_zero;
+    let body_color = (1 + body_idx) as u8;
+    let head_offset = 1 + ((rng.next() as usize) % (non_zero - 1));
+    let head_idx = (body_idx + head_offset) % non_zero;
+    let head_color = (1 + head_idx) as u8;
+    let highlight = if non_zero >= 3 {
+        let hl_offset = 1 + ((rng.next() as usize) % (non_zero - 1));
+        (1 + ((head_idx + hl_offset) % non_zero)) as u8
     } else {
-        highlight
+        head_color
+    };
+    let accent = (1 + ((rng.next() as usize) % non_zero)) as u8;
+
+    let use_outline = card.style.outline != crate::style::Outline::None || (w >= 8 && h >= 8);
+    let pad = if w >= 12 && h >= 12 {
+        3
+    } else if w >= 8 && h >= 8 {
+        2
+    } else {
+        1
     };
 
     let inner_w = (w - 2 * pad).max(1);
     let inner_h = (h - 2 * pad).max(1);
-    let half_w = ((w + 1) / 2) - pad;
+    let half_x = (w + 1) / 2;
+    let half_w = (half_x - pad).max(1);
 
     let mut ops = Vec::new();
 
-    // Torso / body
-    let body_top = pad + (inner_h / 3);
-    let body_h = (inner_h - (inner_h / 3)).max(1);
-    let body_w = (half_w - (rng.next() % 2) as i32).max(1);
-    ops.push(DrawOp::Rect {
-        x: pad + (half_w - body_w).max(0),
-        y: body_top,
-        w: body_w as u32,
-        h: body_h as u32,
-        color: shadow,
-        filled: true,
-    });
+    if inner_w < 3 || inner_h < 3 {
+        let head_anchor = (pad.min(half_x - 1), pad.min(h - 1));
+        let body_anchor = (pad.min(half_x - 1), (pad + 1).min(h - 1));
+        for y in 1..h {
+            for x in 0..half_x {
+                if (x, y) == head_anchor || (x, y) == body_anchor {
+                    continue;
+                }
+                if use_outline && x == 0 && y == h - 1 {
+                    continue;
+                }
+                let pick = rng.next() % (non_zero as u64 + 1);
+                if pick > 0 {
+                    ops.push(DrawOp::Pixel {
+                        x,
+                        y,
+                        color: pick as u8,
+                    });
+                }
+            }
+        }
+        ops.push(DrawOp::Pixel {
+            x: head_anchor.0,
+            y: head_anchor.1,
+            color: head_color,
+        });
+        ops.push(DrawOp::Pixel {
+            x: body_anchor.0,
+            y: body_anchor.1,
+            color: body_color,
+        });
+    } else {
+        let min_head_h = (inner_h / 4).max(1);
+        let max_head_h = (inner_h / 2).max(1).min(inner_h - 1).max(min_head_h);
+        let head_span = (max_head_h - min_head_h + 1) as u64;
+        let head_h = min_head_h + (rng.next() % head_span) as i32;
+        let body_top = pad + head_h;
+        let body_h = (inner_h - head_h).max(1);
+        let body_w = 1 + (rng.next() % half_w as u64) as i32;
+        let head_w = 1 + (rng.next() % half_w as u64) as i32;
 
-    // Midtone inner band
-    if body_w > 1 && body_h > 1 {
+        // Torso / body
         ops.push(DrawOp::Rect {
-            x: pad + (half_w - body_w).max(0) + 1,
+            x: half_x - body_w,
             y: body_top,
-            w: (body_w - 1).max(1) as u32,
-            h: (body_h - 1).max(1) as u32,
-            color: mid,
+            w: body_w as u32,
+            h: body_h as u32,
+            color: body_color,
             filled: true,
+        });
+
+        // Midtone inner band
+        if body_w > 1 && body_h > 1 {
+            ops.push(DrawOp::Rect {
+                x: half_x - body_w + 1,
+                y: body_top,
+                w: (body_w - 1).max(1) as u32,
+                h: (body_h - 1).max(1) as u32,
+                color: highlight,
+                filled: true,
+            });
+        }
+
+        // Head / crown
+        ops.push(DrawOp::Rect {
+            x: half_x - head_w,
+            y: pad,
+            w: head_w as u32,
+            h: head_h as u32,
+            color: head_color,
+            filled: true,
+        });
+
+        // Symmetric highlight on upper head
+        if head_w > 1 || head_h > 1 {
+            ops.push(DrawOp::Rect {
+                x: half_x - head_w,
+                y: pad,
+                w: (head_w / 2).max(1) as u32,
+                h: (head_h / 2).max(1) as u32,
+                color: accent,
+                filled: true,
+            });
+        }
+
+        // Deterministic symmetric micro-details inside [pad, half_x) x [pad, h - pad)
+        let detail_count = ((half_w * inner_h) / 4).clamp(2, 12);
+        for _ in 0..detail_count {
+            let dx = pad + (rng.next() % half_w as u64) as i32;
+            let dy = pad + (rng.next() % inner_h as u64) as i32;
+            let dc = (1 + (rng.next() as usize % non_zero)) as u8;
+            ops.push(DrawOp::Pixel {
+                x: dx,
+                y: dy,
+                color: dc,
+            });
+        }
+
+        // Anchor pixels so verify_quality never sees a monochrome sprite
+        ops.push(DrawOp::Pixel {
+            x: half_x - 1,
+            y: pad,
+            color: head_color,
+        });
+        ops.push(DrawOp::Pixel {
+            x: half_x - 1,
+            y: body_top,
+            color: body_color,
         });
     }
 
-    // Head / crown
-    let head_h = (inner_h / 3).max(1);
-    let head_w = (half_w - (rng.next() % 2) as i32).max(1);
-    ops.push(DrawOp::Rect {
-        x: pad + (half_w - head_w).max(0),
-        y: pad,
-        w: head_w as u32,
-        h: head_h as u32,
-        color: mid,
-        filled: true,
-    });
-
-    // Symmetric highlight on upper head/chest
-    ops.push(DrawOp::Rect {
-        x: pad + (half_w - head_w).max(0),
-        y: pad,
-        w: (head_w / 2).max(1) as u32,
-        h: (head_h / 2).max(1) as u32,
-        color: highlight,
-        filled: true,
-    });
-
-    // Optional symmetric accent pixel
-    if inner_w >= 2 && inner_h >= 3 {
-        let ax = pad + half_w - 1;
-        let ay = pad + (head_h / 2);
+    let speckles = ((w * h) / 16).clamp(1, 4);
+    for _ in 0..speckles {
+        let sx = (rng.next() as i32).abs() % w;
+        let sy = (rng.next() as i32).abs() % h;
+        let sc = (1 + ((rng.next() as usize) % non_zero)) as u8;
         ops.push(DrawOp::Pixel {
-            x: ax,
-            y: ay,
-            color: accent,
+            x: sx,
+            y: sy,
+            color: sc,
         });
     }
 
@@ -207,15 +283,20 @@ fn generate_tile_pixels(card: &StyleCard, size: Dimensions, idx: usize, seed: u6
     let w = size.w as i32;
     let h = size.h as i32;
     let mut rng = SplitMix64::new(seed);
+    let non_zero = card.palette.len().saturating_sub(1).max(2);
 
-    let base = 1u8;
-    let mid = 2u8;
-    let highlight = if card.palette.len() >= 4 { 3u8 } else { 2u8 };
-    let accent = if card.palette.len() >= 5 {
-        4u8
+    let mid_idx = (rng.next() as usize) % non_zero;
+    let mid = (1 + mid_idx) as u8;
+    let base_offset = 1 + ((rng.next() as usize) % (non_zero - 1));
+    let base_idx = (mid_idx + base_offset) % non_zero;
+    let base = (1 + base_idx) as u8;
+    let highlight = if non_zero >= 3 {
+        let hl_offset = 1 + ((rng.next() as usize) % (non_zero - 1));
+        (1 + ((base_idx + hl_offset) % non_zero)) as u8
     } else {
-        highlight
+        base
     };
+    let accent = (1 + ((rng.next() as usize) % non_zero)) as u8;
 
     let mut ops = vec![DrawOp::Rect {
         x: 0,
@@ -226,7 +307,7 @@ fn generate_tile_pixels(card: &StyleCard, size: Dimensions, idx: usize, seed: u6
         filled: true,
     }];
 
-    match idx % 5 {
+    match (idx + (rng.next() as usize)) % 5 {
         0 => {
             // Brick pattern
             let mid_y = h / 2;
@@ -335,6 +416,18 @@ fn generate_tile_pixels(card: &StyleCard, size: Dimensions, idx: usize, seed: u6
                 color: highlight,
             });
         }
+    }
+
+    let speckles = ((w * h) / 16).clamp(1, 4);
+    for _ in 0..speckles {
+        let sx = (rng.next() as i32).abs() % w;
+        let sy = (rng.next() as i32).abs() % h;
+        let sc = (1 + ((rng.next() as usize) % non_zero)) as u8;
+        ops.push(DrawOp::Pixel {
+            x: sx,
+            y: sy,
+            color: sc,
+        });
     }
 
     let canvas = DrawCanvas {
@@ -474,5 +567,28 @@ mod tests {
         let out = generate(&req, 0);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].pixels.len(), 256);
+    }
+
+    #[test]
+    fn small_4x4_sprites_vary_across_seeds_and_pass_quality() {
+        for outline in [Outline::None, Outline::One, Outline::Two, Outline::Heavy] {
+            let mut c = card();
+            c.style.outline = outline;
+            let req = AssetRequest {
+                name: "tiny".to_string(),
+                prompt: None,
+                kind: AssetKind::Sprite {
+                    size: Dimensions { w: 4, h: 4 },
+                },
+                style_card: c,
+            };
+            let a = generate(&req, 11);
+            let b = generate(&req, 99);
+            assert_ne!(a, b);
+            assert!(crate::verify::verify_request(&req, &a).passed);
+            assert!(crate::verify::verify_quality(&req, &a).passed);
+            assert!(crate::verify::verify_request(&req, &b).passed);
+            assert!(crate::verify::verify_quality(&req, &b).passed);
+        }
     }
 }
