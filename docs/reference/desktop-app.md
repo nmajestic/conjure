@@ -1,9 +1,9 @@
 # Reference: desktop app
 
 `conjure-app` is a Rune desktop app for everything the CLI does with a
-library: browse it, preview assets pixel-exact, export sheets, and run
-generation while watching the repair turns live. It uses the Conjure crates
-in-process. It does not talk to the MCP server.
+library: browse it, create and inspect style cards, preview assets pixel-exact,
+export sheets, and run generation while watching the repair turns live. It uses
+the Conjure crates in-process. It does not talk to the MCP server.
 
 ```sh
 cargo run -p conjure-app
@@ -19,7 +19,8 @@ header. Opening a folder with an existing `.conjure/` library loads it;
 opening an existing writable folder without `.conjure/` silently initializes
 `.conjure/` there and opens the studio. Switching projects cancels any active
 generation and clears the prior project's selection, preview, export message,
-and pending generation state.
+and pending generation state (including any unsaved pending style card, events,
+and notes).
 
 **No library.** Shown when no `.conjure/` is found. It explains why and offers
 **initialize library** (which does the same as `conjure init`) alongside **open
@@ -30,14 +31,33 @@ header (always visible, whether or not an asset is selected):
 
 - **Library (left sidebar):** style cards (display name and mini palette
   swatch) and assets (name, kind, size, short hash, tags). Selecting a style
-  card filters the asset list to that card and sets it as Generate's active
-  style card. When no style cards exist yet, one-click buttons add built-in
-  starter style cards (`dungeon-16bit`, `gameboy-4color`, `cozy-pastel`).
-- **Preview & Export (center canvas):**
-  - **Preview:** a zoomable (`1×`–`8×`, clamped at both ends), pixel-exact
-    render of the indices in the card's palette, with index `0` rendered over a
-    two-tone checkerboard transparency backdrop, plus the palette strip,
-    dimensions, and hash.
+  card clears any asset selection, shows that card in the center **Style Card
+  Inspector**, filters the asset list to that card, and sets it as Generate's
+  active style card. A **`+ new card`** button in the Cards section switches
+  Generate directly into **style card** mode. When no style cards exist yet,
+  one-click buttons add built-in starter style cards (`dungeon-16bit`,
+  `gameboy-4color`, `cozy-pastel`).
+- **Center canvas (Preview, Style Card Inspector & Export):**
+  - **Asset Preview:** when an asset is selected, a zoomable (`1×`–`8×`,
+    clamped at both ends), pixel-exact render of the indices in the card's
+    palette, with index `0` rendered over a two-tone checkerboard transparency
+    backdrop, plus the palette strip, dimensions, and hash.
+  - **Style Card Inspector:** shown when no asset is selected and either an
+    unsaved pending style card is staged or a saved style card is selected in
+    the Library. Displays the card's display name, `id`, and status
+    (**`unsaved preview`** with **save card** and **discard** buttons, or
+    **`saved`** with its short hash), every palette entry (swatch, index, color
+    name, and hex code, with index `0` explicitly marked `transparent`), grid
+    dimensions and unit scale, style tokens (`outline`, `outline_color`,
+    `shading`, `proportions`, `era`, `theme`), and `notes` when present and
+    non-empty.
+    - **save card** persists the pending card to `.conjure/`, clears the pending
+      card, refreshes the Library, selects the saved card in the inspector, sets
+      it as Generate's active style card, and switches Generate back to
+      **asset** mode (saving an identical card already in `.conjure/` is
+      idempotent).
+    - **discard** clears the unsaved pending card, returning the center canvas
+      to the selected saved card's inspector (or the empty-selection prompt).
   - **Export:** horizontal strip or grid (with a column count), scale 1–16, and
     a folder picker. It writes the same PNG and manifest as `conjure export` for
     the same inputs, and shows the CLI's exact error text when export is
@@ -46,29 +66,50 @@ header (always visible, whether or not an asset is selected):
 
 ## Generating
 
-1. Pick a provider: `http` (a local OpenAI-compatible HTTP server), `opencode`,
-   or `offline` (deterministic offline placeholder generation, no model or
-   server required). For `http`, an editable server URL is preserved across
-   provider switches and probed on **refresh models**, automatically selecting
-   the first discovered model when none is selected. When 0 models are
-   discovered, the panel shows actionable setup guidance (Ollama/LM Studio,
-   OpenCode, or Offline) and disables generation until a model is available
-   (or `offline` is chosen). Everything else still works.
-2. Pick an existing style card (automatically synced when selecting a card in
-   the Library, or added via the built-in starter cards), a name, and either
-   sprite dimensions (independent **Width** and **Height** steppers) or
-   tileset dimensions (independent **Width**, **Height**, and **Count**
-   steppers), with `8×8`, `16×16`, and `32×32` size presets. Custom style
-   cards can't be authored or edited in the app.
-3. Run. Events appear in order as they happen: model call, spec parsed, verify
-   failed (with the error count), repair turn N, fallback engaged, passed.
-4. When it passes, save the assets with one click. Saving works exactly like
-   `conjure save`.
+1. **Provider & model (shared):** Pick a provider: `http` (a local
+   OpenAI-compatible HTTP server), `opencode`, or `offline` (deterministic
+   offline generation, no model or server required). For `http`, an editable
+   server URL is preserved across provider switches and probed on **refresh
+   models**, automatically selecting the first discovered model when none is
+   selected. When 0 models are discovered, the panel shows actionable setup
+   guidance (Ollama/LM Studio, OpenCode, or Offline) and disables generation
+   until a model is available (or `offline` is chosen). Everything else still
+   works.
+2. **Mode (`asset` / `style card`):** Directly below model selection, a mode
+   toggle switches between **`asset`** (default) and **`style card`** without
+   resetting the configured provider, server URL, or selected model.
+   - **In `asset` mode:** Pick an existing style card (automatically synced when
+     selecting or saving a card, or added via the built-in starter cards), a
+     name, and either sprite dimensions (independent **Width** and **Height**
+     steppers) or tileset dimensions (independent **Width**, **Height**, and
+     **Count** steppers), with `8×8`, `16×16`, and `32×32` size presets. Run to
+     stream events (`model call`, `spec parsed`, `verify failed: N error(s)`,
+     `repair turn N`, `fallback engaged`, `passed`), then save the generated
+     assets with one click (`conjure save`).
+   - **In `style card` mode:** Enter a **Style prompt** (an empty or
+     whitespace-only prompt displays the global notice `"style prompt is
+     required"` and makes no model call), choose **Palette colors** (`2`–`32`,
+     default `8`), and set **Tile size** via `8×8`, `16×16`, `32×32` presets or
+     independent **W** / **H** steppers (`1`–`128`, default `16×16`), then click
+     **generate card**:
+     - On **`offline`**, generation completes immediately with no network or
+       subprocess calls, producing a deterministic valid style card and staging
+       it in the center **Style Card Inspector**.
+     - On **`http`** or **`opencode`**, the background repair loop streams
+       ordered events (`model call`, `spec parsed`, `verify failed: N error(s)`,
+       `repair turn N`, `passed`). On success, the validated card is staged in
+       the **Style Card Inspector**; on failure (exhausted repairs, invalid
+       provider config, or server/subprocess error), the run fails with an
+       actionable error message and stages no card (no fallback placeholder).
+     - Regenerating while an unsaved pending card is staged replaces it without
+       saving the previous one. When ready, click **save card** or **discard**
+       in the Style Card Inspector.
 
-The run state is idle, running, passed or failed. One generation runs at a
-time; browsing and export stay usable meanwhile. Cancel stops the run and
-discards it. A failed run shows the agent's error text as is, and a run where
-the deterministic fallback produced the assets says so.
+The run state is idle, running, passed or failed. One generation (asset or style
+card) runs at a time; browsing and export stay usable meanwhile. **Cancel**
+stops an active run, discards it, and returns the state to idle. A failed run
+shows the error text as is, and an asset run where the deterministic fallback
+produced the assets says so.
 
 ## How it's built
 
@@ -87,6 +128,6 @@ need a software Vulkan driver (see [AGENTS.md](../../AGENTS.md#commands)).
 
 ## Not in v1
 
-Custom style card authoring or editing, pixel editing, image import, animation timing,
+Manual per-color/field style card editing, pixel editing, image import, animation timing,
 several generations at once, remote models, macOS and Windows builds,
 packaging.
