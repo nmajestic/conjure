@@ -106,6 +106,7 @@ fn seed_sprite_store(root: &Path, width: u32, height: u32, pixels: Vec<u8>) -> S
             proportions: "1:1".into(),
             era: "16-bit".into(),
             theme: "test".into(),
+            notes: None,
         },
     };
     let request = AssetRequest {

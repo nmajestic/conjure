@@ -46,6 +46,7 @@ mod tests {
                 proportions: "chibi".into(),
                 era: "16-bit".into(),
                 theme: "test".into(),
+                notes: None,
             },
         }
     }

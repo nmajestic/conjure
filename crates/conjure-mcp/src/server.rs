@@ -643,6 +643,7 @@ mod tests {
                     proportions: "1:1".to_string(),
                     era: "modern".to_string(),
                     theme: "pixel".to_string(),
+                    notes: None,
                 },
             },
         }
@@ -669,6 +670,7 @@ mod tests {
                 proportions: "1:1".to_string(),
                 era: "modern".to_string(),
                 theme: "pixel".to_string(),
+                notes: None,
             },
         }
     }

@@ -32,6 +32,7 @@ fn dungeon_16bit() -> StyleCard {
             proportions: "chibi".to_string(),
             era: "16-bit".to_string(),
             theme: "dungeon".to_string(),
+            notes: None,
         },
     }
 }
@@ -57,6 +58,7 @@ fn gameboy_4color() -> StyleCard {
             proportions: "retro".to_string(),
             era: "8-bit".to_string(),
             theme: "handheld".to_string(),
+            notes: None,
         },
     }
 }
@@ -86,6 +88,7 @@ fn cozy_pastel() -> StyleCard {
             proportions: "chibi".to_string(),
             era: "32-bit".to_string(),
             theme: "cozy".to_string(),
+            notes: None,
         },
     }
 }

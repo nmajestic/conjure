@@ -43,6 +43,8 @@ pub struct Style {
     pub proportions: String,
     pub era: String,
     pub theme: String,
+    #[serde(default)]
+    pub notes: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +54,21 @@ pub struct StyleCard {
     pub palette: Vec<PaletteColor>,
     pub grid: Grid,
     pub style: Style,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StyleCardRequest {
+    pub prompt: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub palette_size: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tile_size: Option<Dimensions>,
+}
+
+impl StyleCardRequest {
+    pub fn validate(&self) -> Result<(), String> {
+        todo!("not implemented")
+    }
 }
 
 impl PaletteColor {
@@ -139,6 +156,7 @@ mod tests {
                 proportions: "1:1".to_string(),
                 era: "modern".to_string(),
                 theme: "pixel".to_string(),
+                notes: None,
             },
         }
     }
