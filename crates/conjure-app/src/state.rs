@@ -35,9 +35,27 @@ pub enum RunState {
     Failed,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Provider {
+    Http,
+    OpenCode,
+    Offline,
+}
+
+impl Provider {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Provider::Http => "http",
+            Provider::OpenCode => "opencode",
+            Provider::Offline => "offline",
+        }
+    }
+}
+
 pub struct GenPanel {
-    pub provider: String,
+    pub provider: Provider,
     pub base_url: String,
+    pub base_url_edit: rune::TextEdit,
     pub model: String,
     pub models: Vec<(String, String)>,
     pub opencode_models: Vec<String>,
@@ -60,11 +78,12 @@ pub struct GenPanel {
 
 impl GenPanel {
     pub fn provider_name(&self) -> &str {
-        &self.provider
+        self.provider.as_str()
     }
 
     pub fn set_base_url(&mut self, url: impl Into<String>) {
         self.base_url = url.into();
+        self.base_url_edit = rune::TextEdit::new(&self.base_url);
     }
 }
 
@@ -119,8 +138,9 @@ impl AppState {
                 message: None,
             },
             r#gen: GenPanel {
-                provider: "http".to_string(),
+                provider: Provider::Http,
                 base_url: "http://localhost:11434/v1".to_string(),
+                base_url_edit: rune::TextEdit::new("http://localhost:11434/v1"),
                 model: String::new(),
                 models: Vec::new(),
                 opencode_models: Vec::new(),
@@ -211,7 +231,7 @@ mod tests {
         let state = AppState::init_from(&bare.0);
 
         assert_eq!(state.zoom, 1);
-        assert_eq!(state.r#gen.provider, "http");
+        assert_eq!(state.r#gen.provider, Provider::Http);
         assert_eq!(state.r#gen.base_url, "http://localhost:11434/v1");
         assert_eq!(state.r#gen.model, "");
         assert!(!state.r#gen.is_sprite);

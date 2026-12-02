@@ -1,16 +1,18 @@
 use conjure_core::AssetRequest;
 
-use crate::state::{AppState, Generated, RunState};
+use crate::state::{AppState, Generated, Provider, RunState};
 
 // The Start command crosses the channel once per generation, so the large
 // request payload costs nothing; the boxed alternative would complicate the
 // Wave 3 call sites for no gain.
 #[allow(clippy::large_enum_variant)]
 pub enum GenCommand {
-    Discover,
+    Discover {
+        custom_base_url: Option<String>,
+    },
     Start {
         run_id: u64,
-        provider: String,
+        provider: Provider,
         model: String,
         base_url: String,
         request: AssetRequest,
@@ -45,24 +47,118 @@ pub fn provider_rule(provider: &str, base_url: &str) -> Result<(), String> {
     }
 }
 
-pub fn discovery_urls(_custom_base_url: Option<&str>) -> Vec<String> {
-    todo!("discovery_urls not yet implemented")
+pub fn discovery_urls(custom_base_url: Option<&str>) -> Vec<String> {
+    let mut urls = Vec::new();
+    if let Some(raw) = custom_base_url {
+        let trimmed = raw.trim();
+        let rest = trimmed
+            .strip_prefix("http://")
+            .or_else(|| trimmed.strip_prefix("https://"));
+        if let Some(after_scheme) = rest {
+            let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+            if !authority.is_empty() && !authority.contains('@') {
+                urls.push(trimmed.trim_end_matches('/').to_string());
+            }
+        }
+    }
+    for url in conjure_inference::local_urls() {
+        let normalized = url.trim_end_matches('/');
+        if !urls.iter().any(|u| u.trim_end_matches('/') == normalized) {
+            urls.push(url);
+        }
+    }
+    urls
 }
 
 pub fn apply_discovery(
-    _panel: &mut crate::state::GenPanel,
-    _models: Vec<(String, String)>,
-    _opencode_models: Vec<String>,
+    panel: &mut crate::state::GenPanel,
+    models: Vec<(String, String)>,
+    opencode_models: Vec<String>,
 ) {
-    todo!("apply_discovery not yet implemented")
+    panel.models = models;
+    panel.opencode_models = opencode_models;
+    if panel.models.is_empty() && panel.opencode_models.is_empty() {
+        panel.note = Some("no local model servers and no opencode models found".to_string());
+        return;
+    }
+    if panel.note.as_deref() == Some("no local model servers and no opencode models found") {
+        panel.note = None;
+    }
+    if panel.provider != Provider::Offline && panel.model.is_empty() {
+        let target_url = panel.base_url.trim().trim_end_matches('/');
+        if let Some((url, model)) = panel
+            .models
+            .iter()
+            .find(|(u, _)| u.trim_end_matches('/') == target_url)
+            .or_else(|| panel.models.first())
+            .cloned()
+        {
+            panel.provider = Provider::Http;
+            panel.set_base_url(url);
+            panel.model = model;
+        } else if let Some(model) = panel.opencode_models.first().cloned() {
+            panel.provider = Provider::OpenCode;
+            panel.model = model;
+        }
+    }
 }
 
-pub fn offline_seed(_request: &AssetRequest) -> u64 {
-    todo!("offline_seed not yet implemented")
+pub fn offline_seed(request: &AssetRequest) -> u64 {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    let prime: u64 = 0x100000001b3;
+    let mut feed = |bytes: &[u8]| {
+        for &b in bytes {
+            hash ^= u64::from(b);
+            hash = hash.wrapping_mul(prime);
+        }
+        hash ^= 0xff;
+        hash = hash.wrapping_mul(prime);
+    };
+    feed(request.style_card.id.as_bytes());
+    feed(request.name.as_bytes());
+    match request.kind {
+        conjure_core::AssetKind::Sprite { size } => {
+            feed(b"sprite");
+            feed(&size.w.to_le_bytes());
+            feed(&size.h.to_le_bytes());
+        }
+        conjure_core::AssetKind::Tileset { tile_size, count } => {
+            feed(b"tileset");
+            feed(&tile_size.w.to_le_bytes());
+            feed(&tile_size.h.to_le_bytes());
+            feed(&(count as u64).to_le_bytes());
+        }
+    }
+    hash
 }
 
-pub fn run_offline(_state: &mut AppState, _request: AssetRequest) {
-    todo!("run_offline not yet implemented")
+pub fn run_offline(state: &mut AppState, request: AssetRequest) {
+    state.r#gen.run_id = state.r#gen.run_id.wrapping_add(1);
+    if let Some(tx) = &state.gen_tx {
+        let _ = tx.send(GenCommand::Cancel);
+    }
+    let assets = conjure_core::generate(&request, offline_seed(&request));
+    let report = conjure_core::verify_request(&request, &assets);
+    state.r#gen.events = vec!["offline placeholder".to_string()];
+    state.r#gen.used_fallback = true;
+    if report.passed {
+        state.r#gen.state = RunState::Passed;
+        state.r#gen.events.push("passed".to_string());
+        state.r#gen.note = Some("offline mode: assets are deterministic placeholders".to_string());
+        state.r#gen.pending = Some(Generated {
+            request,
+            assets,
+            used_fallback: true,
+        });
+    } else {
+        state.r#gen.state = RunState::Failed;
+        state.r#gen.note = report
+            .errors
+            .first()
+            .map(|d| d.message.clone())
+            .or_else(|| Some("offline verification failed".to_string()));
+        state.r#gen.pending = None;
+    }
 }
 
 pub fn spawn(handle: rune::AppHandle<AppState>) -> std::sync::mpsc::Sender<GenCommand> {
@@ -89,9 +185,9 @@ fn run(
     command: GenCommand,
 ) {
     match command {
-        GenCommand::Discover => {
-            let servers =
-                rt.block_on(conjure_inference::discover(&conjure_inference::local_urls()));
+        GenCommand::Discover { custom_base_url } => {
+            let urls = discovery_urls(custom_base_url.as_deref());
+            let servers = rt.block_on(conjure_inference::discover(&urls));
             let opencode = rt.block_on(conjure_inference::list_opencode_models(
                 &conjure_inference::opencode_bin(),
             ));
@@ -102,15 +198,9 @@ fn run(
                 }
             }
             let opencode_models = opencode.unwrap_or_default();
-            let both_empty = models.is_empty() && opencode_models.is_empty();
             let handle = handle.clone();
             handle.update(move |s, _| {
-                s.r#gen.models = models;
-                s.r#gen.opencode_models = opencode_models;
-                if both_empty {
-                    s.r#gen.note =
-                        Some("no local model servers and no opencode models found".to_string());
-                }
+                apply_discovery(&mut s.r#gen, models, opencode_models);
             });
         }
         GenCommand::Start {
@@ -123,7 +213,15 @@ fn run(
             if let Some(join) = current.lock().unwrap().take() {
                 join.abort();
             }
-            if let Err(note) = provider_rule(&provider, &base_url) {
+            if provider == Provider::Offline {
+                handle.update(move |s, _| {
+                    if s.r#gen.run_id == run_id {
+                        run_offline(s, request);
+                    }
+                });
+                return;
+            }
+            if let Err(note) = provider_rule(provider.as_str(), &base_url) {
                 handle.update(move |s, _| {
                     if s.r#gen.run_id != run_id {
                         return;
@@ -133,15 +231,18 @@ fn run(
                 });
                 return;
             }
-            let backend = match provider.as_str() {
-                "http" => conjure_inference::Backend::Http(conjure_inference::Client::new(
+            let backend = match provider {
+                Provider::Http => conjure_inference::Backend::Http(conjure_inference::Client::new(
                     base_url.clone(),
                     model.clone(),
                 )),
-                _ => conjure_inference::Backend::OpenCode(conjure_inference::OpenCodeCli::new(
-                    conjure_inference::opencode_bin(),
-                    model.clone(),
-                )),
+                Provider::OpenCode => {
+                    conjure_inference::Backend::OpenCode(conjure_inference::OpenCodeCli::new(
+                        conjure_inference::opencode_bin(),
+                        model.clone(),
+                    ))
+                }
+                Provider::Offline => unreachable!(),
             };
             handle.update(move |s, _| {
                 if s.r#gen.run_id != run_id {
