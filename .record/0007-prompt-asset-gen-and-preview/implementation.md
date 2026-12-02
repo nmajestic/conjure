@@ -16,6 +16,7 @@
 ## Fixes
 | ID | Source | Status | Commit | Summary |
 |---|---|---|---|---|
+| F1 | verify r1: lint | DONE | `6632390` | Fixed clippy ptr_arg and type_complexity in agent_prompt.rs helpers |
 
 ## Reverted (plan revisions)
 | Task | Reverted by | Rebuilt as |
