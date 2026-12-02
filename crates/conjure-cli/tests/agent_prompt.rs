@@ -1,7 +1,7 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -26,7 +26,7 @@ fn cli() -> Command {
     Command::new(env!("CARGO_BIN_EXE_conjure-cli"))
 }
 
-fn write_request_json(dir: &PathBuf, prompt: &str) -> PathBuf {
+fn write_request_json(dir: &Path, prompt: &str) -> PathBuf {
     let path = dir.join("request.json");
     let req = serde_json::json!({
         "name": "chest",
@@ -58,14 +58,14 @@ fn write_request_json(dir: &PathBuf, prompt: &str) -> PathBuf {
     path
 }
 
-fn spawn_mock_http(
-    response_content: String,
-) -> (
+type MockServerHandle = (
     String,
     Arc<AtomicUsize>,
     Arc<Mutex<Vec<String>>>,
     thread::JoinHandle<()>,
-) {
+);
+
+fn spawn_mock_http(response_content: String) -> MockServerHandle {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let addr = listener.local_addr().unwrap();
