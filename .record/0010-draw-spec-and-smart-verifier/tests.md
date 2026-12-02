@@ -23,4 +23,6 @@
 | `ac6_agent_check_quality_repairs_empty_and_monochrome_specs` | `conjure-agent/tests/draw_spec_and_quality.rs` | AC-6 | `GenOpts.check_quality` doesn't trigger quality repair | `FAIL` (`0 of 1 expected requests matched`) |
 
 ## Approved test changes
-None.
+- `0c1bfc6`: User-approved fixture & clippy fixes:
+  - `crates/conjure-agent/tests/draw_spec_and_quality.rs`: added `"op": "pixel"` to the two `overlay` JSON fixtures (required by `DrawOp`'s `#[serde(tag = "op", rename_all = "snake_case")]`).
+  - `crates/conjure-core/tests/draw_spec_and_verifier.rs`: fixed 5 clippy lints (`1 * 8` -> `8`, `&[x.clone()]` -> `std::slice::from_ref(&x)`).
