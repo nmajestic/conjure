@@ -14,7 +14,7 @@
 | plan | DONE | plan DONE 6 tasks 3 waves scale=L |
 | write-tests | DONE | write-tests DONE 12 tests 0e998e5 |
 | implement | DONE | implement DONE 6 commits |
-| verify | RUNNING | |
+| verify | FAIL | verify FAIL round 1: tests, lint |
 | review | PENDING | |
 | open-pr | PENDING | |
 
@@ -22,7 +22,7 @@
 | Counter | Value |
 |---|---|
 | plan revisions | 0 |
-| verify rounds / consecutive fails | 0 / 0 |
+| verify rounds / consecutive fails | 1 / 1 |
 | review rounds / consecutive findings | 0 / 0 |
 | CI rounds / consecutive fails | 0 / 0 |
 
@@ -33,3 +33,4 @@
 | 2026-12-02 | plan DONE 6 tasks 3 waves scale=L | write-tests |
 | 2026-12-02 | write-tests DONE 12 tests 0e998e5 | implement |
 | 2026-12-02 | implement DONE 6 commits | verify |
+| 2026-12-02 | verify FAIL round 1: tests, lint | implement (Fix) |
