@@ -6,6 +6,6 @@
 - **plan:** DONE
 - **write-tests:** DONE (`8e9ead6`)
 - **implement:** DONE
-- **verify:** RUNNING
-- **review:** PENDING
+- **verify:** DONE
+- **review:** RUNNING
 - **open-pr:** PENDING
