@@ -52,22 +52,28 @@ An asset is a grid of indices into its style card's palette (2 to 32 colors).
 Palette fidelity is structural: an asset can't contain a color the palette
 doesn't have. Color is applied only at export.
 
-Models never write pixel arrays. They write a `CompactSpec`: rows of text, one
-character per pixel, where `0`–`9` are palette indices 0–9 and `a`–`v` are
-10–31.
+Models never write pixel arrays. They write a `CompactSpec`: either raw-row
+specs (`sprite` / `tileset`) where rows of text have one character per pixel
+(`0`–`9` for palette indices 0–9, `a`–`v` for 10–31), or layered `DrawSpec`s
+(`sprite_draw` / `tileset_draw`) composed of drawing primitives and passes
+(`fill`, `rect`, `ellipse`, `line`, `polygon`, `flood_fill`, `pixel`, `patch`,
+`mirror_x`/`mirror_y`, `auto_shade`, `auto_outline`, `overlay`).
 
 ```json
 {"type": "sprite", "rows": ["0110", "1221", "1221", "0110"]}
 {"type": "tileset", "tiles": [["01", "10"], ["22", "22"]]}
+{"type": "sprite_draw", "layers": [{"op": "ellipse", "cx": 8, "cy": 8, "rx": 6, "ry": 6, "color": 1}, {"op": "auto_outline", "color": 2}]}
 ```
 
 `conjure_core::expand` turns it into assets strictly. A wrong row length,
-unknown character or index past the palette is an error message the agent
-sends back to the model.
+unknown character, invalid draw op, or index past the palette is an error
+message the agent sends back to the model.
 
 The verifier then checks the hard constraints: dimensions, pixel count,
 palette range and asset count. Each failure is a typed `Diagnostic` with a
-`DiagnosticCode`.
+`DiagnosticCode`. An optional `verify_quality` pass checks pixel-art quality
+and emits four additional `DiagnosticCode`s: `empty_asset`, `monochrome_asset`,
+`duplicate_tile`, and `missing_outline`.
 
 ## The agent loop
 
@@ -78,12 +84,14 @@ by default):
 2. Parse the reply leniently (code fences and surrounding text are tolerated).
    If it isn't valid JSON, say so and ask again.
 3. Expand the spec. If expansion fails, send the error back and ask again.
-4. Verify. If it passes, return. If not, send every diagnostic back and ask
-   again.
+4. Verify. If `GenOpts.check_quality` is enabled, `verify_quality` runs
+   alongside the hard-constraint checks. If all checks pass, return. If not,
+   send every diagnostic back and ask again.
 
 If no attempt passes, the deterministic fallback takes over: `repair` on the
-last expanded assets, or `generate` with seed 0 if nothing ever expanded. The
-result says how many repairs were used and whether the fallback ran.
+last expanded assets, or procedural offline generation (`conjure_core::generate`
+with seed 0) if nothing ever expanded. The result says how many repairs were
+used and whether the fallback ran.
 
 Progress is reported as events: model call, spec parsed, verify failed,
 repair turn, fallback engaged, passed. The desktop app shows them live.
