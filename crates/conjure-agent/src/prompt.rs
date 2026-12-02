@@ -114,13 +114,12 @@ fn append_schema(prompt: &mut String, request: &AssetRequest) {
                 "respond with exactly this JSON schema: {{\"type\":\"sprite\",\"rows\":[\"{} chars per row, {} rows\"]}}\n\n",
                 size.w, size.h
             ));
-            prompt.push_str(&format!(
+            prompt.push_str(
                 "recommended (especially for grids >= 12x12): you may instead respond with a layered DrawSpec:\n\
-                 {{\"type\":\"sprite_draw\",\"size\":{{\"w\":{},\"h\":{}}},\"ops\":[...],\"mirror_x\":false,\"mirror_y\":false,\"auto_shade\":false,\"auto_outline\":null,\"overlay\":[]}}\n\
+                 {\"type\":\"sprite_draw\",\"ops\":[...],\"mirror_x\":false,\"mirror_y\":false,\"auto_shade\":false,\"auto_outline\":false,\"overlay\":[]}\n\
                  available ops: fill, rect, ellipse, line, polygon, flood_fill, pixel, patch.\n\
                  optional post-processing: symmetry (mirror_x, mirror_y), auto_shade, auto_outline, and overlay.\n\n",
-                size.w, size.h
-            ));
+            );
         }
         AssetKind::Tileset { tile_size, count } => {
             prompt.push_str(&format!(
@@ -129,10 +128,10 @@ fn append_schema(prompt: &mut String, request: &AssetRequest) {
             ));
             prompt.push_str(&format!(
                 "recommended (especially for grids >= 12x12): you may instead respond with a layered DrawSpec:\n\
-                 {{\"type\":\"tileset_draw\",\"tile_size\":{{\"w\":{},\"h\":{}}},\"tiles\":[{{\"ops\":[...],\"mirror_x\":false,\"mirror_y\":false,\"auto_shade\":false,\"auto_outline\":null,\"overlay\":[]}},...]}} with {} tiles.\n\
+                 {{\"type\":\"tileset_draw\",\"tiles\":[{{\"ops\":[...],\"mirror_x\":false,\"mirror_y\":false,\"auto_shade\":false,\"auto_outline\":false,\"overlay\":[]}},...]}} with {} tiles.\n\
                  available ops: fill, rect, ellipse, line, polygon, flood_fill, pixel, patch.\n\
                  optional post-processing: symmetry (mirror_x, mirror_y), auto_shade, auto_outline, and overlay.\n\n",
-                tile_size.w, tile_size.h, count
+                count
             ));
         }
     }

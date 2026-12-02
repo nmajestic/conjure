@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -67,18 +67,19 @@ pub fn verify_quality(request: &AssetRequest, assets: &[Asset]) -> ValidationRep
                 message: format!("{prefix}asset is completely transparent (all pixels are 0)"),
             });
         } else if !asset.pixels.is_empty() && asset.pixels.len() >= 16 && palette.len() >= 3 {
-            let distinct_opaque: HashSet<u8> = asset
-                .pixels
-                .iter()
-                .copied()
-                .filter(|&p| p != 0 && (p as usize) < palette.len())
-                .collect();
-            if distinct_opaque.len() < 2 {
+            let mut seen = [false; 256];
+            let mut distinct_count = 0usize;
+            for &p in &asset.pixels {
+                if p != 0 && (p as usize) < palette.len() && !seen[usize::from(p)] {
+                    seen[usize::from(p)] = true;
+                    distinct_count += 1;
+                }
+            }
+            if distinct_count < 2 {
                 errors.push(Diagnostic {
                     code: DiagnosticCode::MonochromeAsset,
                     message: format!(
-                        "{prefix}asset uses only {} distinct opaque palette color(s)",
-                        distinct_opaque.len()
+                        "{prefix}asset uses only {distinct_count} distinct opaque palette color(s)"
                     ),
                 });
             }

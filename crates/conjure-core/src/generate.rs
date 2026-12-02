@@ -215,18 +215,6 @@ fn generate_sprite_pixels(card: &StyleCard, size: Dimensions, seed: u64) -> Vec<
         });
     }
 
-    let speckles = ((w * h) / 16).clamp(1, 4);
-    for _ in 0..speckles {
-        let sx = (rng.next() as i32).abs() % w;
-        let sy = (rng.next() as i32).abs() % h;
-        let sc = (1 + ((rng.next() as usize) % non_zero)) as u8;
-        ops.push(DrawOp::Pixel {
-            x: sx,
-            y: sy,
-            color: sc,
-        });
-    }
-
     let canvas = DrawCanvas {
         ops,
         mirror_x: true,
@@ -246,6 +234,8 @@ fn generate_tileset_assets(
     seed: u64,
 ) -> Vec<Asset> {
     let mut assets: Vec<Asset> = Vec::with_capacity(count);
+    let mut seen: std::collections::HashSet<Vec<u8>> =
+        std::collections::HashSet::with_capacity(count);
     let palette_len = card.palette.len();
 
     for idx in 0..count {
@@ -253,11 +243,11 @@ fn generate_tileset_assets(
         let mut pixels = generate_tile_pixels(card, size, idx, tile_seed);
 
         // Guarantee distinct tiles when possible via deterministic pixel variation.
-        if assets.iter().any(|a| a.pixels == pixels) {
+        if seen.contains(&pixels) {
             let mut rng = SplitMix64::new(tile_seed ^ 0xA5A5_5A5A_1234_5678);
             let max_attempts = pixels.len() * palette_len;
             for _ in 0..max_attempts {
-                if !assets.iter().any(|a| a.pixels == pixels) {
+                if !seen.contains(&pixels) {
                     break;
                 }
                 if !pixels.is_empty() && palette_len > 1 {
@@ -268,6 +258,7 @@ fn generate_tileset_assets(
             }
         }
 
+        seen.insert(pixels.clone());
         assets.push(Asset {
             style_card_id: card.id.clone(),
             width: size.w,
@@ -385,8 +376,8 @@ fn generate_tile_pixels(card: &StyleCard, size: Dimensions, idx: usize, seed: u6
             // Mossy speckle
             let speckles = ((w * h) / 6).max(2);
             for _ in 0..speckles {
-                let sx = (rng.next() as i32).abs() % w;
-                let sy = (rng.next() as i32).abs() % h;
+                let sx = (rng.next() % w as u64) as i32;
+                let sy = (rng.next() % h as u64) as i32;
                 let c = if rng.next().is_multiple_of(2) {
                     accent
                 } else {
@@ -420,8 +411,8 @@ fn generate_tile_pixels(card: &StyleCard, size: Dimensions, idx: usize, seed: u6
 
     let speckles = ((w * h) / 16).clamp(1, 4);
     for _ in 0..speckles {
-        let sx = (rng.next() as i32).abs() % w;
-        let sy = (rng.next() as i32).abs() % h;
+        let sx = (rng.next() % w as u64) as i32;
+        let sy = (rng.next() % h as u64) as i32;
         let sc = (1 + ((rng.next() as usize) % non_zero)) as u8;
         ops.push(DrawOp::Pixel {
             x: sx,

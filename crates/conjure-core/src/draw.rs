@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::compact::ErrorCollector;
-use crate::style::{Dimensions, Outline, Shading, StyleCard};
+use crate::style::{Dimensions, Outline, Shading, StyleCard, parse_hex_rgb};
 
 fn default_true() -> bool {
     true
@@ -229,23 +229,31 @@ fn clip_line(
         let dy = y1 - y0;
         let (nx, ny) = if (code_out & CS_BOTTOM) != 0 {
             let x = if dy != 0 {
-                x0 + dx * (y_max - y0) / dy
+                x0 + (i128::from(dx) * i128::from(y_max - y0) / i128::from(dy)) as i64
             } else {
                 x0
             };
             (x, y_max)
         } else if (code_out & CS_TOP) != 0 {
-            let x = if dy != 0 { x0 + dx * (-y0) / dy } else { x0 };
+            let x = if dy != 0 {
+                x0 + (i128::from(dx) * i128::from(-y0) / i128::from(dy)) as i64
+            } else {
+                x0
+            };
             (x, 0)
         } else if (code_out & CS_RIGHT) != 0 {
             let y = if dx != 0 {
-                y0 + dy * (x_max - x0) / dx
+                y0 + (i128::from(dy) * i128::from(x_max - x0) / i128::from(dx)) as i64
             } else {
                 y0
             };
             (x_max, y)
         } else {
-            let y = if dx != 0 { y0 + dy * (-x0) / dx } else { y0 };
+            let y = if dx != 0 {
+                y0 + (i128::from(dy) * i128::from(-x0) / i128::from(dx)) as i64
+            } else {
+                y0
+            };
             (0, y)
         };
 
@@ -347,8 +355,10 @@ fn draw_ellipse(
         draw_line(buf, w, h, cx - rx, cy, cx + rx, cy, color);
         return;
     }
-    let rx2 = rx * rx;
-    let ry2 = ry * ry;
+    let rx_u = u128::from(rx as u64);
+    let ry_u = u128::from(ry as u64);
+    let rx2 = rx_u * rx_u;
+    let ry2 = ry_u * ry_u;
     let rhs = rx2 * ry2;
     let y_min = (cy - ry).max(0);
     let y_max = (cy + ry).min(h - 1);
@@ -356,9 +366,14 @@ fn draw_ellipse(
     let x_max = (cx + rx).min(w - 1);
 
     let inside = |px: i64, py: i64| -> bool {
-        let dx = px - cx;
-        let dy = py - cy;
-        dx * dx * ry2 + dy * dy * rx2 <= rhs
+        let dx = u128::from(px.abs_diff(cx));
+        let dy = u128::from(py.abs_diff(cy));
+        if dx > rx_u || dy > ry_u {
+            return false;
+        }
+        let term_x = (dx * dx) * ry2;
+        let term_y = (dy * dy) * rx2;
+        term_x <= rhs - term_y
     };
 
     for py in y_min..=y_max {
@@ -403,7 +418,8 @@ fn draw_polygon(buf: &mut [u8], w: i64, h: i64, points: &[[i32; 2]], color: u8) 
             let x1 = i64::from(p1[0]);
             let y1 = i64::from(p1[1]);
             if (y0 <= y && y1 > y) || (y1 <= y && y0 > y) {
-                let x_int = x0 + (y - y0) * (x1 - x0) / (y1 - y0);
+                let x_int =
+                    x0 + (i128::from(y - y0) * i128::from(x1 - x0) / i128::from(y1 - y0)) as i64;
                 xs.push(x_int);
             }
         }
@@ -425,23 +441,21 @@ fn flood_fill(buf: &mut [u8], w: i64, h: i64, x: i64, y: i64, color: u8) {
     if target == color {
         return;
     }
+    buf[(y * w + x) as usize] = color;
     let mut stack = vec![(x, y)];
     while let Some((cx, cy)) = stack.pop() {
-        if get_px(buf, w, h, cx, cy) != Some(target) {
-            continue;
-        }
-        buf[(cy * w + cx) as usize] = color;
-        if cx > 0 {
-            stack.push((cx - 1, cy));
-        }
-        if cx + 1 < w {
-            stack.push((cx + 1, cy));
-        }
-        if cy > 0 {
-            stack.push((cx, cy - 1));
-        }
-        if cy + 1 < h {
-            stack.push((cx, cy + 1));
+        let neighbors = [
+            (cx > 0).then_some((cx - 1, cy)),
+            (cx + 1 < w).then_some((cx + 1, cy)),
+            (cy > 0).then_some((cx, cy - 1)),
+            (cy + 1 < h).then_some((cx, cy + 1)),
+        ];
+        for (nx, ny) in neighbors.into_iter().flatten() {
+            let idx = (ny * w + nx) as usize;
+            if buf[idx] == target {
+                buf[idx] = color;
+                stack.push((nx, ny));
+            }
         }
     }
 }
@@ -527,17 +541,6 @@ fn apply_ops(buf: &mut [u8], w: i64, h: i64, ops: &[DrawOp]) {
     }
 }
 
-fn parse_hex_rgb(hex: &str) -> Option<(u8, u8, u8)> {
-    let s = hex.strip_prefix('#').unwrap_or(hex);
-    if s.len() != 6 {
-        return None;
-    }
-    let r = u8::from_str_radix(&s[0..2], 16).ok()?;
-    let g = u8::from_str_radix(&s[2..4], 16).ok()?;
-    let b = u8::from_str_radix(&s[4..6], 16).ok()?;
-    Some((r, g, b))
-}
-
 fn luminance(r: u8, g: u8, b: u8) -> u32 {
     299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b)
 }
@@ -546,13 +549,13 @@ fn darker_palette_index(card: &StyleCard, color: u8) -> u8 {
     let Some(cur_hex) = card.palette.get(usize::from(color)).map(|c| c.hex.as_str()) else {
         return color;
     };
-    let Some((cr, cg, cb)) = parse_hex_rgb(cur_hex) else {
+    let Ok([cr, cg, cb]) = parse_hex_rgb(cur_hex) else {
         return color;
     };
     let cur_lum = luminance(cr, cg, cb);
     let mut best: Option<(u32, u8)> = None;
     for (idx, entry) in card.palette.iter().enumerate().skip(1) {
-        let Some((r, g, b)) = parse_hex_rgb(&entry.hex) else {
+        let Ok([r, g, b]) = parse_hex_rgb(&entry.hex) else {
             continue;
         };
         let lum = luminance(r, g, b);
@@ -567,16 +570,16 @@ fn darker_palette_index(card: &StyleCard, color: u8) -> u8 {
 }
 
 fn resolve_outline_index(card: &StyleCard) -> u8 {
-    if let Some(target_rgb) = parse_hex_rgb(&card.style.outline_color) {
+    if let Ok(target_rgb) = parse_hex_rgb(&card.style.outline_color) {
         for (idx, entry) in card.palette.iter().enumerate().skip(1) {
-            if parse_hex_rgb(&entry.hex) == Some(target_rgb) {
+            if parse_hex_rgb(&entry.hex).ok() == Some(target_rgb) {
                 return idx as u8;
             }
         }
     }
     let mut darkest: Option<(u32, u8)> = None;
     for (idx, entry) in card.palette.iter().enumerate().skip(1) {
-        let Some((r, g, b)) = parse_hex_rgb(&entry.hex) else {
+        let Ok([r, g, b]) = parse_hex_rgb(&entry.hex) else {
             continue;
         };
         let lum = luminance(r, g, b);
@@ -664,6 +667,14 @@ pub(crate) fn rasterize_canvas(canvas: &DrawCanvas, size: Dimensions, card: &Sty
     }
 
     if canvas.auto_shade && card.style.shading != Shading::Flat {
+        let mut shade_lut = [0u8; 256];
+        for (i, slot) in shade_lut
+            .iter_mut()
+            .enumerate()
+            .take(card.palette.len().min(256))
+        {
+            *slot = darker_palette_index(card, i as u8);
+        }
         let orig = buf.clone();
         for y in 0..h {
             for x in 0..w {
@@ -676,7 +687,7 @@ pub(crate) fn rasterize_canvas(canvas: &DrawCanvas, size: Dimensions, card: &Sty
                 if (right_empty || down_empty)
                     && (card.style.shading == Shading::TwoTone || (x + y) % 2 == 0)
                 {
-                    buf[y * w + x] = darker_palette_index(card, c);
+                    buf[y * w + x] = shade_lut[usize::from(c)];
                 }
             }
         }
@@ -698,4 +709,71 @@ pub(crate) fn rasterize_canvas(canvas: &DrawCanvas, size: Dimensions, card: &Sty
     apply_ops(&mut buf, wi, hi, &canvas.overlay);
 
     buf
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::style::{Grid, PaletteColor, Style};
+
+    #[test]
+    fn extreme_coordinates_do_not_overflow_or_panic() {
+        let card = StyleCard {
+            id: "c".to_string(),
+            name: "c".to_string(),
+            palette: vec![
+                PaletteColor {
+                    name: "t".to_string(),
+                    hex: "#00000000".to_string(),
+                },
+                PaletteColor {
+                    name: "a".to_string(),
+                    hex: "#ffffff".to_string(),
+                },
+            ],
+            grid: Grid {
+                tile_size: Dimensions { w: 8, h: 8 },
+                unit_scale: 1,
+            },
+            style: Style {
+                outline: Outline::None,
+                outline_color: "#000000".to_string(),
+                shading: Shading::Flat,
+                proportions: "1:1".to_string(),
+                era: "modern".to_string(),
+                theme: "pixel".to_string(),
+                notes: None,
+            },
+        };
+        let canvas = DrawCanvas {
+            ops: vec![
+                DrawOp::Ellipse {
+                    cx: 4,
+                    cy: 4,
+                    rx: u32::MAX,
+                    ry: u32::MAX,
+                    color: 1,
+                    filled: true,
+                },
+                DrawOp::Line {
+                    x0: i32::MIN,
+                    y0: i32::MIN,
+                    x1: i32::MAX,
+                    y1: i32::MAX,
+                    color: 1,
+                },
+                DrawOp::Polygon {
+                    points: vec![[i32::MIN, i32::MIN], [i32::MAX, 0], [0, i32::MAX]],
+                    color: 1,
+                },
+            ],
+            mirror_x: false,
+            mirror_y: false,
+            auto_outline: false,
+            auto_shade: false,
+            overlay: Vec::new(),
+        };
+        let out = rasterize_canvas(&canvas, Dimensions { w: 8, h: 8 }, &card);
+        assert_eq!(out.len(), 64);
+    }
 }

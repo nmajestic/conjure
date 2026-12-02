@@ -62,7 +62,7 @@ specs (`sprite` / `tileset`) where rows of text have one character per pixel
 ```json
 {"type": "sprite", "rows": ["0110", "1221", "1221", "0110"]}
 {"type": "tileset", "tiles": [["01", "10"], ["22", "22"]]}
-{"type": "sprite_draw", "layers": [{"op": "ellipse", "cx": 8, "cy": 8, "rx": 6, "ry": 6, "color": 1}, {"op": "auto_outline", "color": 2}]}
+{"type": "sprite_draw", "ops": [{"op": "ellipse", "cx": 8, "cy": 8, "rx": 6, "ry": 6, "color": 1}], "mirror_x": true, "auto_outline": true}
 ```
 
 `conjure_core::expand` turns it into assets strictly. A wrong row length,
