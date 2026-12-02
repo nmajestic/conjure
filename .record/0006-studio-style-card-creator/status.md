@@ -15,15 +15,15 @@
 | write-tests | DONE | `write-tests DONE 9 tests a06bf8f` |
 | implement | DONE | `implement DONE 4 commits` |
 | verify | DONE | `verify PASS round 1` |
-| review | RUNNING | |
-| open-pr | PENDING | |
+| review | DONE | `review PASS round 1` |
+| open-pr | RUNNING | |
 
 ## Counters
 | Counter | Value |
 |---|---|
 | plan revisions | 0 |
 | verify rounds / consecutive fails | 1 / 0 |
-| review rounds / consecutive findings | 0 / 0 |
+| review rounds / consecutive findings | 1 / 0 |
 | CI rounds / consecutive fails | 0 / 0 |
 
 ## Log
@@ -36,3 +36,4 @@
 | 2026-12-02T17:06:40Z | `approved test fixture fixes b16f4c9` | `implement` |
 | 2026-12-02T17:08:15Z | `implement DONE 4 commits` | `verify` |
 | 2026-12-02T17:09:30Z | `verify PASS round 1` | `review` |
+| 2026-12-02T17:11:10Z | `review PASS round 1` | `open-pr` |
