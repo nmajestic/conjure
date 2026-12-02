@@ -12,8 +12,8 @@
 |---|---|---|
 | spec | DONE | `spec DONE feat/opencode-any-project scale=S` |
 | plan | DONE | `plan DONE 1 tasks 1 waves scale=S` |
-| write-tests | RUNNING | |
-| implement | PENDING | |
+| write-tests | DONE | `write-tests DONE 6 tests 43d99fc` |
+| implement | RUNNING | |
 | verify | PENDING | |
 | review | PENDING | |
 | open-pr | PENDING | |
@@ -31,3 +31,4 @@
 |---|---|---|
 | 2026-12-02T00:15:00-08:00 | `spec DONE feat/opencode-any-project scale=S` | `plan` |
 | 2026-12-02T00:43:15-08:00 | `plan DONE 1 tasks 1 waves scale=S` | `write-tests` |
+| 2026-12-02T01:04:52-08:00 | `write-tests DONE 6 tests 43d99fc` | `implement` |
