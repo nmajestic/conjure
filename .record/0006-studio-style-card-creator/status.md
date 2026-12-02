@@ -12,8 +12,8 @@
 |---|---|---|
 | spec | DONE | `spec DONE feat/studio-style-card-creator scale=M` |
 | plan | DONE | `plan DONE 3 tasks 2 waves scale=M` |
-| write-tests | RUNNING | |
-| implement | PENDING | |
+| write-tests | DONE | `write-tests DONE 9 tests a06bf8f` |
+| implement | RUNNING | |
 | verify | PENDING | |
 | review | PENDING | |
 | open-pr | PENDING | |
@@ -31,3 +31,4 @@
 |---|---|---|
 | 2026-12-02T16:43:47Z | `spec DONE feat/studio-style-card-creator scale=M` | `plan` |
 | 2026-12-02T16:45:04Z | `plan DONE 3 tasks 2 waves scale=M` | `write-tests` |
+| 2026-12-02T16:50:05Z | `write-tests DONE 9 tests a06bf8f` | `implement` |
