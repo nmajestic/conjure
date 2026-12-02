@@ -1,3 +1,4 @@
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -6,10 +7,13 @@ use tokio::time::timeout;
 
 use crate::Message;
 
+pub const CONJURE_AGENT_CONFIG: &str = "";
+
 pub struct OpenCodeCli {
     pub bin: String,
     pub model: String,
     pub timeout_secs: u64,
+    pub working_dir: Option<PathBuf>,
 }
 
 impl OpenCodeCli {
@@ -18,7 +22,13 @@ impl OpenCodeCli {
             bin: bin.into(),
             model: model.into(),
             timeout_secs: 180,
+            working_dir: None,
         }
+    }
+
+    pub fn with_working_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.working_dir = Some(dir.into());
+        self
     }
 
     pub async fn chat(&self, messages: &[Message]) -> Result<String, String> {
@@ -92,6 +102,14 @@ pub fn opencode_bin() -> String {
 
 pub async fn list_opencode_models(bin: &str) -> Result<Vec<String>, String> {
     list_opencode_models_with_timeout(bin, 30).await
+}
+
+pub async fn list_opencode_models_in_dir(
+    _bin: &str,
+    _working_dir: Option<&Path>,
+    _timeout_secs: u64,
+) -> Result<Vec<String>, String> {
+    todo!("not implemented")
 }
 
 pub async fn list_opencode_models_with_timeout(

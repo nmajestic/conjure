@@ -4,7 +4,10 @@ pub mod opencode;
 
 pub use client::{Client, Message};
 pub use discover::{Server, discover, local_urls};
-pub use opencode::{OpenCodeCli, list_opencode_models, opencode_bin};
+pub use opencode::{
+    CONJURE_AGENT_CONFIG, OpenCodeCli, list_opencode_models, list_opencode_models_in_dir,
+    opencode_bin,
+};
 
 pub enum Backend {
     Http(Client),
