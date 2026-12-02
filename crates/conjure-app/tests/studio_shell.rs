@@ -63,6 +63,7 @@ fn card(id: &str, name: &str, fg_hex: &str) -> StyleCard {
             proportions: "1:1".into(),
             era: "modern".into(),
             theme: "pixel".into(),
+            notes: None,
         },
     }
 }

@@ -23,7 +23,7 @@ The `conjure-mcp` binary takes the same flags.
 ## Tools
 
 Inputs and outputs are JSON using Conjure's own types (`StyleCard`,
-`AssetRequest`, `Asset`, `CompactSpec`, `ValidationReport`).
+`AssetRequest`, `Asset`, `CompactSpec`, `ValidationReport`, `Dimensions`).
 
 ### Check and transform (no model, no store)
 
@@ -35,12 +35,13 @@ Inputs and outputs are JSON using Conjure's own types (`StyleCard`,
 | `conjure_repair` | `request`, `assets` | `{"assets", "verify"}`: the repaired set and its report |
 | `conjure_generate_seeded` | `request`, `seed` | `{"assets"}` from the deterministic generator |
 
-### Generate with a model
+### Generate
 
 | Tool | Input | Output |
 |---|---|---|
 | `conjure_models` | none | `{"local_servers": [{"base_url", "models"}], "opencode_models", "opencode_error"}` |
 | `conjure_generate` | `request`, `provider` (`http` or `opencode`), `model`, `base_url` (http only, required), `max_repairs` (optional) | `{"assets", "repairs_used", "used_fallback"}` |
+| `conjure_generate_card` | `prompt`, `provider` (`http`, `opencode`, or `offline`), `model` (required for `http`/`opencode`; refused for `offline`), `base_url` (required for `http`; refused for `opencode`/`offline`), `palette_size` (optional, `2..=32`), `tile_size` (optional, `{"w", "h"}`), `max_repairs` (optional) | `{"style_card", "repairs_used"}` |
 
 `conjure_models` succeeds with empty lists when nothing is running. A missing
 OpenCode binary shows up in `opencode_error`, not as a failed call.
@@ -51,12 +52,13 @@ OpenCode binary shows up in `opencode_error`, not as a failed call.
 |---|---|---|
 | `conjure_init` | `root` (optional; relative paths are under the server's root) | `{"path"}` of the created `.conjure/` |
 | `conjure_save` | `request`, `assets` | `{"card_hash", "asset_hashes"}`, or the `ValidationReport` if verification fails |
+| `conjure_save_card` | `style_card` | `{"card_hash"}`, or `{"ok": false, "error"}` if card validation fails |
 | `conjure_list` | `tag` (optional) | `{"cards", "assets"}` summaries, never pixel data |
 | `conjure_show` | `hash` (full or a unique prefix of 8+ hex characters) | the card or asset JSON |
 | `conjure_export` | `hashes`, `layout` (`strip_horizontal` or `grid`), `columns` (grid only), `scale` | `{"png_base64", "manifest"}` |
 
-Unlike `conjure save`, `conjure_save` never creates a store. Call
-`conjure_init` first.
+Unlike `conjure save` and `conjure save-card`, `conjure_save` and
+`conjure_save_card` never create a store. Call `conjure_init` first.
 
 `conjure_export` returns the PNG inline as base64 and never writes a file.
 A PNG over 8 MiB is refused. Export rules are in [export.md](export.md).
@@ -64,23 +66,28 @@ A PNG over 8 MiB is refused. Export rules are in [export.md](export.md).
 ## Errors
 
 - **Invalid input or a failed operation** (bad JSON, unknown provider,
-  `base_url` given for `opencode`, ambiguous prefix, missing store, oversize
-  export, a model call that fails or times out): a tool result with
-  `isError: true` and the same message the CLI would print.
-- **A contract check that fails** (invalid card, rejected spec, verification
-  failure): a normal result containing the report or error. These are answers,
-  not errors.
-- The model fallback happens inside the agent loop, never in the MCP layer. It
-  shows up as `used_fallback: true`.
+  `base_url` given for `opencode` or `offline`, `model` given for `offline`,
+  invalid `palette_size` or `tile_size`, ambiguous prefix, missing store,
+  oversize export, a model call that fails or times out, or exhausted style card
+  repairs): a tool result with `isError: true` and the same message the CLI
+  would print.
+- **A contract check that fails** (invalid card on `conjure_validate_card` or
+  `conjure_save_card`, rejected spec, verification failure): a normal result
+  containing the report or error. These are answers, not errors.
+- For asset generation (`conjure_generate`), the model fallback happens inside
+  the agent loop, never in the MCP layer; it shows up as `used_fallback: true`.
+  Style card generation (`conjure_generate_card`) has no fallback and returns
+  `isError: true` if repairs are exhausted.
 
 ## Boundaries
 
 - No tool runs arbitrary commands.
 - No tool writes outside `.conjure/`.
-- No tool returns the agent's prompt; callers use `conjure_generate` or
-  `conjure_expand`.
-- The only network access is `conjure_models` and `conjure_generate`, both
-  local.
+- No tool returns the agent's prompt; callers use `conjure_generate`,
+  `conjure_generate_card`, or `conjure_expand`.
+- The only network access is `conjure_models`, `conjure_generate`, and
+  `conjure_generate_card` (`http` or `opencode`), all local (`offline` makes
+  no network or subprocess calls).
 
 ## Using it from OpenCode
 

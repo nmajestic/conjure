@@ -1,4 +1,4 @@
-use conjure_core::{AssetKind, AssetRequest, index_to_char};
+use conjure_core::{AssetKind, AssetRequest, StyleCardRequest, index_to_char};
 
 pub(crate) fn system_prompt(request: &AssetRequest) -> String {
     let mut prompt = String::new();
@@ -29,6 +29,14 @@ pub(crate) fn system_prompt(request: &AssetRequest) -> String {
         "style tokens: outline: {outline}, outline color: {}, shading: {shading}, proportions: {}, era: {}, theme: {}.\n",
         style.outline_color, style.proportions, style.era, style.theme
     ));
+    if let Some(notes) = style
+        .notes
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        prompt.push_str(&format!("style notes: {notes}\n"));
+    }
     prompt.push_str(&format!(
         "draw something plausible for the theme '{}'.\n\n",
         style.theme
@@ -72,4 +80,53 @@ fn kind_width(request: &AssetRequest) -> u32 {
         AssetKind::Sprite { size } => size.w,
         AssetKind::Tileset { tile_size, .. } => tile_size.w,
     }
+}
+
+pub(crate) fn card_system_prompt(request: &StyleCardRequest) -> String {
+    let palette_size = request.palette_size.unwrap_or(8);
+    let tile_size = request
+        .tile_size
+        .unwrap_or(conjure_core::Dimensions { w: 16, h: 16 });
+    format!(
+        "you are a pixel-art style director. generate a single StyleCard JSON object.\n\n\
+        schema:\n\
+        {{\n\
+          \"id\": \"<slug-safe non-empty identifier>\",\n\
+          \"name\": \"<human-readable non-empty name>\",\n\
+          \"palette\": [\n\
+            {{\"name\": \"transparent\", \"hex\": \"#00000000\"}},\n\
+            ... ({palette_size} unique valid #RRGGBB or #RRGGBBAA hex colors total, index 0 MUST be transparent) ...\n\
+          ],\n\
+          \"grid\": {{\"tile_size\": {{\"w\": {}, \"h\": {}}}, \"unit_scale\": 1}},\n\
+          \"style\": {{\n\
+            \"outline\": \"dark\" | \"none\" | \"colored\",\n\
+            \"outline_color\": \"#RRGGBB\",\n\
+            \"shading\": \"flat\" | \"two_tone\" | \"dither\",\n\
+            \"proportions\": \"<short description>\",\n\
+            \"era\": \"<short era/console feel>\",\n\
+            \"theme\": \"<short theme>\",\n\
+            \"notes\": \"<concise art direction notes>\"\n\
+          }}\n\
+        }}\n\n\
+        requirements:\n\
+        - palette must have {palette_size} entries, each with a non-empty name and unique hex.\n\
+        - grid.tile_size must be {}x{} and grid.unit_scale > 0.\n\
+        - respond with ONLY the JSON object, no code fences, no commentary.",
+        tile_size.w, tile_size.h, tile_size.w, tile_size.h
+    )
+}
+
+pub(crate) fn card_user_prompt(request: &StyleCardRequest) -> String {
+    let palette_note = request
+        .palette_size
+        .map(|n| format!(" with {n} palette colors"))
+        .unwrap_or_default();
+    let tile_note = request
+        .tile_size
+        .map(|d| format!(" and {}x{} tile_size", d.w, d.h))
+        .unwrap_or_default();
+    format!(
+        "create a StyleCard for: \"{}\"{palette_note}{tile_note}. respond with ONLY the JSON object.",
+        request.prompt.trim()
+    )
 }

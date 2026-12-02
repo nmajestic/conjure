@@ -111,6 +111,7 @@ mod tests {
                 proportions: "1:1".into(),
                 era: "modern".into(),
                 theme: "test".into(),
+                notes: None,
             },
         }
     }

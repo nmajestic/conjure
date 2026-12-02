@@ -454,6 +454,7 @@ mod tests {
                 proportions: "1:1".into(),
                 era: "modern".into(),
                 theme: "pixel".into(),
+                notes: None,
             },
         }
     }

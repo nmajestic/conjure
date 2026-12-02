@@ -73,7 +73,7 @@ fn demo_request_json() -> serde_json::Value {
 }
 
 #[tokio::test]
-async fn lists_all_twelve_tools() {
+async fn lists_all_fourteen_tools() {
     let root = temp_root("list-tools");
     let client = spawn_server(&root.0).await;
 
@@ -90,9 +90,11 @@ async fn lists_all_twelve_tools() {
         "conjure_repair",
         "conjure_generate_seeded",
         "conjure_generate",
+        "conjure_generate_card",
         "conjure_models",
         "conjure_init",
         "conjure_save",
+        "conjure_save_card",
         "conjure_list",
         "conjure_show",
         "conjure_export",
@@ -102,7 +104,7 @@ async fn lists_all_twelve_tools() {
     .collect();
     expected.sort();
     assert_eq!(names, expected);
-    assert_eq!(names.len(), 12);
+    assert_eq!(names.len(), 14);
 }
 
 #[tokio::test]

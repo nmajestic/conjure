@@ -1,4 +1,4 @@
-//! The Conjure MCP server: twelve tools over stdio or loopback HTTP.
+//! The Conjure MCP server: fourteen tools over stdio or loopback HTTP.
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
@@ -235,6 +235,82 @@ impl ConjureMcp {
         }
     }
 
+    #[tool(description = "Generate a style card from a text prompt (offline, http, or opencode)")]
+    async fn conjure_generate_card(
+        &self,
+        Parameters(p): Parameters<params::GenerateCardParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let tile_size = match p.tile_size {
+            Some(ref value) => match params::parse_dimensions(value) {
+                Ok(dims) => Some(dims),
+                Err(e) => return tool_error(&e),
+            },
+            None => None,
+        };
+        let request = conjure_core::StyleCardRequest {
+            prompt: p.prompt,
+            palette_size: p.palette_size,
+            tile_size,
+        };
+        if let Err(e) = request.validate() {
+            return tool_error(&e);
+        }
+        let backend = match p.provider.as_str() {
+            "offline" => {
+                if p.base_url.is_some() {
+                    return tool_error("provider offline does not take base_url");
+                }
+                if p.model.is_some() {
+                    return tool_error("provider offline does not take model");
+                }
+                return match conjure_core::generate_card(&request) {
+                    Ok(style_card) => success(&results::GenCardOutput {
+                        style_card,
+                        repairs_used: 0,
+                    }),
+                    Err(e) => tool_error(&e),
+                };
+            }
+            "http" => {
+                let Some(base_url) = p.base_url.as_deref() else {
+                    return tool_error("provider http requires base_url");
+                };
+                let Some(model) = p.model.as_deref() else {
+                    return tool_error("provider http requires model");
+                };
+                conjure_inference::Backend::Http(conjure_inference::Client::new(base_url, model))
+            }
+            "opencode" => {
+                if p.base_url.is_some() {
+                    return tool_error("provider opencode does not take base_url");
+                }
+                let Some(model) = p.model.as_deref() else {
+                    return tool_error("provider opencode requires model");
+                };
+                conjure_inference::Backend::OpenCode(conjure_inference::OpenCodeCli::new(
+                    conjure_inference::opencode_bin(),
+                    model,
+                ))
+            }
+            other => {
+                return tool_error(&format!(
+                    "unknown provider {other} (use http, opencode, or offline)"
+                ));
+            }
+        };
+        let opts = conjure_agent::GenOpts {
+            max_repairs: p.max_repairs.unwrap_or(3),
+            on_event: None,
+        };
+        match conjure_agent::generate_card(&backend, &request, &opts).await {
+            Ok(result) => success(&results::GenCardOutput {
+                style_card: result.style_card,
+                repairs_used: result.repairs_used,
+            }),
+            Err(e) => tool_error(&e),
+        }
+    }
+
     #[tool(description = "List local model servers and opencode models")]
     async fn conjure_models(&self) -> Result<CallToolResult, McpError> {
         let output = models_output(&conjure_inference::local_urls()).await;
@@ -294,6 +370,31 @@ impl ConjureMcp {
                 })
             }
             Err(conjure_store::StoreError::Verify(verification)) => success(&verification.0),
+            Err(e) => tool_error(&e.to_string()),
+        }
+    }
+
+    #[tool(description = "Validate and save a style card to the project store")]
+    async fn conjure_save_card(
+        &self,
+        Parameters(p): Parameters<params::SaveCardParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let card = match params::parse_style_card(&p.style_card) {
+            Ok(card) => card,
+            Err(e) => return tool_error(&e),
+        };
+        let store = match self.store() {
+            Ok(store) => store,
+            Err(e) => return tool_error(&e),
+        };
+        if let Err(e) = card.validate() {
+            return success(&results::OkCard {
+                ok: false,
+                error: Some(e),
+            });
+        }
+        match store.save_card(&card) {
+            Ok(card_hash) => success(&results::SaveCardOutput { card_hash }),
             Err(e) => tool_error(&e.to_string()),
         }
     }
@@ -435,9 +536,10 @@ impl ServerHandler for ConjureMcp {
             .with_instructions(
                 "Conjure pixel-asset tools over a .conjure/ store: conjure_validate_card, \
                  conjure_validate, conjure_expand, conjure_repair, conjure_generate_seeded, \
-                 conjure_generate, conjure_models, conjure_init, conjure_save, conjure_list, \
-                 conjure_show, conjure_export. Validate or expand first, save verified assets \
-                 with conjure_save (run conjure_init once per project), then export sheets as \
+                 conjure_generate, conjure_generate_card, conjure_models, conjure_init, \
+                 conjure_save, conjure_save_card, conjure_list, conjure_show, conjure_export. \
+                 Validate or expand first, save verified cards or assets with conjure_save_card \
+                 / conjure_save (run conjure_init once per project), then export sheets as \
                  base64 PNGs with conjure_export.",
             )
     }
@@ -643,6 +745,7 @@ mod tests {
                     proportions: "1:1".to_string(),
                     era: "modern".to_string(),
                     theme: "pixel".to_string(),
+                    notes: None,
                 },
             },
         }
@@ -669,6 +772,7 @@ mod tests {
                 proportions: "1:1".to_string(),
                 era: "modern".to_string(),
                 theme: "pixel".to_string(),
+                notes: None,
             },
         }
     }
@@ -741,9 +845,11 @@ mod tests {
             "conjure_repair",
             "conjure_generate_seeded",
             "conjure_generate",
+            "conjure_generate_card",
             "conjure_models",
             "conjure_init",
             "conjure_save",
+            "conjure_save_card",
             "conjure_list",
             "conjure_show",
             "conjure_export",
