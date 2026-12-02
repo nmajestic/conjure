@@ -14,6 +14,7 @@
 | ID | Source | Status | Commit | Summary |
 |---|---|---|---|---|
 | F1 | verify r1: tests | DONE | `4a5f4d7` | Show all assets before card selection, render `export.message` only in `export-result`, and label `gen-name` input |
+| F2 | review r1: F1 | DONE | `b86130a` | Guard `u32`/`u64` dimension overflow with `checked_mul` in `pixels::compose` and `compose_rgba` + unit test |
 
 ## Reverted (plan revisions)
 | Task | Reverted by | Rebuilt as |

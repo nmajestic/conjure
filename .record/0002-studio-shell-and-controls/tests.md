@@ -33,3 +33,4 @@ n/a
 | Date | Test | Change | Why | Commit |
 |---|---|---|---|---|
 | 2026-12-02 | `ac6_checkerboard_transparency_and_clamped_zoom` (`crates/conjure-app/tests/studio_shell.rs`) | Use `vec![0, 0, 1, 0]` and assert `(0,0)=CHECKER_LIGHT`, `(1,0)=CHECKER_DARK`, `(0,1)=fg`, `(1,1)=CHECKER_LIGHT` | `(1,1)` has `(x+y)%2 == 0` (`CHECKER_LIGHT`), not `CHECKER_DARK`; approved by user | `af490f2` |
+| 2026-12-02 | `ac3_switch_project_cancels_running_generation_and_clears_pending` (`crates/conjure-app/tests/studio_shell.rs`) | Assert `matches!(rx.try_recv(), Ok(conjure_app::r#gen::GenCommand::Cancel))` | Strengthen assertion so non-`Cancel` commands fail (`R1-F2`); approved by user | `fdf5faa` |

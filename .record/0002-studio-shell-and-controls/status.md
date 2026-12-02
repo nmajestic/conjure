@@ -3,8 +3,8 @@
 - **Run:** 0002-studio-shell-and-controls
 - **Branch:** feat/studio-shell-and-controls
 - **Scale:** M
-- **State:** WAITING
-- **Waiting on:** User approval for frozen test strengthening (`R1-F2` in `crates/conjure-app/tests/studio_shell.rs:223`)
+- **State:** RUNNING
+- **Waiting on:** —
 - **PR:** —
 
 ## Stages
@@ -13,9 +13,9 @@
 | spec | DONE | `spec DONE feat/studio-shell-and-controls scale=M` |
 | plan | DONE | `plan DONE 3 tasks 2 waves scale=M` |
 | write-tests | DONE | `write-tests DONE 9 tests 9ef7f09` |
-| implement | DONE | `implement DONE 1 fix commit (4a5f4d7)` |
-| verify | DONE | `verify PASS round 2` |
-| review | WAITING | `review FINDINGS round 1: 2` |
+| implement | DONE | `implement DONE 1 fix commit (b86130a)` |
+| verify | RUNNING | `verify PASS round 2` |
+| review | PENDING | `review FINDINGS round 1: 2` |
 | open-pr | PENDING | |
 
 ## Counters
@@ -37,3 +37,4 @@
 | 2026-12-02T02:55:37-08:00 | `implement DONE 1 fix commit (4a5f4d7)` | `verify` |
 | 2026-12-02T02:56:21-08:00 | `verify PASS round 2` | `review` |
 | 2026-12-02T02:58:00-08:00 | `review FINDINGS round 1: 2` | wait for frozen-test approval (`R1-F2`) |
+| 2026-12-02T03:33:25-08:00 | `implement DONE 1 fix commit (b86130a)` | `verify` |
