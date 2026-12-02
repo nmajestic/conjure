@@ -11,8 +11,8 @@
 | Stage | State | Last receipt |
 |---|---|---|
 | spec | DONE | spec DONE feat/prompt-asset-gen-and-preview scale=L |
-| plan | RUNNING | |
-| write-tests | PENDING | |
+| plan | DONE | plan DONE 6 tasks 3 waves scale=L |
+| write-tests | RUNNING | |
 | implement | PENDING | |
 | verify | PENDING | |
 | review | PENDING | |
@@ -30,3 +30,4 @@
 | Time | Receipt | Next |
 |---|---|---|
 | 2026-12-02 | spec DONE feat/prompt-asset-gen-and-preview scale=L | plan |
+| 2026-12-02 | plan DONE 6 tasks 3 waves scale=L | write-tests |
