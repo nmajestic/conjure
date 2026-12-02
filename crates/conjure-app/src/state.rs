@@ -10,11 +10,18 @@ pub enum Screen {
     Browse,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum GenMode {
+    Asset,
+    StyleCard,
+}
+
 pub struct CardRow {
     pub hash: String,
     pub id: String,
     pub name: String,
     pub palette: Vec<[u8; 4]>,
+    pub card: conjure_core::StyleCard,
 }
 
 pub struct AssetRow {
@@ -53,6 +60,7 @@ impl Provider {
 }
 
 pub struct GenPanel {
+    pub mode: GenMode,
     pub provider: Provider,
     pub base_url: String,
     pub base_url_edit: rune::TextEdit,
@@ -68,6 +76,12 @@ pub struct GenPanel {
     pub tile_w: u32,
     pub tile_h: u32,
     pub tile_count: u32,
+    pub card_prompt: String,
+    pub card_prompt_edit: rune::TextEdit,
+    pub card_palette_size: u32,
+    pub card_tile_w: u32,
+    pub card_tile_h: u32,
+    pub pending_card: Option<conjure_core::StyleCard>,
     pub state: RunState,
     pub events: Vec<String>,
     pub note: Option<String>,
@@ -84,6 +98,11 @@ impl GenPanel {
     pub fn set_base_url(&mut self, url: impl Into<String>) {
         self.base_url = url.into();
         self.base_url_edit = rune::TextEdit::new(&self.base_url);
+    }
+
+    pub fn set_card_prompt(&mut self, prompt: impl Into<String>) {
+        self.card_prompt = prompt.into();
+        self.card_prompt_edit = rune::TextEdit::new(&self.card_prompt);
     }
 }
 
@@ -138,6 +157,7 @@ impl AppState {
                 message: None,
             },
             r#gen: GenPanel {
+                mode: GenMode::Asset,
                 provider: Provider::Http,
                 base_url: "http://localhost:11434/v1".to_string(),
                 base_url_edit: rune::TextEdit::new("http://localhost:11434/v1"),
@@ -153,6 +173,12 @@ impl AppState {
                 tile_w: 8,
                 tile_h: 8,
                 tile_count: 3,
+                card_prompt: String::new(),
+                card_prompt_edit: rune::TextEdit::new(""),
+                card_palette_size: 8,
+                card_tile_w: 16,
+                card_tile_h: 16,
+                pending_card: None,
                 state: RunState::Idle,
                 events: Vec::new(),
                 note: None,

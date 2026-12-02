@@ -14,18 +14,16 @@ fn load_library(store: &Store) -> Result<(Vec<CardRow>, Vec<AssetRow>), StoreErr
     let card_rows = cards
         .into_iter()
         .map(|card| {
-            let palette = store
-                .load_card(&card.hash)
-                .map(|c| pixels::palette_rgba(&c))
-                .unwrap_or_default();
-            CardRow {
+            let loaded = store.load_card(&card.hash)?;
+            Ok(CardRow {
                 hash: card.hash,
                 id: card.id,
                 name: card.name,
-                palette,
-            }
+                palette: pixels::palette_rgba(&loaded),
+                card: loaded,
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>, StoreError>>()?;
     let asset_rows = assets
         .into_iter()
         .map(|asset| AssetRow {
@@ -237,6 +235,14 @@ pub fn zoom(state: &mut AppState, delta: i32) {
             ))
         }
     }
+}
+
+pub fn save_pending_card(_state: &mut AppState) {
+    todo!("not implemented")
+}
+
+pub fn discard_pending_card(_state: &mut AppState) {
+    todo!("not implemented")
 }
 
 pub fn save_generated(state: &mut AppState) {

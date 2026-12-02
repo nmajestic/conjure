@@ -17,6 +17,13 @@ pub enum GenCommand {
         base_url: String,
         request: AssetRequest,
     },
+    StartCard {
+        run_id: u64,
+        provider: Provider,
+        model: String,
+        base_url: String,
+        request: conjure_core::StyleCardRequest,
+    },
     Cancel,
 }
 
@@ -159,6 +166,10 @@ pub fn run_offline(state: &mut AppState, request: AssetRequest) {
             .or_else(|| Some("offline verification failed".to_string()));
         state.r#gen.pending = None;
     }
+}
+
+pub fn run_offline_card(_state: &mut AppState, _request: conjure_core::StyleCardRequest) {
+    todo!("not implemented")
 }
 
 pub fn spawn(handle: rune::AppHandle<AppState>) -> std::sync::mpsc::Sender<GenCommand> {
@@ -308,6 +319,9 @@ fn run(
                 }
             });
             *current.lock().unwrap() = Some(join);
+        }
+        GenCommand::StartCard { .. } => {
+            todo!("not implemented")
         }
         GenCommand::Cancel => {
             if let Some(join) = current.lock().unwrap().take() {
