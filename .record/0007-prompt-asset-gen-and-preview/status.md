@@ -15,15 +15,15 @@
 | write-tests | DONE | write-tests DONE 12 tests 0e998e5 |
 | implement | DONE | implement DONE 6 commits |
 | verify | DONE | verify PASS round 2 |
-| review | RUNNING | |
-| open-pr | PENDING | |
+| review | DONE | review PASS round 1 |
+| open-pr | RUNNING | |
 
 ## Counters
 | Counter | Value |
 |---|---|
 | plan revisions | 0 |
 | verify rounds / consecutive fails | 2 / 0 |
-| review rounds / consecutive findings | 0 / 0 |
+| review rounds / consecutive findings | 1 / 0 |
 | CI rounds / consecutive fails | 0 / 0 |
 
 ## Log
@@ -35,3 +35,4 @@
 | 2026-12-02 | implement DONE 6 commits | verify |
 | 2026-12-02 | verify FAIL round 1: tests, lint | implement (Fix) |
 | 2026-12-02 | verify PASS round 2 | review |
+| 2026-12-02 | review PASS round 1 | open-pr |
