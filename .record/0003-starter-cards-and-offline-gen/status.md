@@ -3,7 +3,7 @@
 - **Run:** 0003-starter-cards-and-offline-gen
 - **Branch:** feat/starter-cards-and-offline-gen
 - **Scale:** M
-- **State:** RUNNING
+- **State:** DONE
 - **Waiting on:** —
 - **PR:** —
 
@@ -16,7 +16,7 @@
 | implement | DONE | `implement DONE 3 commits` |
 | verify | DONE | `verify PASS round 1` |
 | review | DONE | `review PASS round 1` |
-| open-pr | RUNNING | |
+| open-pr | DONE | `open-pr DONE` |
 
 ## Counters
 | Counter | Value |
@@ -35,3 +35,4 @@
 | 2026-12-02T04:35:20-08:00 | `implement DONE 3 commits` | `verify` |
 | 2026-12-02T04:36:00-08:00 | `verify PASS round 1` | `review` |
 | 2026-12-02T04:36:55-08:00 | `review PASS round 1` | `open-pr` |
+| 2026-12-02T04:37:10-08:00 | `open-pr DONE` | — |
