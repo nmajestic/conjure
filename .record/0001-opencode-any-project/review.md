@@ -1,7 +1,7 @@
 # Review: OpenCode backend works from any project directory
 
 - **Run:** 0001-opencode-any-project
-- **Verdict:** changes-requested
+- **Verdict:** approved
 
 ## Round 1 — Full — a877240..8a433f3
 
@@ -42,3 +42,37 @@
 |---|---|---|---|
 
 **Result:** FINDINGS 3
+
+## Round 2 — Fix — 8a433f3..bff919f
+
+| Persona | Result |
+|---|---|
+| spec-auditor | SKIPPED (Fix round: no prior findings, no AC/interface change) |
+| bug-hunter | CLEAR |
+| attacker | SKIPPED (Fix round: no prior findings) |
+| performance | SKIPPED (Fix round: no prior findings) |
+| reliability | CLEAR |
+| maintainer | SKIPPED (Fix round: no prior findings) |
+| test-skeptic | CLEAR |
+| consumer | CLEAR |
+
+### Findings
+| ID | Severity | Where | Problem | Fails when | Fix | From |
+|---|---|---|---|---|---|---|
+
+### Dropped
+| Persona finding | Why disproved |
+|---|---|
+
+### Attention (user decision)
+| ID | Question | Options | Decision |
+|---|---|---|---|
+
+### Previous findings (Fix rounds)
+| ID | Fixed? |
+|---|---|
+| F1 | Yes (`6b8ad90`) |
+| F2 | Yes (`6b8ad90`) |
+| F3 | Yes (`6b8ad90`) |
+
+**Result:** CLEAR

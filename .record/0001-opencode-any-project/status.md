@@ -15,15 +15,15 @@
 | write-tests | DONE | `write-tests DONE 6 tests 43d99fc` |
 | implement | DONE | `implement DONE 1 fix commit (6b8ad90)` |
 | verify | DONE | `verify PASS round 2` |
-| review | RUNNING | round 2 (Fix) |
-| open-pr | PENDING | |
+| review | DONE | `review PASS round 2` |
+| open-pr | RUNNING | |
 
 ## Counters
 | Counter | Value |
 |---|---|
 | plan revisions | 0 |
 | verify rounds / consecutive fails | 2 / 0 |
-| review rounds / consecutive findings | 1 / 1 |
+| review rounds / consecutive findings | 2 / 0 |
 | CI rounds / consecutive fails | 0 / 0 |
 
 ## Log
@@ -38,3 +38,4 @@
 | 2026-12-02T01:40:50-08:00 | `review FINDINGS round 1: 3` | `implement (Fix)` |
 | 2026-12-02T01:44:55-08:00 | `implement DONE 1 fix commit (6b8ad90)` | `verify` |
 | 2026-12-02T01:46:19-08:00 | `verify PASS round 2` | `review` (Fix) |
+| 2026-12-02T01:49:13-08:00 | `review PASS round 2` | `open-pr` |
