@@ -447,18 +447,15 @@ fn zoom_cycles_composition() {
     assert_eq!(rt.state.zoom, 2, "zoom-out steps back");
     assert_eq!(dims(&rt), (32, 32));
 
-    // Finish the cycle: 2 -> 4 -> 8, then the next press wraps to 1.
+    // Finish the cycle: 2 -> 4 -> 8, then the next press clamps at 8.
     tap(&mut rt, "zoom-in");
     assert_eq!(rt.state.zoom, 4);
     tap(&mut rt, "zoom-in");
     assert_eq!(rt.state.zoom, 8);
     assert_eq!(dims(&rt), (128, 128));
     tap(&mut rt, "zoom-in");
-    assert_eq!(
-        rt.state.zoom, 1,
-        "the last press wraps the [1, 2, 4, 8] cycle"
-    );
-    assert_eq!(dims(&rt), (16, 16));
+    assert_eq!(rt.state.zoom, 8, "zoom-in clamps at 8x");
+    assert_eq!(dims(&rt), (128, 128));
 }
 
 #[test]
