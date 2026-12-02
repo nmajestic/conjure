@@ -3,8 +3,8 @@
 - **Run:** 0002-studio-shell-and-controls
 - **Branch:** feat/studio-shell-and-controls
 - **Scale:** M
-- **State:** RUNNING
-- **Waiting on:** —
+- **State:** WAITING
+- **Waiting on:** User approval for frozen test strengthening (`R1-F2` in `crates/conjure-app/tests/studio_shell.rs:223`)
 - **PR:** —
 
 ## Stages
@@ -15,7 +15,7 @@
 | write-tests | DONE | `write-tests DONE 9 tests 9ef7f09` |
 | implement | DONE | `implement DONE 1 fix commit (4a5f4d7)` |
 | verify | DONE | `verify PASS round 2` |
-| review | RUNNING | round 1 (Full) |
+| review | WAITING | `review FINDINGS round 1: 2` |
 | open-pr | PENDING | |
 
 ## Counters
@@ -23,7 +23,7 @@
 |---|---|
 | plan revisions | 0 |
 | verify rounds / consecutive fails | 2 / 0 |
-| review rounds / consecutive findings | 0 / 0 |
+| review rounds / consecutive findings | 1 / 1 |
 | CI rounds / consecutive fails | 0 / 0 |
 
 ## Log
@@ -36,3 +36,4 @@
 | 2026-12-02T02:34:11-08:00 | `verify FAIL round 1: tests` | `implement (Fix)` |
 | 2026-12-02T02:55:37-08:00 | `implement DONE 1 fix commit (4a5f4d7)` | `verify` |
 | 2026-12-02T02:56:21-08:00 | `verify PASS round 2` | `review` |
+| 2026-12-02T02:58:00-08:00 | `review FINDINGS round 1: 2` | wait for frozen-test approval (`R1-F2`) |
