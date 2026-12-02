@@ -359,10 +359,22 @@ fn library_panel(s: &AppState, t: Theme) -> El {
                 .child(dots),
         );
     }
-    if let Some(selected_card) = s.selected_card.as_deref() {
-        panel = panel.child(text("Assets").font(type_::SECTION).color(t.text_secondary));
+    if !s.assets.is_empty() {
+        let visible: Vec<_> = match s.selected_card.as_deref() {
+            Some(selected_card) => s
+                .assets
+                .iter()
+                .filter(|a| a.card_hash == selected_card)
+                .collect(),
+            None => s.assets.iter().collect(),
+        };
+        panel = panel.child(
+            text(format!("Assets ({})", visible.len()))
+                .font(type_::SECTION)
+                .color(t.text_secondary),
+        );
         let mut seen_hashes: HashMap<String, usize> = HashMap::new();
-        for asset in s.assets.iter().filter(|a| a.card_hash == selected_card) {
+        for asset in visible {
             let hash8 = hash8(&asset.hash).to_string();
             let count = seen_hashes
                 .entry(hash8.clone())
@@ -581,16 +593,10 @@ fn export_panel(s: &AppState, t: Theme) -> El {
         .child(text("Export").font(type_::SECTION).color(t.text_secondary))
         .child(controls)
         .child(
-            text(
-                s.export
-                    .message
-                    .clone()
-                    .or_else(|| s.notice.clone())
-                    .unwrap_or_default(),
-            )
-            .key("export-result")
-            .font(type_::MONO_CAPTION)
-            .color(t.text_secondary),
+            text(s.export.message.clone().unwrap_or_default())
+                .key("export-result")
+                .font(type_::MONO_CAPTION)
+                .color(t.text_secondary),
         )
 }
 
@@ -830,6 +836,7 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
         .child(
             text_input(&g.name_edit, type_::BODY)
                 .key("gen-name")
+                .label("Asset name")
                 .single_line()
                 .on_edit(|s: &mut AppState| &mut s.r#gen.name_edit)
                 .on_input_change(|s: &mut AppState, _| {
