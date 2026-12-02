@@ -3,8 +3,8 @@
 - **Run:** 0005-prompt-style-card-engine
 - **Branch:** feat/prompt-style-card-engine
 - **Scale:** L
-- **State:** WAITING
-- **Waiting on:** approval to fix frozen test fixtures (card_generation.rs, card_commands.rs, card_tools.rs)
+- **State:** RUNNING
+- **Waiting on:** —
 - **PR:** —
 
 ## Stages
@@ -13,7 +13,7 @@
 | spec | DONE | `spec DONE feat/prompt-style-card-engine scale=L` |
 | plan | DONE | `plan DONE 6 tasks 3 waves scale=L` |
 | write-tests | DONE | `write-tests DONE 15 tests d19eb55` |
-| implement | WAITING | `implement BLOCKED T2 needs-test-change` |
+| implement | RUNNING | |
 | verify | PENDING | |
 | review | PENDING | |
 | open-pr | PENDING | |
@@ -33,3 +33,4 @@
 | 2026-12-02T16:15:00Z | `plan DONE 6 tasks 3 waves scale=L` | `write-tests` |
 | 2026-12-02T16:21:30Z | `write-tests DONE 15 tests d19eb55` | `implement` |
 | 2026-12-02T16:26:19Z | `implement BLOCKED T2 needs-test-change` | `user approval` |
+| 2026-12-02T16:27:55Z | `approved test fixture fixes df3e34f` | `implement` |

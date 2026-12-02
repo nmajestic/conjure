@@ -38,3 +38,6 @@ n/a
 ## Approved test changes
 | Date | Test | Change | Why | Commit |
 |---|---|---|---|---|
+| 2026-12-02 | `crates/conjure-agent/tests/card_generation.rs` | Use valid `CompactSpec::Sprite` in `ac1`, valid `Outline::One` in `ac3` invalid-card fixture, and OpenCode `--format json` envelope in stub | Fixture format mismatch with real `CompactSpec`, `StyleCard`, and `OpenCodeCli` | `df3e34f` |
+| 2026-12-02 | `crates/conjure-cli/tests/card_commands.rs` | Use valid `Outline::One`/`Shading::TwoTone`/`hex` in `valid_card_json`, OpenCode `--format json` envelope, and full HTTP request drain | Fixture format mismatch with real `StyleCard`, `OpenCodeCli`, and HTTP framing | `df3e34f` |
+| 2026-12-02 | `crates/conjure-mcp/tests/card_tools.rs` | Use valid `Outline::One`/`Shading::TwoTone`/`hex` in `sample_valid_card` and `/chat/completions` mock path | Fixture format mismatch with real `StyleCard` and `Client::chat` URL | `df3e34f` |
