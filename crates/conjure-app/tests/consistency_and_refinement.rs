@@ -209,28 +209,19 @@ fn chat_completion_body(content: &str) -> String {
     .to_string()
 }
 
-fn compact_spec_json_4x4(id: &str, row0: &str) -> String {
+fn compact_spec_json_4x4(_id: &str, row0: &str) -> String {
     serde_json::json!({
-        "id": id,
-        "kind": "sprite",
-        "size": { "w": 4, "h": 4 },
-        "palette": ["#0f380f", "#306230", "#8bac0f", "#9bbc0f"],
-        "pixels": [row0, "0123", "0123", "0000"],
-        "tags": ["hero"]
+        "type": "sprite",
+        "rows": [row0, "0123", "0123", "0000"]
     })
     .to_string()
 }
 
-fn compact_spec_json_16x16(id: &str) -> String {
+fn compact_spec_json_16x16(_id: &str) -> String {
     let row = "0123012301230123";
-    let pixels = vec![row; 16];
     serde_json::json!({
-        "id": id,
-        "kind": "sprite",
-        "size": { "w": 16, "h": 16 },
-        "palette": ["#0f380f", "#306230", "#8bac0f", "#9bbc0f"],
-        "pixels": pixels,
-        "tags": ["hero"]
+        "type": "sprite",
+        "rows": vec![row; 16]
     })
     .to_string()
 }
@@ -304,6 +295,7 @@ fn ac6_auto_style_exemplars_toggle_filters_card_and_size_and_respects_off() {
     store.save_assets(&req_b1, &generate(&req_b1, 4)).unwrap();
 
     let mut rt = runtime_for(&root.0);
+    rt.state.r#gen.provider = Provider::Offline;
     store_io::select_gen_card(&mut rt.state, &card_a_hash);
     rt.frame(1.0 / 60.0);
 
@@ -591,6 +583,7 @@ fn ac7_and_e4_refine_pending_and_saved_assets_and_offline_determinism() {
     let saved_hash = store.save_assets(&saved_req, &saved_assets).unwrap()[0].clone();
 
     let mut rt = runtime_for(&root.0);
+    rt.state.r#gen.provider = Provider::Offline;
     store_io::select(&mut rt.state, &saved_hash, "saved-knight");
     rt.frame(1.0 / 60.0);
     assert!(rt.state.preview.is_some());
@@ -618,6 +611,7 @@ fn ac7_and_e4_refine_pending_and_saved_assets_and_offline_determinism() {
 
     // Part 3: Offline refine determinism (E-4).
     let mut rt_det = runtime_for(&root.0);
+    rt_det.state.r#gen.provider = Provider::Offline;
     let g1 = make_pending_4x4(&card, "staged-sprite", false);
     rt_det.state.r#gen.pending_preview = compose(&g1.assets[0], &card, 1);
     rt_det.state.r#gen.pending = Some(g1);
@@ -667,6 +661,7 @@ fn e1_and_e5_blank_refine_guard_cancel_and_project_switch_isolation() {
 
     // 1. Blank refine prompt guard.
     let mut rt = runtime_for(&root_a.0);
+    rt.state.r#gen.provider = Provider::Offline;
     rt.state.r#gen.pending = Some(make_pending_4x4(&card, "staged", false));
     rt.state.r#gen.pending_preview = Some(staged_preview);
     rt.state.r#gen.set_refine_prompt("   ");

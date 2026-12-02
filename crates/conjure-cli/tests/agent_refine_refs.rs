@@ -64,17 +64,15 @@ fn write_assets_json(
     style_card_id: &str,
     w: u32,
     h: u32,
-    pixels: Vec<Vec<Option<u8>>>,
+    pixels: Vec<u8>,
 ) -> PathBuf {
     let path = dir.join(filename);
-    let assets = serde_json::json!([{
-        "id": format!("asset-{filename}"),
-        "name": filename,
-        "kind": "sprite",
-        "style_card_id": style_card_id,
-        "size": { "w": w, "h": h },
-        "pixels": pixels
-    }]);
+    let assets = vec![Asset {
+        style_card_id: style_card_id.to_string(),
+        width: w,
+        height: h,
+        pixels,
+    }];
     fs::write(&path, serde_json::to_string_pretty(&assets).unwrap()).unwrap();
     path
 }
@@ -165,22 +163,9 @@ fn spawn_mock_http(response_content: String) -> MockServerHandle {
 fn ac4_cli_agent_reference_and_refine_flags_sent_to_model() {
     let dir = temp_dir("ac4");
     let req_path = write_request_json(&dir, "winged chest");
-    let exemplar_path = write_assets_json(
-        &dir,
-        "exemplar.json",
-        "test-card",
-        2,
-        2,
-        vec![vec![Some(0), None], vec![None, Some(1)]],
-    );
-    let prev_path = write_assets_json(
-        &dir,
-        "prev.json",
-        "test-card",
-        2,
-        2,
-        vec![vec![Some(1), Some(0)], vec![Some(0), Some(1)]],
-    );
+    let exemplar_path =
+        write_assets_json(&dir, "exemplar.json", "test-card", 2, 2, vec![0, 1, 1, 0]);
+    let prev_path = write_assets_json(&dir, "prev.json", "test-card", 2, 2, vec![1, 0, 0, 1]);
 
     let spec_json = serde_json::json!({
         "type": "sprite",
@@ -220,7 +205,7 @@ fn ac4_cli_agent_reference_and_refine_flags_sent_to_model() {
     assert!(!captured.is_empty(), "expected at least one HTTP request");
     let body = &captured[0];
     assert!(
-        body.contains("0.") && body.contains(".1"),
+        body.contains("01") && body.contains("10") && body.contains("exemplar"),
         "request body did not include exemplar rows: {body}"
     );
     assert!(
@@ -237,22 +222,14 @@ fn ac4_cli_agent_reference_and_refine_flags_sent_to_model() {
 fn e1_e2_e3_cli_agent_rejects_invalid_refine_and_reference_flags_before_model_call() {
     let dir = temp_dir("e1_e2_e3");
     let req_path = write_request_json(&dir, "winged chest");
-    let valid_path = write_assets_json(
-        &dir,
-        "valid.json",
-        "test-card",
-        2,
-        2,
-        vec![vec![Some(0), Some(1)], vec![Some(1), Some(0)]],
-    );
-    let oversized_pixels = vec![vec![Some(0); 33]; 16];
+    let valid_path = write_assets_json(&dir, "valid.json", "test-card", 2, 2, vec![0, 1, 1, 0]);
     let oversized_path = write_assets_json(
         &dir,
         "oversized.json",
         "test-card",
         33,
         16,
-        oversized_pixels,
+        vec![0; 33 * 16],
     );
     let wrong_card_path = write_assets_json(
         &dir,
@@ -260,7 +237,7 @@ fn e1_e2_e3_cli_agent_rejects_invalid_refine_and_reference_flags_before_model_ca
         "other-card",
         2,
         2,
-        vec![vec![Some(0), Some(1)], vec![Some(1), Some(0)]],
+        vec![0, 1, 1, 0],
     );
 
     let (base_url, count, _bodies, handle) = spawn_mock_http("[]".to_string());

@@ -262,10 +262,15 @@ async fn ac3_conversational_refinement_over_http_and_opencode_with_repair_loop()
     std::fs::create_dir_all(&tmp_dir).expect("create temp dir");
     let prompt_file = tmp_dir.join("prompt.txt");
     let script_path = tmp_dir.join("opencode_stub.sh");
+    let ndjson = serde_json::json!({
+        "type": "text",
+        "part": { "text": updated_json }
+    })
+    .to_string();
     let script = format!(
-        "#!/usr/bin/env sh\ncat > \"{}\"\nprintf '%s' '{}'\n",
+        "#!/usr/bin/env sh\nfor arg in \"$@\"; do last=\"$arg\"; done\nprintf '%s' \"$last\" > \"{}\"\nprintf '%s\\n' '{}'\n",
         prompt_file.display(),
-        updated_json
+        ndjson
     );
     std::fs::write(&script_path, script).expect("write stub script");
     #[cfg(unix)]
