@@ -53,3 +53,25 @@
 | None | — | — | — |
 
 **Result:** FINDINGS 6
+
+## Round 2 — Fix — `2eb0426..969dcf8`
+
+| Persona | Result |
+|---|---|
+| spec-auditor | CLEAR |
+| bug-hunter | CLEAR |
+| reliability | CLEAR |
+| maintainer | CLEAR |
+| test-skeptic | CLEAR |
+
+### Previous findings
+| ID | Status | Evidence |
+|---|---|---|
+| F1 | fixed | `06fe4bc` (`crates/conjure-agent/src/prompt.rs`, `crates/conjure-agent/src/gen.rs`) |
+| F2 | fixed | `c3c5418` (`crates/conjure-cli/src/main.rs`) |
+| F3 | fixed | `06fe4bc` (`crates/conjure-agent/tests/critique_and_bench.rs`) |
+| F4 | fixed | `07966e5` (`crates/conjure-inference/tests/structured_chat.rs`) |
+| F5 | fixed | `07966e5` (`crates/conjure-inference/tests/structured_chat.rs`) |
+| F6 | fixed | `c3c5418` (`crates/conjure-cli/tests/bench_and_agent_flags.rs`) |
+
+**Result:** CLEAR (proceeding to Final Full round)
