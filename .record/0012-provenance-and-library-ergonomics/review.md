@@ -42,3 +42,19 @@
 |---|---|---|---|
 
 **Result:** FINDINGS 2
+
+## Round 2 — Fix — `49a21b5..fdbfb30`
+
+| Persona | Result |
+|---|---|
+| spec-auditor | CLEAR |
+| maintainer | CLEAR |
+| consumer | CLEAR |
+
+### Previous findings
+| ID | Status | Evidence |
+|---|---|---|
+| F1 | fixed | `f2d9316` (`README.md`, `docs/reference/store.md`) |
+| F2 | fixed | `f2d9316` (`docs/reference/export.md`) |
+
+**Result:** CLEAR (proceeding to Final Full round)
