@@ -1,0 +1,32 @@
+# Status: Local HTTP structured outputs, grid self-critique, and `conjure bench`
+
+- **Run:** 0011-structured-gen-critique-and-bench
+- **Branch:** feat/structured-gen-critique-and-bench
+- **Scale:** M
+- **State:** RUNNING
+- **Waiting on:** —
+- **PR:** —
+
+## Stages
+| Stage | State | Last receipt |
+|---|---|---|
+| spec | DONE | `spec DONE feat/structured-gen-critique-and-bench scale=M` |
+| plan | RUNNING | |
+| write-tests | PENDING | |
+| implement | PENDING | |
+| verify | PENDING | |
+| review | PENDING | |
+| open-pr | PENDING | |
+
+## Counters
+| Counter | Value |
+|---|---|
+| plan revisions | 0 |
+| verify rounds / consecutive fails | 0 / 0 |
+| review rounds / consecutive findings | 0 / 0 |
+| CI rounds / consecutive fails | 0 / 0 |
+
+## Log
+| Time | Receipt | Next |
+|---|---|---|
+| 2026-12-03T01:24Z | `spec DONE feat/structured-gen-critique-and-bench scale=M` | `plan` |
