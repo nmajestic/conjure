@@ -15,7 +15,7 @@
 | write-tests | DONE | `write-tests DONE 12 tests e24770b` |
 | implement | DONE | `implement DONE 5 commits` |
 | verify | DONE | `verify PASS round 1` |
-| review | PENDING | |
+| review | RUNNING | `review FINDINGS round 1: 2 (docs only)` |
 | open-pr | PENDING | |
 
 ## Counters
@@ -23,7 +23,7 @@
 |---|---|
 | plan revisions | 0 |
 | verify rounds / consecutive fails | 1 / 0 |
-| review rounds / consecutive findings | 0 / 0 |
+| review rounds / consecutive findings | 1 / 1 |
 | CI rounds / consecutive fails | 0 / 0 |
 
 ## Log
@@ -34,3 +34,4 @@
 | 2026-12-03T20:54Z | `write-tests DONE 12 tests e24770b` | `implement` |
 | 2026-12-03T21:07Z | `implement DONE 5 commits` | `verify` |
 | 2026-12-03T21:08Z | `verify PASS round 1` | `review` |
+| 2026-12-03T21:11Z | `review FINDINGS round 1: 2` | `implement (Fix)` |
