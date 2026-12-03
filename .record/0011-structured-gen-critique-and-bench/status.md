@@ -14,7 +14,7 @@
 | plan | DONE | `plan DONE 4 tasks 3 waves scale=M` |
 | write-tests | DONE | `write-tests DONE 12 tests 381413f` |
 | implement | DONE | `implement DONE 3 fix commits` |
-| verify | DONE | `verify PASS round 1` |
+| verify | DONE | `verify PASS round 2` |
 | review | WAITING | `review FINDINGS round 1: 6 (2 code, 4 frozen-test)` |
 | open-pr | PENDING | |
 
@@ -22,7 +22,7 @@
 | Counter | Value |
 |---|---|
 | plan revisions | 0 |
-| verify rounds / consecutive fails | 1 / 0 |
+| verify rounds / consecutive fails | 2 / 0 |
 | review rounds / consecutive findings | 1 / 1 |
 | CI rounds / consecutive fails | 0 / 0 |
 
