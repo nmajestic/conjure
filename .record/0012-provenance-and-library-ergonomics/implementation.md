@@ -16,6 +16,7 @@
 | ID | Source | Status | Commit | Summary |
 |---|---|---|---|---|
 | F1 | review R1 (consumer-1/2, maintainer-1) | DONE | `f2d9316` | Align `conjure save` flags in `README.md`/`store.md` and clarify `--set` export order in `export.md` |
+| F2 | review R3 (R3-1, maintainer-1) | DONE | `85c5cbb` | Fix `set_members.position` column name in `docs/reference/store.md` |
 
 ## Reverted (plan revisions)
 | Task | Reverted by | Rebuilt as |
