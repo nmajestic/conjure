@@ -12,8 +12,10 @@ usage:
   conjure validate <request.json> <assets.json>
   conjure repair <request.json> <assets.json>
   conjure models
-  conjure agent <request.json> --base-url <url> --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <instruction>]
-  conjure agent <request.json> --provider opencode --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <instruction>]
+  conjure agent <request.json> --base-url <url> --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <instruction>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
+  conjure agent <request.json> --provider opencode --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <instruction>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
+  conjure bench --base-url <url> --model <id> [--runs <n>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>] [--json]
+  conjure bench --provider opencode --model <id> [--runs <n>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>] [--json]
   conjure card-generate <prompt> --base-url <url> --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
   conjure card-generate <prompt> --provider opencode --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
   conjure card-generate <prompt> --provider offline [--palette-size <2-32>] [--tile-size <WxH>]
@@ -28,8 +30,12 @@ usage:
   conjure mcp [--root <path>] [--http 127.0.0.1:9711]";
 
 const AGENT_USAGE: &str = "\
-usage: conjure agent <request.json> --base-url <url> --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <instruction>]
-       conjure agent <request.json> --provider opencode --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <instruction>]";
+usage: conjure agent <request.json> --base-url <url> --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <instruction>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
+       conjure agent <request.json> --provider opencode --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <instruction>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]";
+
+const BENCH_USAGE: &str = "\
+usage: conjure bench --base-url <url> --model <id> [--runs <n>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>] [--json]
+       conjure bench --provider opencode --model <id> [--runs <n>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>] [--json]";
 
 fn main() -> ExitCode {
     let argv: Vec<String> = env::args().collect();
@@ -46,6 +52,7 @@ fn main() -> ExitCode {
         "repair" => run_repair(&args[1..]),
         "models" => run_models(&argv),
         "agent" => run_agent(&args[1..]),
+        "bench" => run_bench_cmd(&args[1..]),
         "card-generate" => run_card_generate(&args[1..]),
         "init" => run_init(&args[1..]),
         "save" => run_save(&args[1..]),
@@ -243,6 +250,23 @@ impl<'a> AgentSpec<'a> {
     }
 }
 
+fn parse_temperature(raw: &str) -> Result<f32, String> {
+    let parsed = raw
+        .parse::<f32>()
+        .map_err(|_| format!("invalid --temperature {raw:?} (expected finite number)"))?;
+    if !parsed.is_finite() {
+        return Err(format!(
+            "invalid --temperature {raw:?} (expected finite number)"
+        ));
+    }
+    Ok(parsed)
+}
+
+fn parse_seed(raw: &str) -> Result<u64, String> {
+    raw.parse::<u64>()
+        .map_err(|_| format!("invalid --seed {raw:?} (expected unsigned integer)"))
+}
+
 fn run_agent(args: &[String]) -> ExitCode {
     let Some(request_path) = args.first() else {
         eprintln!("{AGENT_USAGE}");
@@ -256,10 +280,27 @@ fn run_agent(args: &[String]) -> ExitCode {
     let mut references: Vec<&str> = Vec::new();
     let mut from_assets: Option<&str> = None;
     let mut refine: Option<&str> = None;
+    let mut check_quality = false;
+    let mut critique = false;
+    let mut temperature: Option<f32> = None;
+    let mut seed: Option<u64> = None;
 
     let mut i = 1;
     while i < args.len() {
         let flag = args[i].as_str();
+        match flag {
+            "--check-quality" => {
+                check_quality = true;
+                i += 1;
+                continue;
+            }
+            "--critique" => {
+                critique = true;
+                i += 1;
+                continue;
+            }
+            _ => {}
+        }
         let Some(val) = args.get(i + 1) else {
             return err(&format!("missing value for {flag}"));
         };
@@ -302,6 +343,24 @@ fn run_agent(args: &[String]) -> ExitCode {
                     return err("duplicate --refine flag");
                 }
                 refine = Some(val.as_str());
+            }
+            "--temperature" => {
+                if temperature.is_some() {
+                    return err("duplicate --temperature flag");
+                }
+                match parse_temperature(val) {
+                    Ok(t) => temperature = Some(t),
+                    Err(e) => return err(&e),
+                }
+            }
+            "--seed" => {
+                if seed.is_some() {
+                    return err("duplicate --seed flag");
+                }
+                match parse_seed(val) {
+                    Ok(s) => seed = Some(s),
+                    Err(e) => return err(&e),
+                }
             }
             other => return err(&format!("unknown flag {other:?}")),
         }
@@ -440,11 +499,15 @@ fn run_agent(args: &[String]) -> ExitCode {
         Err(e) => return err(&e.to_string()),
     };
     let backend = spec.backend();
+    let gen_opts = conjure_agent::GenOpts {
+        check_quality,
+        critique,
+        temperature,
+        seed,
+        ..conjure_agent::GenOpts::default()
+    };
     let result = match runtime.block_on(conjure_agent::generate_with_context(
-        &backend,
-        &request,
-        &context,
-        &conjure_agent::GenOpts::default(),
+        &backend, &request, &context, &gen_opts,
     )) {
         Ok(r) => r,
         Err(e) => return err(&e),
@@ -459,6 +522,197 @@ fn run_agent(args: &[String]) -> ExitCode {
         );
     }
     ExitCode::SUCCESS
+}
+
+fn run_bench_cmd(args: &[String]) -> ExitCode {
+    let mut provider: Option<&str> = None;
+    let mut base_url: Option<&str> = None;
+    let mut model: Option<&str> = None;
+    let mut runs: Option<u32> = None;
+    let mut check_quality = false;
+    let mut critique = false;
+    let mut temperature: Option<f32> = None;
+    let mut seed: Option<u64> = None;
+    let mut json_output = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        let flag = args[i].as_str();
+        match flag {
+            "--check-quality" => {
+                check_quality = true;
+                i += 1;
+                continue;
+            }
+            "--critique" => {
+                critique = true;
+                i += 1;
+                continue;
+            }
+            "--json" => {
+                json_output = true;
+                i += 1;
+                continue;
+            }
+            _ => {}
+        }
+        let Some(val) = args.get(i + 1) else {
+            return err(&format!("missing value for {flag}"));
+        };
+        match flag {
+            "--provider" => {
+                if provider.is_some() {
+                    return err("duplicate --provider flag");
+                }
+                provider = Some(val.as_str());
+            }
+            "--base-url" => {
+                if base_url.is_some() {
+                    return err("duplicate --base-url flag");
+                }
+                base_url = Some(val.as_str());
+            }
+            "--model" => {
+                if model.is_some() {
+                    return err("duplicate --model flag");
+                }
+                model = Some(val.as_str());
+            }
+            "--runs" => {
+                if runs.is_some() {
+                    return err("duplicate --runs flag");
+                }
+                let parsed = match val.parse::<u32>() {
+                    Ok(n) => n,
+                    Err(_) => {
+                        return err(&format!(
+                            "invalid --runs {val:?} (expected positive integer)"
+                        ));
+                    }
+                };
+                if parsed == 0 {
+                    return err("--runs must be >= 1");
+                }
+                runs = Some(parsed);
+            }
+            "--temperature" => {
+                if temperature.is_some() {
+                    return err("duplicate --temperature flag");
+                }
+                match parse_temperature(val) {
+                    Ok(t) => temperature = Some(t),
+                    Err(e) => return err(&e),
+                }
+            }
+            "--seed" => {
+                if seed.is_some() {
+                    return err("duplicate --seed flag");
+                }
+                match parse_seed(val) {
+                    Ok(s) => seed = Some(s),
+                    Err(e) => return err(&e),
+                }
+            }
+            other => return err(&format!("unknown flag {other:?}")),
+        }
+        i += 2;
+    }
+
+    let resolved_provider = match (provider, base_url) {
+        (Some(p), _) => p,
+        (None, Some(_)) => "http",
+        (None, None) => {
+            eprintln!("{BENCH_USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+
+    let spec = match resolved_provider {
+        "http" => {
+            let (Some(base_url), Some(model)) = (base_url, model) else {
+                eprintln!("{BENCH_USAGE}");
+                return ExitCode::from(2);
+            };
+            AgentSpec::Http { base_url, model }
+        }
+        "opencode" => {
+            if base_url.is_some() {
+                return err("--base-url is not supported with --provider opencode");
+            }
+            let Some(model) = model else {
+                eprintln!("{BENCH_USAGE}");
+                return ExitCode::from(2);
+            };
+            AgentSpec::OpenCode { model }
+        }
+        other => {
+            return err(&format!(
+                "unknown --provider {other:?} (expected http or opencode)"
+            ));
+        }
+    };
+
+    let bench_opts = conjure_agent::BenchOpts {
+        runs: runs.unwrap_or(1),
+        r#gen: conjure_agent::GenOpts {
+            check_quality,
+            critique,
+            temperature,
+            seed,
+            ..conjure_agent::GenOpts::default()
+        },
+    };
+
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(rt) => rt,
+        Err(e) => return err(&e.to_string()),
+    };
+    let backend = spec.backend();
+    let cases = conjure_agent::default_bench_cases();
+    let report = match runtime.block_on(conjure_agent::run_bench(&backend, &cases, &bench_opts)) {
+        Ok(r) => r,
+        Err(e) => return err(&e),
+    };
+
+    if json_output {
+        if let Err(e) = print_json(&report) {
+            return err(&e);
+        }
+    } else {
+        print_bench_table(&report);
+    }
+    ExitCode::SUCCESS
+}
+
+fn print_bench_table(report: &conjure_agent::BenchReport) {
+    println!(
+        "{:<16} {:>5} {:>9} {:>8} {:>7} {:>8} {:>8} {:>9}",
+        "CASE", "RUNS", "1ST-TRY", "NO-FALL", "QUAL", "FALLBACK", "AVG-REP", "AVG-MS"
+    );
+    for case in &report.cases {
+        println!(
+            "{:<16} {:>5} {:>9} {:>8} {:>7} {:>8} {:>8.2} {:>9.1}",
+            case.name,
+            case.total_runs,
+            format!("{}/{}", case.first_try_passes, case.total_runs),
+            format!("{}/{}", case.non_fallback_passes, case.total_runs),
+            format!("{}/{}", case.quality_passes, case.total_runs),
+            case.fallback_count,
+            case.avg_repairs,
+            case.avg_latency_ms,
+        );
+    }
+    println!(
+        "{:<16} {:>5} {:>9} {:>8} {:>7} {:>8} {:>8.2} {:>9.1}",
+        "TOTAL",
+        report.total_runs,
+        format!("{}/{}", report.first_try_passes, report.total_runs),
+        format!("{}/{}", report.non_fallback_passes, report.total_runs),
+        format!("{}/{}", report.quality_passes, report.total_runs),
+        report.fallback_count,
+        report.avg_repairs,
+        report.avg_latency_ms,
+    );
 }
 
 fn parse_tile_size(raw: &str) -> Result<Dimensions, String> {
