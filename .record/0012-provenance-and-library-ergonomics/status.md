@@ -15,7 +15,7 @@
 | write-tests | DONE | `write-tests DONE 12 tests e24770b` |
 | implement | DONE | `implement DONE 5 commits + 2 fixes` |
 | verify | DONE | `verify PASS round 3` |
-| review | WAITING | `review FINDINGS round 3: 1` |
+| review | DONE | `review PASS round 4` |
 | open-pr | PENDING | |
 
 ## Counters
@@ -23,7 +23,7 @@
 |---|---|
 | plan revisions | 0 |
 | verify rounds / consecutive fails | 3 / 0 |
-| review rounds / consecutive findings | 3 / 1 |
+| review rounds / consecutive findings | 4 / 0 |
 | CI rounds / consecutive fails | 0 / 0 |
 
 ## Log

@@ -1,7 +1,7 @@
 # Review: provenance-and-library-ergonomics
 
 - **Run:** 0012-provenance-and-library-ergonomics
-- **Verdict:** in progress
+- **Verdict:** approved
 
 ## Round 1 — Full
 
@@ -90,3 +90,17 @@
 |---|---|---|---|
 
 **Result:** FINDINGS 1
+
+## Round 4 — Fix — `4ffc4b2..ff548c6`
+
+| Persona | Result |
+|---|---|
+| spec-auditor | CLEAR |
+| maintainer | CLEAR |
+
+### Previous findings
+| ID | Status | Evidence |
+|---|---|---|
+| R3-1 | fixed | `85c5cbb` (`docs/reference/store.md:92`) |
+
+**Result:** CLEAR (approved)
