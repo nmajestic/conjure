@@ -15,6 +15,7 @@
 ## Fixes
 | ID | Source | Status | Commit | Summary |
 |---|---|---|---|---|
+| F1 | review R1 (consumer-1/2, maintainer-1) | DONE | `f2d9316` | Align `conjure save` flags in `README.md`/`store.md` and clarify `--set` export order in `export.md` |
 
 ## Reverted (plan revisions)
 | Task | Reverted by | Rebuilt as |
