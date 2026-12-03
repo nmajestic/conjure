@@ -78,6 +78,7 @@ pub struct GenResult {
     pub assets: Vec<Asset>,
     pub repairs_used: u32,
     pub used_fallback: bool,
+    pub spec_json: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -240,6 +241,7 @@ pub async fn generate_with_context(
                 assets: final_assets,
                 repairs_used: attempt,
                 used_fallback: false,
+                spec_json: None,
             });
         }
         emit(
@@ -267,6 +269,7 @@ pub async fn generate_with_context(
         assets,
         repairs_used: opts.max_repairs,
         used_fallback: true,
+        spec_json: None,
     })
 }
 

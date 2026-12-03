@@ -112,6 +112,8 @@ pub struct SaveParams {
 pub struct ListParams {
     #[schemars(description = "only list assets carrying this tag")]
     pub tag: Option<String>,
+    #[serde(default)]
+    pub set: Option<String>,
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
@@ -124,8 +126,13 @@ pub struct ShowParams {
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct ExportParams {
+    #[serde(default)]
     #[schemars(description = "asset hashes to export, in sheet order")]
     pub hashes: Vec<String>,
+    #[serde(default)]
+    pub tag: Option<String>,
+    #[serde(default)]
+    pub set: Option<String>,
     #[schemars(description = "sheet layout: strip_horizontal or grid")]
     pub layout: Option<String>,
     #[schemars(description = "column count for the grid layout")]

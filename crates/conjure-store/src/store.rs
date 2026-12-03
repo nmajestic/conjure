@@ -47,6 +47,46 @@ pub struct GcReport {
 #[derive(Debug, Clone)]
 pub struct Verification(pub ValidationReport);
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Provenance {
+    pub prompt: Option<String>,
+    pub model: Option<String>,
+    pub provider: Option<String>,
+    pub repairs_used: Option<u32>,
+    pub parent_hash: Option<String>,
+    pub spec_json: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AssetMeta {
+    pub hash: String,
+    pub style_card_hash: String,
+    pub name: String,
+    pub kind: String,
+    pub width: u32,
+    pub height: u32,
+    pub saved_at: i64,
+    pub tags: Vec<String>,
+    pub sets: Vec<String>,
+    pub prompt: Option<String>,
+    pub model: Option<String>,
+    pub provider: Option<String>,
+    pub repairs_used: Option<u32>,
+    pub parent_hash: Option<String>,
+    pub spec_json: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SetSummary {
+    pub name: String,
+    pub asset_count: usize,
+    pub created_at: i64,
+}
+
+pub fn natural_cmp(_a: &str, _b: &str) -> std::cmp::Ordering {
+    todo!()
+}
+
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 fn now_secs() -> i64 {
@@ -204,6 +244,59 @@ impl Store {
             params![hash, card.id, card.name, json, now_secs()],
         )?;
         Ok(hash)
+    }
+
+    pub fn save_assets_with_provenance(
+        &self,
+        _request: &AssetRequest,
+        _assets: &[Asset],
+        _provenance: &Provenance,
+    ) -> Result<Vec<RecordId>, StoreError> {
+        todo!()
+    }
+
+    pub fn asset_meta(&self, _hash: &str) -> Result<AssetMeta, StoreError> {
+        todo!()
+    }
+
+    pub fn untag(&self, _hash: &str, _tag: &str) -> Result<(), StoreError> {
+        todo!()
+    }
+
+    pub fn rename_asset(&self, _hash: &str, _new_name: &str) -> Result<(), StoreError> {
+        todo!()
+    }
+
+    pub fn delete_asset(&self, _hash: &str) -> Result<(), StoreError> {
+        todo!()
+    }
+
+    pub fn delete_card(&self, _hash: &str) -> Result<(), StoreError> {
+        todo!()
+    }
+
+    pub fn list_sets(&self) -> Result<Vec<SetSummary>, StoreError> {
+        todo!()
+    }
+
+    pub fn set_add(&self, _set_name: &str, _asset_hashes: &[String]) -> Result<(), StoreError> {
+        todo!()
+    }
+
+    pub fn set_remove(&self, _set_name: &str, _asset_hashes: &[String]) -> Result<(), StoreError> {
+        todo!()
+    }
+
+    pub fn list_set_assets(
+        &self,
+        _set_name: &str,
+        _tag: Option<&str>,
+    ) -> Result<Vec<AssetSummary>, StoreError> {
+        todo!()
+    }
+
+    pub fn list_tagged_assets_unique(&self, _tag: &str) -> Result<Vec<AssetSummary>, StoreError> {
+        todo!()
     }
 
     pub fn save_assets(

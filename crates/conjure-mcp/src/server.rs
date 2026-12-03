@@ -298,6 +298,7 @@ impl ConjureMcp {
                 assets: result.assets,
                 repairs_used: result.repairs_used,
                 used_fallback: result.used_fallback,
+                spec_json: None,
             }),
             Err(e) => tool_error(&e),
         }
@@ -1256,7 +1257,10 @@ mod tests {
         let server = ConjureMcp::new(root.0.clone());
 
         let result = server
-            .conjure_list(Parameters(params::ListParams { tag: None }))
+            .conjure_list(Parameters(params::ListParams {
+                tag: None,
+                set: None,
+            }))
             .await
             .unwrap();
         assert!(result.is_error == Some(true));
@@ -1348,7 +1352,10 @@ mod tests {
         let asset_hashes = store.save_assets(&request, &assets).unwrap().clone();
 
         let list = server
-            .conjure_list(Parameters(params::ListParams { tag: None }))
+            .conjure_list(Parameters(params::ListParams {
+                tag: None,
+                set: None,
+            }))
             .await
             .unwrap();
         assert!(list.is_error == Some(false));
@@ -1410,6 +1417,8 @@ mod tests {
         let export = server
             .conjure_export(Parameters(params::ExportParams {
                 hashes: asset_hashes.clone(),
+                tag: None,
+                set: None,
                 layout: None,
                 columns: None,
                 scale: None,
@@ -1441,6 +1450,8 @@ mod tests {
         let grid = server
             .conjure_export(Parameters(params::ExportParams {
                 hashes: asset_hashes.clone(),
+                tag: None,
+                set: None,
                 layout: Some("grid".to_string()),
                 columns: None,
                 scale: None,
@@ -1456,6 +1467,8 @@ mod tests {
         let diag = server
             .conjure_export(Parameters(params::ExportParams {
                 hashes: asset_hashes,
+                tag: None,
+                set: None,
                 layout: Some("diag".to_string()),
                 columns: Some(2),
                 scale: None,
@@ -1501,6 +1514,8 @@ mod tests {
             let export = server
                 .conjure_export(Parameters(params::ExportParams {
                     hashes,
+                    tag: None,
+                    set: None,
                     layout: None,
                     columns: None,
                     scale: None,
