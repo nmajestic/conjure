@@ -3,7 +3,7 @@
 - **Run:** 0011-structured-gen-critique-and-bench
 - **Branch:** feat/structured-gen-critique-and-bench
 - **Scale:** M
-- **State:** RUNNING
+- **State:** DONE
 - **Waiting on:** —
 - **PR:** —
 
@@ -16,7 +16,7 @@
 | implement | DONE | `implement DONE 3 fix commits` |
 | verify | DONE | `verify PASS round 2` |
 | review | DONE | `review PASS round 3` |
-| open-pr | PENDING | |
+| open-pr | DONE | `open-pr DONE` |
 
 ## Counters
 | Counter | Value |
