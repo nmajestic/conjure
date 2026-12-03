@@ -307,6 +307,16 @@ fn ac5_bench_json_and_table_reports_metrics() {
             .to_string();
             return MockResponse::chat_ok(bad);
         }
+        if idx == 8 {
+            // Structurally valid all-transparent 16x16 sprite for the 2nd run of cozy-sprite:
+            // passes structural verification on attempt 0 but fails verify_quality (EmptyAsset).
+            let empty_sprite = serde_json::json!({
+                "type": "sprite",
+                "rows": vec!["0000000000000000"; 16],
+            })
+            .to_string();
+            return MockResponse::chat_ok(empty_sprite);
+        }
         if is_tileset_request(body) {
             MockResponse::chat_ok(valid_tileset_3x8x8_spec())
         } else {
@@ -352,7 +362,7 @@ fn ac5_bench_json_and_table_reports_metrics() {
     assert_eq!(report["total_runs"].as_u64(), Some(8));
     assert_eq!(report["first_try_passes"].as_u64(), Some(7));
     assert_eq!(report["non_fallback_passes"].as_u64(), Some(8));
-    assert_eq!(report["quality_passes"].as_u64(), Some(8));
+    assert_eq!(report["quality_passes"].as_u64(), Some(7));
     assert_eq!(report["fallback_count"].as_u64(), Some(0));
 
     let avg_repairs = report["avg_repairs"].as_f64().expect("avg_repairs f64");
@@ -376,6 +386,26 @@ fn ac5_bench_json_and_table_reports_metrics() {
         assert_eq!(case["fallback_count"].as_u64(), Some(0));
         assert!(case["avg_latency_ms"].as_f64().unwrap() >= 0.0);
         assert!(case["total_latency_ms"].as_u64().is_some());
+        let name = case["name"].as_str().expect("case name");
+        let avg_case_repairs = case["avg_repairs"].as_f64().expect("case avg_repairs");
+        match name {
+            "dungeon-sprite" => {
+                assert_eq!(case["first_try_passes"].as_u64(), Some(1));
+                assert!((avg_case_repairs - 0.5).abs() < 1e-6);
+                assert_eq!(case["quality_passes"].as_u64(), Some(2));
+            }
+            "dungeon-tiles" | "gameboy-sprite" => {
+                assert_eq!(case["first_try_passes"].as_u64(), Some(2));
+                assert!(avg_case_repairs.abs() < 1e-6);
+                assert_eq!(case["quality_passes"].as_u64(), Some(2));
+            }
+            "cozy-sprite" => {
+                assert_eq!(case["first_try_passes"].as_u64(), Some(2));
+                assert!(avg_case_repairs.abs() < 1e-6);
+                assert_eq!(case["quality_passes"].as_u64(), Some(1));
+            }
+            other => panic!("unexpected bench case {other:?}"),
+        }
     }
     assert_eq!(json_server.request_count(), 9);
 

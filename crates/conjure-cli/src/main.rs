@@ -238,6 +238,45 @@ enum AgentSpec<'a> {
 }
 
 impl<'a> AgentSpec<'a> {
+    fn resolve(
+        provider: Option<&'a str>,
+        base_url: Option<&'a str>,
+        model: Option<&'a str>,
+        usage: &str,
+    ) -> Result<Self, ExitCode> {
+        let resolved_provider = match (provider, base_url) {
+            (Some(p), _) => p,
+            (None, Some(_)) => "http",
+            (None, None) => {
+                eprintln!("{usage}");
+                return Err(ExitCode::from(2));
+            }
+        };
+
+        match resolved_provider {
+            "http" => {
+                let (Some(base_url), Some(model)) = (base_url, model) else {
+                    eprintln!("{usage}");
+                    return Err(ExitCode::from(2));
+                };
+                Ok(AgentSpec::Http { base_url, model })
+            }
+            "opencode" => {
+                if base_url.is_some() {
+                    return Err(err("--base-url is not supported with --provider opencode"));
+                }
+                let Some(model) = model else {
+                    eprintln!("{usage}");
+                    return Err(ExitCode::from(2));
+                };
+                Ok(AgentSpec::OpenCode { model })
+            }
+            other => Err(err(&format!(
+                "unknown --provider {other:?} (expected http or opencode)"
+            ))),
+        }
+    }
+
     fn backend(self) -> conjure_inference::Backend {
         match self {
             AgentSpec::Http { base_url, model } => {
@@ -397,38 +436,9 @@ fn run_agent(args: &[String]) -> ExitCode {
         return err("at most 2 --reference files are allowed");
     }
 
-    let resolved_provider = match (provider, base_url) {
-        (Some(p), _) => p,
-        (None, Some(_)) => "http",
-        (None, None) => {
-            eprintln!("{AGENT_USAGE}");
-            return ExitCode::from(2);
-        }
-    };
-
-    let spec = match resolved_provider {
-        "http" => {
-            let (Some(base_url), Some(model)) = (base_url, model) else {
-                eprintln!("{AGENT_USAGE}");
-                return ExitCode::from(2);
-            };
-            AgentSpec::Http { base_url, model }
-        }
-        "opencode" => {
-            if base_url.is_some() {
-                return err("--base-url is not supported with --provider opencode");
-            }
-            let Some(model) = model else {
-                eprintln!("{AGENT_USAGE}");
-                return ExitCode::from(2);
-            };
-            AgentSpec::OpenCode { model }
-        }
-        other => {
-            return err(&format!(
-                "unknown --provider {other:?} (expected http or opencode)"
-            ));
-        }
+    let spec = match AgentSpec::resolve(provider, base_url, model, AGENT_USAGE) {
+        Ok(s) => s,
+        Err(code) => return code,
     };
 
     let mut request = match read_json::<AssetRequest>(request_path) {
@@ -618,38 +628,9 @@ fn run_bench_cmd(args: &[String]) -> ExitCode {
         i += 2;
     }
 
-    let resolved_provider = match (provider, base_url) {
-        (Some(p), _) => p,
-        (None, Some(_)) => "http",
-        (None, None) => {
-            eprintln!("{BENCH_USAGE}");
-            return ExitCode::from(2);
-        }
-    };
-
-    let spec = match resolved_provider {
-        "http" => {
-            let (Some(base_url), Some(model)) = (base_url, model) else {
-                eprintln!("{BENCH_USAGE}");
-                return ExitCode::from(2);
-            };
-            AgentSpec::Http { base_url, model }
-        }
-        "opencode" => {
-            if base_url.is_some() {
-                return err("--base-url is not supported with --provider opencode");
-            }
-            let Some(model) = model else {
-                eprintln!("{BENCH_USAGE}");
-                return ExitCode::from(2);
-            };
-            AgentSpec::OpenCode { model }
-        }
-        other => {
-            return err(&format!(
-                "unknown --provider {other:?} (expected http or opencode)"
-            ));
-        }
+    let spec = match AgentSpec::resolve(provider, base_url, model, BENCH_USAGE) {
+        Ok(s) => s,
+        Err(code) => return code,
     };
 
     let bench_opts = conjure_agent::BenchOpts {
