@@ -14,7 +14,7 @@
 | plan | DONE | `plan DONE 5 tasks 2 waves scale=L` |
 | write-tests | DONE | `write-tests DONE 12 tests e24770b` |
 | implement | DONE | `implement DONE 5 commits + 1 fix` |
-| verify | DONE | `verify PASS round 1` |
+| verify | DONE | `verify PASS round 2` |
 | review | RUNNING | `review FINDINGS round 1: 2 (docs only)` |
 | open-pr | PENDING | |
 
@@ -22,7 +22,7 @@
 | Counter | Value |
 |---|---|
 | plan revisions | 0 |
-| verify rounds / consecutive fails | 1 / 0 |
+| verify rounds / consecutive fails | 2 / 0 |
 | review rounds / consecutive findings | 1 / 1 |
 | CI rounds / consecutive fails | 0 / 0 |
 
