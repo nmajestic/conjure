@@ -67,8 +67,10 @@ conjure generate <request.json> <seed>
 conjure validate <request.json> <assets.json>
 conjure repair <request.json> <assets.json>
 conjure models
-conjure agent <request.json> --base-url <url> --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <text>]
-conjure agent <request.json> --provider opencode --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <text>]
+conjure agent <request.json> --base-url <url> --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <text>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
+conjure agent <request.json> --provider opencode --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <text>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
+conjure bench --base-url <url> --model <id> [--runs <n>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>] [--json]
+conjure bench --provider opencode --model <id> [--runs <n>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>] [--json]
 conjure card-generate <prompt> --base-url <url> --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
 conjure card-generate <prompt> --provider opencode --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
 conjure card-generate <prompt> --provider offline [--palette-size <2-32>] [--tile-size <WxH>]
@@ -88,7 +90,9 @@ exits 1 and prints the report if verification fails. Any other error exits 2.
 Defaults are a horizontal strip at scale 1, and mixed-size sets are refused
 because strips need equal heights and grids need uniform tiles. Identical
 pixels saved under different names keep every name, so `ls` shows one row per
-name.
+name. `bench` runs the 4-case starter-card suite (`dungeon-sprite`,
+`dungeon-tiles`, `gameboy-sprite`, `cozy-sprite`) `--runs` times (default `1`)
+and prints a summary table (or structured JSON with `--json`).
 
 ## Layout
 
