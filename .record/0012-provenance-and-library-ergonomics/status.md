@@ -1,0 +1,32 @@
+# Status: Store generation provenance, sets, natural sorting, library mutations, and export selectors
+
+- **Run:** 0012-provenance-and-library-ergonomics
+- **Branch:** feat/provenance-and-library-ergonomics
+- **Scale:** L
+- **State:** WAITING
+- **Waiting on:** user approval of plan.md
+- **PR:** —
+
+## Stages
+| Stage | State | Last receipt |
+|---|---|---|
+| spec | DONE | `spec DONE feat/provenance-and-library-ergonomics scale=L` |
+| plan | WAITING | `plan DRAFT 5 tasks 2 waves scale=L` |
+| write-tests | PENDING | |
+| implement | PENDING | |
+| verify | PENDING | |
+| review | PENDING | |
+| open-pr | PENDING | |
+
+## Counters
+| Counter | Value |
+|---|---|
+| plan revisions | 0 |
+| verify rounds / consecutive fails | 0 / 0 |
+| review rounds / consecutive findings | 0 / 0 |
+| CI rounds / consecutive fails | 0 / 0 |
+
+## Log
+| Time | Receipt | Next |
+|---|---|---|
+| 2026-12-03T20:36Z | `spec DONE feat/provenance-and-library-ergonomics scale=L` | `plan` |
