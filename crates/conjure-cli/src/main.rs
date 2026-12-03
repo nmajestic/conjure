@@ -20,12 +20,18 @@ usage:
   conjure card-generate <prompt> --provider opencode --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
   conjure card-generate <prompt> --provider offline [--palette-size <2-32>] [--tile-size <WxH>]
   conjure init
-  conjure save <request.json> <assets.json>
+  conjure save <request.json> <assets.json> [--provenance <file.json>] [--prompt <text>] [--model <id>] [--provider <name>] [--repairs-used <u32>] [--parent-hash <hash-or-prefix>] [--spec <file.json>]
   conjure save-card <card.json>
-  conjure ls [--tag <tag>]
-  conjure show <hash-or-prefix>
-  conjure export <hash-or-prefix>... --out <dir>
+  conjure ls [--tag <tag>] [--set <set-name>]
+  conjure show [--meta] <hash-or-prefix>
+  conjure export (<hash-or-prefix>... | --tag <tag> | --set <set-name>) --out <dir> [--layout <strip_horizontal|grid>] [--columns <n>] [--scale <n>]
   conjure tag <hash-or-prefix> <tag>
+  conjure untag <hash-or-prefix> <tag>
+  conjure rename <hash-or-prefix> <new-name>
+  conjure rm <hash-or-prefix>
+  conjure sets
+  conjure set add <set-name> <hash-or-prefix>...
+  conjure set rm <set-name> <hash-or-prefix>...
   conjure gc
   conjure mcp [--root <path>] [--http 127.0.0.1:9711]";
 
@@ -61,6 +67,11 @@ fn main() -> ExitCode {
         "show" => run_show(&args[1..]),
         "export" => run_export(&args[1..]),
         "tag" => run_tag(&args[1..]),
+        "untag" => run_untag(&args[1..]),
+        "rename" => run_rename(&args[1..]),
+        "rm" => run_rm(&args[1..]),
+        "sets" => run_sets(&args[1..]),
+        "set" => run_set(&args[1..]),
         "gc" => run_gc(&args[1..]),
         "mcp" => run_mcp(&args[1..]),
         "help" | "--help" | "-h" => {
@@ -895,22 +906,134 @@ fn run_init(args: &[String]) -> ExitCode {
 }
 
 fn run_save(args: &[String]) -> ExitCode {
-    if args.len() != 2 {
+    let mut positional: Vec<&str> = Vec::new();
+    let mut provenance_path: Option<&str> = None;
+    let mut prompt: Option<String> = None;
+    let mut model: Option<String> = None;
+    let mut provider: Option<String> = None;
+    let mut repairs_used: Option<u32> = None;
+    let mut parent_hash_raw: Option<&str> = None;
+    let mut spec_path: Option<&str> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        let token = args[i].as_str();
+        if !token.starts_with("--") {
+            positional.push(token);
+            i += 1;
+            continue;
+        }
+        let Some(value) = args.get(i + 1) else {
+            return err(&format!("{token} expects a value"));
+        };
+        match token {
+            "--provenance" => {
+                if provenance_path.replace(value.as_str()).is_some() {
+                    return err("duplicate --provenance flag");
+                }
+            }
+            "--prompt" => {
+                if prompt.replace(value.clone()).is_some() {
+                    return err("duplicate --prompt flag");
+                }
+            }
+            "--model" => {
+                if model.replace(value.clone()).is_some() {
+                    return err("duplicate --model flag");
+                }
+            }
+            "--provider" => {
+                if provider.replace(value.clone()).is_some() {
+                    return err("duplicate --provider flag");
+                }
+            }
+            "--repairs-used" => {
+                if repairs_used.is_some() {
+                    return err("duplicate --repairs-used flag");
+                }
+                match value.parse::<u32>() {
+                    Ok(n) => repairs_used = Some(n),
+                    Err(_) => return err("--repairs-used expects a whole number"),
+                }
+            }
+            "--parent-hash" => {
+                if parent_hash_raw.replace(value.as_str()).is_some() {
+                    return err("duplicate --parent-hash flag");
+                }
+            }
+            "--spec" => {
+                if spec_path.replace(value.as_str()).is_some() {
+                    return err("duplicate --spec flag");
+                }
+            }
+            other => return err(&format!("unknown save option {other}")),
+        }
+        i += 2;
+    }
+
+    if positional.len() != 2 {
         return err("save expects <request.json> <assets.json>");
     }
-    let request = match read_json::<AssetRequest>(&args[0]) {
+
+    let request = match read_json::<AssetRequest>(positional[0]) {
         Ok(r) => r,
         Err(e) => return err(&e),
     };
-    let assets = match read_json::<Vec<Asset>>(&args[1]) {
+    let assets = match read_json::<Vec<Asset>>(positional[1]) {
         Ok(a) => a,
         Err(e) => return err(&e),
     };
+
+    let mut provenance = match provenance_path {
+        Some(path) => match read_json::<conjure_store::Provenance>(path) {
+            Ok(p) => p,
+            Err(e) => return err(&e),
+        },
+        None => conjure_store::Provenance::default(),
+    };
+    if let Some(p) = prompt {
+        provenance.prompt = Some(p);
+    }
+    if let Some(m) = model {
+        provenance.model = Some(m);
+    }
+    if let Some(p) = provider {
+        provenance.provider = Some(p);
+    }
+    if let Some(r) = repairs_used {
+        provenance.repairs_used = Some(r);
+    }
+    if let Some(path) = spec_path {
+        let raw = fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"));
+        let raw = match raw {
+            Ok(s) => s,
+            Err(e) => return err(&e),
+        };
+        if let Err(e) = serde_json::from_str::<serde_json::Value>(&raw) {
+            return err(&format!("cannot parse {path}: {e}"));
+        }
+        provenance.spec_json = Some(raw.trim().to_string());
+    }
+
     let store = match find_or_create_store() {
         Ok(s) => s,
         Err(e) => return err(&e),
     };
-    let hashes = match store.save_assets(&request, &assets) {
+
+    if let Some(raw) = parent_hash_raw {
+        if raw.len() == 64 && raw.bytes().all(|b| b.is_ascii_hexdigit()) {
+            provenance.parent_hash = Some(raw.to_ascii_lowercase());
+        } else if (8..64).contains(&raw.len()) && raw.bytes().all(|b| b.is_ascii_hexdigit()) {
+            match store.resolve_asset(raw) {
+                Ok(h) => provenance.parent_hash = Some(h),
+                Err(e) => return err(&e.to_string()),
+            }
+        } else {
+            return err("invalid --parent-hash: expected 8..64 hex characters");
+        }
+    }
+
+    let hashes = match store.save_assets_with_provenance(&request, &assets, &provenance) {
         Ok(h) => h,
         Err(conjure_store::StoreError::Verify(conjure_store::Verification(report))) => {
             if let Err(e) = print_json(&report) {
@@ -935,11 +1058,32 @@ fn run_save(args: &[String]) -> ExitCode {
 }
 
 fn run_ls(args: &[String]) -> ExitCode {
-    let tag = match args.len() {
-        0 => None,
-        2 if args[0] == "--tag" => Some(args[1].clone()),
-        _ => return err("ls expects [--tag <tag>]"),
-    };
+    let mut tag: Option<String> = None;
+    let mut set_name: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--tag" => {
+                let Some(value) = args.get(i + 1) else {
+                    return err("--tag expects a value");
+                };
+                if tag.replace(value.clone()).is_some() {
+                    return err("duplicate --tag flag");
+                }
+                i += 2;
+            }
+            "--set" => {
+                let Some(value) = args.get(i + 1) else {
+                    return err("--set expects a value");
+                };
+                if set_name.replace(value.clone()).is_some() {
+                    return err("duplicate --set flag");
+                }
+                i += 2;
+            }
+            _ => return err("ls expects [--tag <tag>] [--set <set-name>]"),
+        }
+    }
     let store = match open_store() {
         Ok(s) => s,
         Err(e) => return err(&e),
@@ -948,9 +1092,15 @@ fn run_ls(args: &[String]) -> ExitCode {
         Ok(c) => c,
         Err(e) => return err(&e.to_string()),
     };
-    let assets = match store.list_assets(&conjure_store::ListFilter { tag }) {
-        Ok(a) => a,
-        Err(e) => return err(&e.to_string()),
+    let assets = match set_name {
+        Some(ref set) => match store.list_set_assets(set, tag.as_deref()) {
+            Ok(a) => a,
+            Err(e) => return err(&e.to_string()),
+        },
+        None => match store.list_assets(&conjure_store::ListFilter { tag }) {
+            Ok(a) => a,
+            Err(e) => return err(&e.to_string()),
+        },
     };
     println!("cards:");
     for card in &cards {
@@ -983,14 +1133,51 @@ fn run_ls(args: &[String]) -> ExitCode {
 }
 
 fn run_show(args: &[String]) -> ExitCode {
-    if args.len() != 1 {
-        return err("show expects <hash-or-prefix>");
+    let mut meta = false;
+    let mut target: Option<&str> = None;
+    for arg in args {
+        match arg.as_str() {
+            "--meta" => {
+                if meta {
+                    return err("duplicate --meta flag");
+                }
+                meta = true;
+            }
+            s if s.starts_with("--") => return err(&format!("unknown show option {s}")),
+            s => {
+                if target.replace(s).is_some() {
+                    return err("show expects [--meta] <hash-or-prefix>");
+                }
+            }
+        }
     }
+    let Some(target) = target else {
+        return err("show expects [--meta] <hash-or-prefix>");
+    };
     let store = match open_store() {
         Ok(s) => s,
         Err(e) => return err(&e),
     };
-    match store.resolve_card(&args[0]) {
+    if meta {
+        return match store.resolve_asset(target) {
+            Ok(hash) => {
+                let asset_meta = match store.asset_meta(&hash) {
+                    Ok(m) => m,
+                    Err(e) => return err(&e.to_string()),
+                };
+                if let Err(e) = print_json(&asset_meta) {
+                    return err(&e);
+                }
+                ExitCode::SUCCESS
+            }
+            Err(conjure_store::StoreError::NotFound(_)) => match store.resolve_card(target) {
+                Ok(_) => err("show --meta applies to assets, not style cards"),
+                Err(_) => err(&format!("no card or asset matches {target}")),
+            },
+            Err(e) => err(&e.to_string()),
+        };
+    }
+    match store.resolve_card(target) {
         Ok(hash) => {
             let card = match store.load_card(&hash) {
                 Ok(c) => c,
@@ -1001,7 +1188,7 @@ fn run_show(args: &[String]) -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        Err(conjure_store::StoreError::NotFound(_)) => match store.resolve_asset(&args[0]) {
+        Err(conjure_store::StoreError::NotFound(_)) => match store.resolve_asset(target) {
             Ok(hash) => {
                 let asset = match store.load_asset(&hash) {
                     Ok(a) => a,
@@ -1013,7 +1200,7 @@ fn run_show(args: &[String]) -> ExitCode {
                 ExitCode::SUCCESS
             }
             Err(conjure_store::StoreError::NotFound(_)) => {
-                err(&format!("no card or asset matches {}", args[0]))
+                err(&format!("no card or asset matches {target}"))
             }
             Err(e) => err(&e.to_string()),
         },
@@ -1045,29 +1232,55 @@ fn safe_output_stem(file: &str) -> Option<String> {
 }
 
 fn run_export(args: &[String]) -> ExitCode {
-    if args.len() < 3 || args[args.len() - 2] != "--out" {
-        return err("export expects <hash-or-prefix>... --out <dir>");
-    }
-    let rest = &args[..args.len() - 2];
-    let out_dir = std::path::PathBuf::from(&args[args.len() - 1]);
     let mut prefixes: Vec<&str> = Vec::new();
+    let mut out_dir: Option<std::path::PathBuf> = None;
+    let mut tag: Option<&str> = None;
+    let mut set_name: Option<&str> = None;
     let mut layout: Option<&str> = None;
     let mut columns: Option<u32> = None;
     let mut scale: Option<u32> = None;
+
     let mut index = 0;
-    while index < rest.len() {
-        let token = rest[index].as_str();
+    while index < args.len() {
+        let token = args[index].as_str();
         if !token.starts_with("--") {
             prefixes.push(token);
             index += 1;
             continue;
         }
-        let value = rest.get(index + 1);
+        let value = args.get(index + 1);
         match token {
+            "--out" => {
+                let Some(value) = value else {
+                    return err("--out expects a value");
+                };
+                if out_dir.replace(std::path::PathBuf::from(value)).is_some() {
+                    return err("duplicate --out flag");
+                }
+            }
+            "--tag" => {
+                let Some(value) = value else {
+                    return err("--tag expects a value");
+                };
+                if tag.replace(value.as_str()).is_some() {
+                    return err("duplicate --tag flag");
+                }
+            }
+            "--set" => {
+                let Some(value) = value else {
+                    return err("--set expects a value");
+                };
+                if set_name.replace(value.as_str()).is_some() {
+                    return err("duplicate --set flag");
+                }
+            }
             "--layout" => {
                 let Some(value) = value else {
                     return err("--layout expects a value");
                 };
+                if layout.is_some() {
+                    return err("duplicate --layout flag");
+                }
                 match value.as_str() {
                     "strip_horizontal" | "grid" => layout = Some(value.as_str()),
                     other => {
@@ -1081,6 +1294,9 @@ fn run_export(args: &[String]) -> ExitCode {
                 let Some(value) = value else {
                     return err("--columns expects a value");
                 };
+                if columns.is_some() {
+                    return err("duplicate --columns flag");
+                }
                 match value.parse::<u32>() {
                     Ok(n) => columns = Some(n),
                     Err(_) => return err("--columns expects a whole number"),
@@ -1090,6 +1306,9 @@ fn run_export(args: &[String]) -> ExitCode {
                 let Some(value) = value else {
                     return err("--scale expects a value");
                 };
+                if scale.is_some() {
+                    return err("duplicate --scale flag");
+                }
                 match value.parse::<u32>() {
                     Ok(n) => scale = Some(n),
                     Err(_) => return err("--scale expects a whole number"),
@@ -1099,9 +1318,23 @@ fn run_export(args: &[String]) -> ExitCode {
         }
         index += 2;
     }
-    if prefixes.is_empty() {
+
+    let Some(out_dir) = out_dir else {
         return err("export expects <hash-or-prefix>... --out <dir>");
+    };
+
+    let selector_count = usize::from(!prefixes.is_empty())
+        + usize::from(tag.is_some())
+        + usize::from(set_name.is_some());
+    if selector_count == 0 {
+        return err(
+            "export expects <hash-or-prefix>... --out <dir> (or --tag <tag> / --set <set>)",
+        );
     }
+    if selector_count > 1 {
+        return err("export accepts only one of <hash-or-prefix>..., --tag, or --set");
+    }
+
     let layout = match (layout, columns) {
         (Some("grid"), None) => return err("grid layout requires --columns"),
         (Some("grid"), Some(columns)) => conjure_export::SheetLayout::Grid { columns },
@@ -1116,18 +1349,40 @@ fn run_export(args: &[String]) -> ExitCode {
         Ok(s) => s,
         Err(e) => return err(&e),
     };
-    let mut summaries = Vec::with_capacity(prefixes.len());
-    for prefix in prefixes {
-        let hash = match store.resolve_asset(prefix) {
-            Ok(h) => h,
-            Err(e) => return err(&e.to_string()),
-        };
-        let summary = match store.asset_summary(&hash) {
+
+    let summaries = if let Some(tag) = tag {
+        let list = match store.list_tagged_assets_unique(tag) {
             Ok(s) => s,
             Err(e) => return err(&e.to_string()),
         };
-        summaries.push(summary);
-    }
+        if list.is_empty() {
+            return err(&format!("no assets match tag {tag:?}"));
+        }
+        list
+    } else if let Some(set) = set_name {
+        let list = match store.list_set_assets(set, None) {
+            Ok(s) => s,
+            Err(e) => return err(&e.to_string()),
+        };
+        if list.is_empty() {
+            return err(&format!("set {set:?} has no assets"));
+        }
+        list
+    } else {
+        let mut list = Vec::with_capacity(prefixes.len());
+        for prefix in prefixes {
+            let hash = match store.resolve_asset(prefix) {
+                Ok(h) => h,
+                Err(e) => return err(&e.to_string()),
+            };
+            let summary = match store.asset_summary(&hash) {
+                Ok(s) => s,
+                Err(e) => return err(&e.to_string()),
+            };
+            list.push(summary);
+        }
+        list
+    };
     let style_card_hash = summaries[0].style_card_hash.clone();
     if summaries
         .iter()
@@ -1197,6 +1452,129 @@ fn run_tag(args: &[String]) -> ExitCode {
         Err(e) => return err(&e.to_string()),
     };
     match store.tag(&hash, &args[1]) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => err(&e.to_string()),
+    }
+}
+
+fn run_untag(args: &[String]) -> ExitCode {
+    if args.len() != 2 {
+        return err("untag expects <hash-or-prefix> <tag>");
+    }
+    let store = match open_store() {
+        Ok(s) => s,
+        Err(e) => return err(&e),
+    };
+    let hash = match store.resolve_asset(&args[0]) {
+        Ok(h) => h,
+        Err(e) => return err(&e.to_string()),
+    };
+    match store.untag(&hash, &args[1]) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => err(&e.to_string()),
+    }
+}
+
+fn run_rename(args: &[String]) -> ExitCode {
+    if args.len() != 2 {
+        return err("rename expects <hash-or-prefix> <new-name>");
+    }
+    let store = match open_store() {
+        Ok(s) => s,
+        Err(e) => return err(&e),
+    };
+    let hash = match store.resolve_asset(&args[0]) {
+        Ok(h) => h,
+        Err(e) => return err(&e.to_string()),
+    };
+    match store.rename_asset(&hash, &args[1]) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => err(&e.to_string()),
+    }
+}
+
+fn run_rm(args: &[String]) -> ExitCode {
+    if args.len() != 1 {
+        return err("rm expects <hash-or-prefix>");
+    }
+    let store = match open_store() {
+        Ok(s) => s,
+        Err(e) => return err(&e),
+    };
+    let card_res = store.resolve_card(&args[0]);
+    let asset_res = store.resolve_asset(&args[0]);
+    match (card_res, asset_res) {
+        (Ok(_), Ok(_)) => err(&format!(
+            "ambiguous prefix {} matches both a card and an asset",
+            args[0]
+        )),
+        (Err(conjure_store::StoreError::NotFound(_)), Ok(hash)) => {
+            match store.delete_asset(&hash) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => err(&e.to_string()),
+            }
+        }
+        (Ok(hash), Err(conjure_store::StoreError::NotFound(_))) => match store.delete_card(&hash) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => err(&e.to_string()),
+        },
+        (
+            Err(conjure_store::StoreError::NotFound(_)),
+            Err(conjure_store::StoreError::NotFound(_)),
+        ) => err(&format!("no card or asset matches {}", args[0])),
+        (Err(e), _) | (_, Err(e)) => err(&e.to_string()),
+    }
+}
+
+fn run_sets(args: &[String]) -> ExitCode {
+    if !args.is_empty() {
+        return err("sets expects no arguments");
+    }
+    let store = match open_store() {
+        Ok(s) => s,
+        Err(e) => return err(&e),
+    };
+    let sets = match store.list_sets() {
+        Ok(s) => s,
+        Err(e) => return err(&e.to_string()),
+    };
+    println!("sets:");
+    for set in &sets {
+        println!("  {} {}", set.name, set.asset_count);
+    }
+    ExitCode::SUCCESS
+}
+
+fn run_set(args: &[String]) -> ExitCode {
+    if args.len() < 3 {
+        return err(
+            "set expects `add <set-name> <hash-or-prefix>...` or `rm <set-name> <hash-or-prefix>...`",
+        );
+    }
+    let subcmd = args[0].as_str();
+    if subcmd != "add" && subcmd != "rm" {
+        return err(
+            "set expects `add <set-name> <hash-or-prefix>...` or `rm <set-name> <hash-or-prefix>...`",
+        );
+    }
+    let set_name = &args[1];
+    let store = match open_store() {
+        Ok(s) => s,
+        Err(e) => return err(&e),
+    };
+    let mut hashes = Vec::with_capacity(args.len() - 2);
+    for prefix in &args[2..] {
+        match store.resolve_asset(prefix) {
+            Ok(h) => hashes.push(h),
+            Err(e) => return err(&e.to_string()),
+        }
+    }
+    let res = if subcmd == "add" {
+        store.set_add(set_name, &hashes)
+    } else {
+        store.set_remove(set_name, &hashes)
+    };
+    match res {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => err(&e.to_string()),
     }
