@@ -11,8 +11,8 @@
 | Stage | State | Last receipt |
 |---|---|---|
 | spec | DONE | `spec DONE feat/structured-gen-critique-and-bench scale=M` |
-| plan | RUNNING | |
-| write-tests | PENDING | |
+| plan | DONE | `plan DONE 4 tasks 3 waves scale=M` |
+| write-tests | RUNNING | |
 | implement | PENDING | |
 | verify | PENDING | |
 | review | PENDING | |
