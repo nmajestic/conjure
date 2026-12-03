@@ -35,3 +35,7 @@ n/a
 ## Approved test changes
 | Date | Test | Change | Why | Commit |
 |---|---|---|---|---|
+| 2026-12-03 | `crates/conjure-store/tests/provenance_and_ergonomics.rs` (`ac2_and_ac3`, `e6`) | Keep pixel indices within `0..=2` and use exact legacy `style_cards(id)` + `saved_at` schema | Fix out-of-bounds palette indices and legacy schema mismatch in test fixture | `b3260c6` |
+| 2026-12-03 | `crates/conjure-agent/tests/spec_json_provenance.rs` (`ac1`) | Remove bogus `w`/`h` assertions on `CompactSpec::Sprite` and fix `/chat/completions` mock path | `CompactSpec::Sprite` only serializes `type` and `rows` | `b3260c6` |
+| 2026-12-03 | `crates/conjure-cli/tests/provenance_sets_and_export.rs` (`ac1`–`ac6`, `e1`–`e5`) | Use 6-digit hex, positional `save` + `tag`, `ls` after `assets:`, `tile.json` manifest, `strip_horizontal`, and `2x4`/`4x2` shared-blob assets | Align test fixtures with existing CLI & export contracts | `b3260c6` |
+| 2026-12-03 | `crates/conjure-mcp/tests/sets_and_export_selectors.rs` (`ac2_ac3`, `ac6`) | Read `conjure_list` `["assets"]` array and decode exported PNG pixels | Align test with `ListOutput` shape and verify PNG pixel order | `b3260c6` |
