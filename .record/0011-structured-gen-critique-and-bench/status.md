@@ -12,8 +12,8 @@
 |---|---|---|
 | spec | DONE | `spec DONE feat/structured-gen-critique-and-bench scale=M` |
 | plan | DONE | `plan DONE 4 tasks 3 waves scale=M` |
-| write-tests | RUNNING | |
-| implement | PENDING | |
+| write-tests | DONE | `write-tests DONE 12 tests 381413f` |
+| implement | RUNNING | |
 | verify | PENDING | |
 | review | PENDING | |
 | open-pr | PENDING | |
