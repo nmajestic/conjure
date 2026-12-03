@@ -205,9 +205,10 @@ pub async fn generate_with_context(
         if report.passed {
             let mut final_assets = assets;
             if opts.critique {
+                let critique_prompt = critique_user_prompt(request, &final_assets)?;
                 emit(opts, GenEvent::CritiqueTurn);
                 messages.push(Message::assistant(reply));
-                messages.push(Message::user(critique_user_prompt(request, &final_assets)));
+                messages.push(Message::user(critique_prompt));
                 let critique_reply = backend.chat_with_opts(&messages, &c_opts).await?;
                 let approved = parse_json::<serde_json::Value>(&critique_reply)
                     .ok()

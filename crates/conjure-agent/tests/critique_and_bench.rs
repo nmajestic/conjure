@@ -62,15 +62,29 @@ fn rows_to_pixels(rows: &[&str]) -> Vec<u8> {
         .collect()
 }
 
+fn is_critique_turn(raw_body: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(raw_body)
+        .ok()
+        .and_then(|v| v["messages"].as_array().map(|arr| arr.len() >= 4))
+        .unwrap_or(false)
+}
+
 fn extract_prompt_text(raw_body: &str) -> String {
     let v: serde_json::Value = serde_json::from_str(raw_body).expect("valid request JSON");
-    v["messages"]
+    let last = v["messages"]
         .as_array()
         .expect("messages array")
-        .iter()
-        .filter_map(|m| m["content"].as_str())
-        .collect::<Vec<_>>()
-        .join("\n")
+        .last()
+        .expect("non-empty messages array");
+    assert_eq!(
+        last["role"].as_str(),
+        Some("user"),
+        "final message in critique turn must have role 'user', got: {last}"
+    );
+    last["content"]
+        .as_str()
+        .expect("final message content must be a string")
+        .to_string()
 }
 
 fn assert_palette_legend_present(prompt_text: &str, req: &AssetRequest) {
@@ -136,7 +150,7 @@ async fn ac1_and_ac3_structured_opts_and_critique_revision() {
                 .path("/chat/completions")
                 .is_true(move |req| {
                     let s = String::from_utf8_lossy(req.body().as_ref()).into_owned();
-                    if s.contains("01233210") {
+                    if is_critique_turn(&s) {
                         return false;
                     }
                     for (k, v) in req.headers().iter() {
@@ -164,7 +178,7 @@ async fn ac1_and_ac3_structured_opts_and_critique_revision() {
                 .path("/chat/completions")
                 .is_true(move |req| {
                     let s = String::from_utf8_lossy(req.body().as_ref()).into_owned();
-                    if s.contains("01233210") {
+                    if is_critique_turn(&s) {
                         bodies.lock().expect("lock").push(s);
                         true
                     } else {
@@ -277,7 +291,7 @@ async fn ac4_critique_approved_invalid_kept_and_skipped_on_fallback() {
         let mock_t1 = server
             .mock_async(move |when, then| {
                 when.method(POST).path("/chat/completions").is_true(|req| {
-                    !String::from_utf8_lossy(req.body().as_ref()).contains("01233210")
+                    !is_critique_turn(&String::from_utf8_lossy(req.body().as_ref()))
                 });
                 then.status(200)
                     .header("content-type", "application/json")
@@ -286,9 +300,9 @@ async fn ac4_critique_approved_invalid_kept_and_skipped_on_fallback() {
             .await;
         let mock_crit = server
             .mock_async(|when, then| {
-                when.method(POST).path("/chat/completions").is_true(|req| {
-                    String::from_utf8_lossy(req.body().as_ref()).contains("01233210")
-                });
+                when.method(POST)
+                    .path("/chat/completions")
+                    .is_true(|req| is_critique_turn(&String::from_utf8_lossy(req.body().as_ref())));
                 then.status(200)
                     .header("content-type", "application/json")
                     .json_body(chat_completion_body(r#"{"approved": true}"#));
@@ -333,7 +347,7 @@ async fn ac4_critique_approved_invalid_kept_and_skipped_on_fallback() {
         let mock_t1 = server
             .mock_async(move |when, then| {
                 when.method(POST).path("/chat/completions").is_true(|req| {
-                    !String::from_utf8_lossy(req.body().as_ref()).contains("01233210")
+                    !is_critique_turn(&String::from_utf8_lossy(req.body().as_ref()))
                 });
                 then.status(200)
                     .header("content-type", "application/json")
@@ -342,9 +356,9 @@ async fn ac4_critique_approved_invalid_kept_and_skipped_on_fallback() {
             .await;
         let mock_crit = server
             .mock_async(|when, then| {
-                when.method(POST).path("/chat/completions").is_true(|req| {
-                    String::from_utf8_lossy(req.body().as_ref()).contains("01233210")
-                });
+                when.method(POST)
+                    .path("/chat/completions")
+                    .is_true(|req| is_critique_turn(&String::from_utf8_lossy(req.body().as_ref())));
                 then.status(200)
                     .header("content-type", "application/json")
                     .json_body(chat_completion_body("not valid json {{{"));
@@ -388,7 +402,7 @@ async fn ac4_critique_approved_invalid_kept_and_skipped_on_fallback() {
         let mock_t1 = server
             .mock_async(move |when, then| {
                 when.method(POST).path("/chat/completions").is_true(|req| {
-                    !String::from_utf8_lossy(req.body().as_ref()).contains("01233210")
+                    !is_critique_turn(&String::from_utf8_lossy(req.body().as_ref()))
                 });
                 then.status(200)
                     .header("content-type", "application/json")
@@ -398,9 +412,9 @@ async fn ac4_critique_approved_invalid_kept_and_skipped_on_fallback() {
         let wrong_dim_json = r#"{"type":"sprite","rows":["1111","1221","1221","1111"]}"#;
         let mock_crit = server
             .mock_async(move |when, then| {
-                when.method(POST).path("/chat/completions").is_true(|req| {
-                    String::from_utf8_lossy(req.body().as_ref()).contains("01233210")
-                });
+                when.method(POST)
+                    .path("/chat/completions")
+                    .is_true(|req| is_critique_turn(&String::from_utf8_lossy(req.body().as_ref())));
                 then.status(200)
                     .header("content-type", "application/json")
                     .json_body(chat_completion_body(wrong_dim_json));
@@ -522,7 +536,7 @@ async fn e3_critique_multitile_tileset_renders_both_grids_and_accepts_revision_a
         let mock_t1 = server
             .mock_async(move |when, then| {
                 when.method(POST).path("/chat/completions").is_true(|req| {
-                    !String::from_utf8_lossy(req.body().as_ref()).contains("11222211")
+                    !is_critique_turn(&String::from_utf8_lossy(req.body().as_ref()))
                 });
                 then.status(200)
                     .header("content-type", "application/json")
@@ -538,7 +552,7 @@ async fn e3_critique_multitile_tileset_renders_both_grids_and_accepts_revision_a
                     .path("/chat/completions")
                     .is_true(move |req| {
                         let s = String::from_utf8_lossy(req.body().as_ref()).into_owned();
-                        if s.contains("11222211") {
+                        if is_critique_turn(&s) {
                             bodies.lock().expect("lock").push(s);
                             true
                         } else {
@@ -610,7 +624,7 @@ async fn e3_critique_multitile_tileset_renders_both_grids_and_accepts_revision_a
         let mock_t1 = server
             .mock_async(move |when, then| {
                 when.method(POST).path("/chat/completions").is_true(|req| {
-                    !String::from_utf8_lossy(req.body().as_ref()).contains("11222211")
+                    !is_critique_turn(&String::from_utf8_lossy(req.body().as_ref()))
                 });
                 then.status(200)
                     .header("content-type", "application/json")
@@ -619,9 +633,9 @@ async fn e3_critique_multitile_tileset_renders_both_grids_and_accepts_revision_a
             .await;
         let mock_crit = server
             .mock_async(|when, then| {
-                when.method(POST).path("/chat/completions").is_true(|req| {
-                    String::from_utf8_lossy(req.body().as_ref()).contains("11222211")
-                });
+                when.method(POST)
+                    .path("/chat/completions")
+                    .is_true(|req| is_critique_turn(&String::from_utf8_lossy(req.body().as_ref())));
                 then.status(200)
                     .header("content-type", "application/json")
                     .json_body(chat_completion_body(r#"{"approved": true}"#));
@@ -687,7 +701,7 @@ async fn e4_critique_with_check_quality_rejects_all_transparent_revision() {
         .mock_async(move |when, then| {
             when.method(POST)
                 .path("/chat/completions")
-                .is_true(|req| !String::from_utf8_lossy(req.body().as_ref()).contains("01233210"));
+                .is_true(|req| !is_critique_turn(&String::from_utf8_lossy(req.body().as_ref())));
             then.status(200)
                 .header("content-type", "application/json")
                 .json_body(chat_completion_body(&initial_json));
@@ -698,7 +712,7 @@ async fn e4_critique_with_check_quality_rejects_all_transparent_revision() {
         .mock_async(move |when, then| {
             when.method(POST)
                 .path("/chat/completions")
-                .is_true(|req| String::from_utf8_lossy(req.body().as_ref()).contains("01233210"));
+                .is_true(|req| is_critique_turn(&String::from_utf8_lossy(req.body().as_ref())));
             then.status(200)
                 .header("content-type", "application/json")
                 .json_body(chat_completion_body(&all_transparent_json));
