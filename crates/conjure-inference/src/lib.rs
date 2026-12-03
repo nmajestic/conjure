@@ -27,7 +27,9 @@ impl Backend {
         messages: &[Message],
         opts: &ChatOpts,
     ) -> Result<String, String> {
-        let _ = (messages, opts);
-        todo!("not implemented")
+        match self {
+            Backend::Http(client) => client.chat_with_opts(messages, opts).await,
+            Backend::OpenCode(cli) => cli.chat(messages).await,
+        }
     }
 }
