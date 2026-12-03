@@ -90,10 +90,47 @@ pub(crate) fn refine_user_prompt(instruction: &str) -> String {
     )
 }
 
-#[allow(dead_code)]
 pub(crate) fn critique_user_prompt(request: &AssetRequest, assets: &[Asset]) -> String {
-    let _ = (request, assets);
-    todo!("not implemented")
+    let mut prompt = String::new();
+    prompt.push_str(
+        "review the rendered pixel grid(s) you just produced against the request, style tokens, silhouette readability, and proportions.\n\n",
+    );
+
+    prompt.push_str("palette legend:\n");
+    for (i, color) in request.style_card.palette.iter().enumerate() {
+        prompt.push_str(&format!(
+            "{} = {} ({})\n",
+            index_to_char(i as u8),
+            color.name,
+            color.hex
+        ));
+    }
+    prompt.push('\n');
+
+    match request.kind {
+        AssetKind::Sprite { .. } => {
+            if let Some(asset) = assets.first() {
+                let rows = conjure_core::asset_to_rows(asset).unwrap_or_default();
+                prompt.push_str("Sprite:\n");
+                prompt.push_str(&rows.join("\n"));
+                prompt.push_str("\n\n");
+            }
+        }
+        AssetKind::Tileset { .. } => {
+            for (idx, asset) in assets.iter().enumerate() {
+                let rows = conjure_core::asset_to_rows(asset).unwrap_or_default();
+                prompt.push_str(&format!("Tile {idx}:\n"));
+                prompt.push_str(&rows.join("\n"));
+                prompt.push_str("\n\n");
+            }
+        }
+    }
+
+    prompt.push_str(
+        "if the asset looks good as-is, respond with ONLY {\"approved\": true}. \
+         otherwise, respond with ONLY an improved CompactSpec JSON object matching the required schema (no code fences, no commentary).",
+    );
+    prompt
 }
 
 pub(crate) fn user_prompt(request: &AssetRequest) -> String {

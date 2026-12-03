@@ -1,7 +1,9 @@
 use conjure_core::{Asset, AssetRequest, CompactSpec};
-use conjure_inference::Message;
+use conjure_inference::{ChatOpts, Message, ResponseFormat};
 
-use crate::prompt::{refine_user_prompt, system_prompt_with_exemplars, user_prompt};
+use crate::prompt::{
+    critique_user_prompt, refine_user_prompt, system_prompt_with_exemplars, user_prompt,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GenEvent {
@@ -61,6 +63,14 @@ impl Default for GenOpts {
 pub(crate) fn emit(opts: &GenOpts, event: GenEvent) {
     if let Some(observer) = &opts.on_event {
         observer(&event);
+    }
+}
+
+pub(crate) fn chat_opts(opts: &GenOpts) -> ChatOpts {
+    ChatOpts {
+        response_format: opts.json_mode.then_some(ResponseFormat::JsonObject),
+        temperature: opts.temperature,
+        seed: opts.seed,
     }
 }
 
@@ -153,6 +163,7 @@ pub async fn generate_with_context(
         messages.push(Message::user(refine_user_prompt(instruction)));
     }
 
+    let c_opts = chat_opts(opts);
     let mut last_assets: Option<Vec<Asset>> = None;
 
     for attempt in 0..=opts.max_repairs {
@@ -160,7 +171,7 @@ pub async fn generate_with_context(
             emit(opts, GenEvent::RepairTurn { turn: attempt });
         }
         emit(opts, GenEvent::ModelCall);
-        let reply = backend.chat(&messages).await?;
+        let reply = backend.chat_with_opts(&messages, &c_opts).await?;
 
         let spec = match parse_spec(&reply) {
             Ok(spec) => spec,
@@ -192,9 +203,40 @@ pub async fn generate_with_context(
             conjure_core::verify_request(request, &assets)
         };
         if report.passed {
+            let mut final_assets = assets;
+            if opts.critique {
+                emit(opts, GenEvent::CritiqueTurn);
+                messages.push(Message::assistant(reply));
+                messages.push(Message::user(critique_user_prompt(request, &final_assets)));
+                let critique_reply = backend.chat_with_opts(&messages, &c_opts).await?;
+                let approved = parse_json::<serde_json::Value>(&critique_reply)
+                    .ok()
+                    .and_then(|val| val.get("approved").and_then(serde_json::Value::as_bool))
+                    == Some(true);
+                if approved {
+                    emit(opts, GenEvent::CritiqueApproved);
+                } else {
+                    let revised = parse_spec(&critique_reply)
+                        .and_then(|revised_spec| conjure_core::expand(request, &revised_spec))
+                        .ok()
+                        .filter(|revised_assets| {
+                            if opts.check_quality {
+                                conjure_core::verify_quality(request, revised_assets).passed
+                            } else {
+                                conjure_core::verify_request(request, revised_assets).passed
+                            }
+                        });
+                    if let Some(revised_assets) = revised {
+                        final_assets = revised_assets;
+                        emit(opts, GenEvent::CritiqueRevised);
+                    } else {
+                        emit(opts, GenEvent::CritiqueKept);
+                    }
+                }
+            }
             emit(opts, GenEvent::Passed);
             return Ok(GenResult {
-                assets,
+                assets: final_assets,
                 repairs_used: attempt,
                 used_fallback: false,
             });

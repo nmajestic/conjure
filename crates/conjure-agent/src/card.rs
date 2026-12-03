@@ -1,7 +1,7 @@
 use conjure_core::{StyleCard, StyleCardRequest};
 use conjure_inference::Message;
 
-use crate::r#gen::{GenEvent, GenOpts, emit, parse_json};
+use crate::r#gen::{GenEvent, GenOpts, chat_opts, emit, parse_json};
 use crate::prompt::{card_system_prompt, card_user_prompt};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +21,7 @@ pub async fn generate_card(
         Message::system(card_system_prompt(request)),
         Message::user(card_user_prompt(request)),
     ];
+    let c_opts = chat_opts(opts);
     let mut last_err = String::from("no response");
 
     for attempt in 0..=opts.max_repairs {
@@ -28,7 +29,7 @@ pub async fn generate_card(
             emit(opts, GenEvent::RepairTurn { turn: attempt });
         }
         emit(opts, GenEvent::ModelCall);
-        let reply = backend.chat(&messages).await?;
+        let reply = backend.chat_with_opts(&messages, &c_opts).await?;
 
         let card = match parse_json::<StyleCard>(&reply) {
             Ok(card) => card,

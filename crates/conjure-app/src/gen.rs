@@ -589,6 +589,10 @@ mod tests {
             event_line(&GenEvent::RepairTurn { turn: 1 }),
             "repair turn 1"
         );
+        assert_eq!(event_line(&GenEvent::CritiqueTurn), "critique turn");
+        assert_eq!(event_line(&GenEvent::CritiqueApproved), "critique approved");
+        assert_eq!(event_line(&GenEvent::CritiqueRevised), "critique revised");
+        assert_eq!(event_line(&GenEvent::CritiqueKept), "critique kept");
         assert_eq!(event_line(&GenEvent::FallbackEngaged), "fallback engaged");
         assert_eq!(event_line(&GenEvent::Passed), "passed");
     }
