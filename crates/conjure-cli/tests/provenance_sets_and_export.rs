@@ -69,19 +69,19 @@ fn make_card(id: &str, seed_byte: u8) -> StyleCard {
         palette: vec![
             PaletteColor {
                 name: "transparent".to_string(),
-                hex: "#00000000".to_string(),
+                hex: "#000000".to_string(),
             },
             PaletteColor {
                 name: "primary".to_string(),
-                hex: format!("#{seed_byte:02x}2030ff"),
+                hex: format!("#{seed_byte:02x}2030"),
             },
             PaletteColor {
                 name: "secondary".to_string(),
-                hex: format!("#40{seed_byte:02x}80ff"),
+                hex: format!("#40{seed_byte:02x}80"),
             },
             PaletteColor {
                 name: "highlight".to_string(),
-                hex: format!("#c8d2{seed_byte:02x}ff"),
+                hex: format!("#c8d2{seed_byte:02x}"),
             },
         ],
         grid: Grid {
@@ -90,7 +90,7 @@ fn make_card(id: &str, seed_byte: u8) -> StyleCard {
         },
         style: Style {
             outline: Outline::None,
-            outline_color: "#000000ff".to_string(),
+            outline_color: "#000000".to_string(),
             shading: Shading::Flat,
             proportions: "chibi".to_string(),
             era: "16bit".to_string(),
@@ -124,6 +124,29 @@ fn save_card(dir: &Path, filename: &str, card: &StyleCard) -> String {
     v["card_hash"].as_str().expect("card hash").to_string()
 }
 
+fn make_unique_asset(card: &StyleCard, id: u8) -> Asset {
+    Asset {
+        style_card_id: card.id.clone(),
+        width: 2,
+        height: 2,
+        pixels: vec![1, (id % 3) + 1, ((id / 3) % 3) + 1, ((id / 9) % 3) + 1],
+    }
+}
+
+fn tag_asset(dir: &Path, hash: &str, tag: &str) {
+    let out = run(dir, &["tag", &hash[..12], tag]);
+    assert_eq!(code(&out), 0, "tag failed: {}", stderr(&out));
+}
+
+fn ls_asset_names(ls_stdout: &str) -> Vec<&str> {
+    ls_stdout
+        .lines()
+        .skip_while(|line| line.trim() != "assets:")
+        .skip(1)
+        .filter_map(|line| line.split_whitespace().next())
+        .collect()
+}
+
 fn save_assets(
     dir: &Path,
     req_file: &str,
@@ -136,20 +159,18 @@ fn save_assets(
     let assets_path = write_json(dir, assets_file, assets);
     let mut args = vec![
         "save",
-        "--request",
         req_path.to_str().unwrap(),
-        "--assets",
         assets_path.to_str().unwrap(),
     ];
     args.extend_from_slice(extra_args);
     let out = run(dir, &args);
     assert_eq!(code(&out), 0, "save assets failed: {}", stderr(&out));
     let v: Value = serde_json::from_str(&stdout(&out)).expect("parse save assets json");
-    v["assets"]
+    v["asset_hashes"]
         .as_array()
-        .expect("assets array")
+        .expect("asset_hashes array")
         .iter()
-        .map(|entry| entry["hash"].as_str().expect("asset hash").to_string())
+        .map(|entry| entry.as_str().expect("asset hash").to_string())
         .collect()
 }
 
@@ -238,10 +259,9 @@ fn ac1_cli_save_provenance_and_show_vs_show_meta() {
             &parent_hex,
             "--spec",
             spec_file.to_str().unwrap(),
-            "--tag",
-            "gear",
         ],
     );
+    tag_asset(&prov_proj.0, &prov_hashes[0], "gear");
 
     assert_eq!(
         bare_hashes[0], prov_hashes[0],
@@ -315,7 +335,7 @@ fn ac2_ac3_ac4_ac5_cli_ls_sets_untag_rename_rm() {
     .iter()
     .enumerate()
     {
-        let a = make_asset(&card_c, (idx as u8 % 3) + 1);
+        let a = make_unique_asset(&card_c, idx as u8);
         let req = simple_request(name, sprite_kind(), &card_c);
         save_assets(
             &proj.0,
@@ -330,10 +350,7 @@ fn ac2_ac3_ac4_ac5_cli_ls_sets_untag_rename_rm() {
     let ls_out = run(&proj.0, &["ls"]);
     assert_eq!(code(&ls_out), 0, "ls failed: {}", stderr(&ls_out));
     let ls_text = stdout(&ls_out);
-    let listed_names: Vec<&str> = ls_text
-        .lines()
-        .filter_map(|line| line.split_whitespace().nth(2))
-        .collect();
+    let listed_names = ls_asset_names(&ls_text);
     assert_eq!(
         listed_names,
         vec![
@@ -343,9 +360,9 @@ fn ac2_ac3_ac4_ac5_cli_ls_sets_untag_rename_rm() {
 
     // AC-3: Tileset auto-set + manual set add/rm + ls --set.
     let dungeon_tiles = vec![
-        make_asset(&card_c, 1),
-        make_asset(&card_c, 2),
-        make_asset(&card_c, 3),
+        make_unique_asset(&card_c, 10),
+        make_unique_asset(&card_c, 11),
+        make_unique_asset(&card_c, 12),
     ];
     let dungeon_req = simple_request("dungeon", tileset_kind(3), &card_c);
     save_assets(
@@ -362,7 +379,7 @@ fn ac2_ac3_ac4_ac5_cli_ls_sets_untag_rename_rm() {
         "hero_req.json",
         "hero_assets.json",
         &simple_request("hero", sprite_kind(), &card_c),
-        &[make_asset(&card_c, 2)],
+        &[make_unique_asset(&card_c, 13)],
         &[],
     )[0]
     .clone();
@@ -371,14 +388,14 @@ fn ac2_ac3_ac4_ac5_cli_ls_sets_untag_rename_rm() {
         "slime_req.json",
         "slime_assets.json",
         &simple_request("slime", sprite_kind(), &card_c),
-        &[make_asset(&card_c, 3)],
+        &[make_unique_asset(&card_c, 14)],
         &[],
     )[0]
     .clone();
 
     let sets_out = run(&proj.0, &["sets"]);
     assert_eq!(code(&sets_out), 0, "sets failed: {}", stderr(&sets_out));
-    assert!(stdout(&sets_out).contains("dungeon\t3"));
+    assert!(stdout(&sets_out).contains("dungeon 3"));
 
     let add_pack = run(
         &proj.0,
@@ -394,10 +411,7 @@ fn ac2_ac3_ac4_ac5_cli_ls_sets_untag_rename_rm() {
         stderr(&ls_pack)
     );
     let ls_pack_text = stdout(&ls_pack);
-    let pack_names: Vec<&str> = ls_pack_text
-        .lines()
-        .filter_map(|line| line.split_whitespace().nth(2))
-        .collect();
+    let pack_names = ls_asset_names(&ls_pack_text);
     assert_eq!(pack_names, vec!["hero", "slime"]);
 
     let rm_pack = run(&proj.0, &["set", "rm", "pack", &hero_hash[..12]]);
@@ -405,10 +419,7 @@ fn ac2_ac3_ac4_ac5_cli_ls_sets_untag_rename_rm() {
     let ls_pack_after = run(&proj.0, &["ls", "--set", "pack"]);
     assert_eq!(code(&ls_pack_after), 0);
     let ls_pack_after_text = stdout(&ls_pack_after);
-    let pack_after_names: Vec<&str> = ls_pack_after_text
-        .lines()
-        .filter_map(|line| line.split_whitespace().nth(2))
-        .collect();
+    let pack_after_names = ls_asset_names(&ls_pack_after_text);
     assert_eq!(pack_after_names, vec!["slime"]);
 
     // AC-4: untag (present & missing) + rename (preserves hash, removes old name).
@@ -417,10 +428,12 @@ fn ac2_ac3_ac4_ac5_cli_ls_sets_untag_rename_rm() {
         "old_req.json",
         "old_assets.json",
         &simple_request("old_name", sprite_kind(), &card_c),
-        &[make_asset(&card_c, 1)],
-        &["--tag", "hero", "--tag", "ui"],
+        &[make_unique_asset(&card_c, 15)],
+        &[],
     )[0]
     .clone();
+    tag_asset(&proj.0, &tagged_hash, "hero");
+    tag_asset(&proj.0, &tagged_hash, "ui");
 
     assert_eq!(code(&run(&proj.0, &["untag", &tagged_hash[..12], "ui"])), 0);
     assert_eq!(
@@ -444,21 +457,49 @@ fn ac2_ac3_ac4_ac5_cli_ls_sets_untag_rename_rm() {
 
     // AC-5: rm on shared-blob asset keeps sibling + blob for gc; rm on referenced card fails (2);
     // rm on unreferenced card succeeds (0).
+    let shared_pixels = vec![0, 1, 2, 3, 3, 2, 1, 0];
+    let a1_req = simple_request(
+        "shared_a1",
+        AssetKind::Sprite {
+            size: Dimensions { w: 2, h: 4 },
+        },
+        &card_c,
+    );
+    let a2_req = simple_request(
+        "shared_a2",
+        AssetKind::Sprite {
+            size: Dimensions { w: 4, h: 2 },
+        },
+        &card_c,
+    );
+    let a1_asset = Asset {
+        style_card_id: card_c.id.clone(),
+        width: 2,
+        height: 4,
+        pixels: shared_pixels.clone(),
+    };
+    let a2_asset = Asset {
+        style_card_id: card_c.id.clone(),
+        width: 4,
+        height: 2,
+        pixels: shared_pixels,
+    };
     let a1_hash = save_assets(
         &proj.0,
         "a1_req.json",
         "a1_assets.json",
-        &simple_request("shared_a1", sprite_kind(), &card_c),
-        &[make_asset(&card_c, 2)],
-        &["--tag", "temp"],
+        &a1_req,
+        &[a1_asset],
+        &[],
     )[0]
     .clone();
+    tag_asset(&proj.0, &a1_hash, "temp");
     let a2_hash = save_assets(
         &proj.0,
         "a2_req.json",
         "a2_assets.json",
-        &simple_request("shared_a2", sprite_kind(), &card_c),
-        &[make_asset(&card_c, 2)],
+        &a2_req,
+        &[a2_asset],
         &[],
     )[0]
     .clone();
@@ -490,18 +531,20 @@ fn ac6_cli_export_tag_set_and_flexible_out() {
         "a10.json",
         &simple_request("tile#10", sprite_kind(), &card),
         &[tile10],
-        &["--tag", "batch"],
+        &[],
     )[0]
     .clone();
+    tag_asset(&proj.0, &h10, "batch");
     let h2 = save_assets(
         &proj.0,
         "r2.json",
         "a2.json",
         &simple_request("tile#2", sprite_kind(), &card),
         &[tile2],
-        &["--tag", "batch"],
+        &[],
     )[0]
     .clone();
+    tag_asset(&proj.0, &h2, "batch");
 
     assert_eq!(
         code(&run(
@@ -524,7 +567,7 @@ fn ac6_cli_export_tag_set_and_flexible_out() {
         stderr(&out_tag)
     );
     let manifest1: Manifest =
-        serde_json::from_str(&fs::read_to_string(dir1.join("manifest.json")).unwrap()).unwrap();
+        serde_json::from_str(&fs::read_to_string(dir1.join("tile.json")).unwrap()).unwrap();
     let names1: Vec<&str> = manifest1.frames.iter().map(|f| f.name.as_str()).collect();
     assert_eq!(names1, vec!["tile#2", "tile#10"]);
     let png1 = fs::read(dir1.join(&manifest1.image.file)).unwrap();
@@ -546,7 +589,7 @@ fn ac6_cli_export_tag_set_and_flexible_out() {
         stderr(&out_set)
     );
     let manifest2: Manifest =
-        serde_json::from_str(&fs::read_to_string(dir2.join("manifest.json")).unwrap()).unwrap();
+        serde_json::from_str(&fs::read_to_string(dir2.join("tile.json")).unwrap()).unwrap();
     let names2: Vec<&str> = manifest2.frames.iter().map(|f| f.name.as_str()).collect();
     assert_eq!(names2, vec!["tile#10", "tile#2"]);
     let png2 = fs::read(dir2.join(&manifest2.image.file)).unwrap();
@@ -562,7 +605,7 @@ fn ac6_cli_export_tag_set_and_flexible_out() {
         &[
             "export",
             "--layout",
-            "strip",
+            "strip_horizontal",
             "--out",
             dir3.to_str().unwrap(),
             &h10[..12],
@@ -575,7 +618,7 @@ fn ac6_cli_export_tag_set_and_flexible_out() {
         "export --out in middle failed: {}",
         stderr(&out_mid)
     );
-    assert!(dir3.join("manifest.json").exists());
+    assert!(dir3.join("tile.json").exists());
 }
 
 #[test]
@@ -592,18 +635,20 @@ fn e1_e2_e3_e5_cli_invalid_selectors_names_and_prefixes() {
         "aa.json",
         &simple_request("alpha", sprite_kind(), &card_a),
         &[make_asset(&card_a, 1)],
-        &["--tag", "mixed"],
+        &[],
     )[0]
     .clone();
+    tag_asset(&proj.0, &ha, "mixed");
     let hb = save_assets(
         &proj.0,
         "rb.json",
         "ab.json",
         &simple_request("beta", sprite_kind(), &card_b),
         &[make_asset(&card_b, 1)],
-        &["--tag", "mixed"],
+        &[],
     )[0]
     .clone();
+    tag_asset(&proj.0, &hb, "mixed");
 
     assert_eq!(
         code(&run(

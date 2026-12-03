@@ -131,9 +131,9 @@ async fn ac2_ac3_mcp_list_natural_order_and_set_filter() {
     assert_eq!(list_all.is_error, Some(false), "{}", first_text(&list_all));
     let all_json: serde_json::Value =
         serde_json::from_str(&first_text(&list_all)).expect("valid json");
-    let all_names: Vec<&str> = all_json
+    let all_names: Vec<&str> = all_json["assets"]
         .as_array()
-        .expect("array")
+        .expect("assets array")
         .iter()
         .map(|v| v["name"].as_str().expect("name"))
         .collect();
@@ -154,9 +154,9 @@ async fn ac2_ac3_mcp_list_natural_order_and_set_filter() {
     );
     let pack_json: serde_json::Value =
         serde_json::from_str(&first_text(&list_pack)).expect("valid json");
-    let pack_names: Vec<&str> = pack_json
+    let pack_names: Vec<&str> = pack_json["assets"]
         .as_array()
-        .expect("array")
+        .expect("assets array")
         .iter()
         .map(|v| v["name"].as_str().expect("name"))
         .collect();
@@ -177,9 +177,9 @@ async fn ac2_ac3_mcp_list_natural_order_and_set_filter() {
     );
     let intersect_json: serde_json::Value =
         serde_json::from_str(&first_text(&list_intersect)).expect("valid json");
-    let intersect_names: Vec<&str> = intersect_json
+    let intersect_names: Vec<&str> = intersect_json["assets"]
         .as_array()
-        .expect("array")
+        .expect("assets array")
         .iter()
         .map(|v| v["name"].as_str().expect("name"))
         .collect();
@@ -229,6 +229,8 @@ async fn ac6_mcp_export_tag_and_set_selectors() {
     assert_eq!(tag_frames, vec!["tile#2", "tile#10"]);
     let (w, h, png_tag) = decode_png_header(tag_json["png_base64"].as_str().expect("png_base64"));
     assert_eq!((w, h), (8, 4));
+    let decoded_tag = conjure_export::decode_indexed_png(&png_tag).expect("decode tag png");
+    assert_eq!(decoded_tag.indices[0], 2);
 
     // Export by set: stored set order => tile#10 before tile#2.
     let set_res = call(&client, "conjure_export", json!({ "set": "custom" })).await;
@@ -244,6 +246,8 @@ async fn ac6_mcp_export_tag_and_set_selectors() {
     assert_eq!(set_frames, vec!["tile#10", "tile#2"]);
     let (w2, h2, png_set) = decode_png_header(set_json["png_base64"].as_str().expect("png_base64"));
     assert_eq!((w2, h2), (8, 4));
+    let decoded_set = conjure_export::decode_indexed_png(&png_set).expect("decode set png");
+    assert_eq!(decoded_set.indices[0], 1);
     assert_ne!(png_tag, png_set);
 }
 

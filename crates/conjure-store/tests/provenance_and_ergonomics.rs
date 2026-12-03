@@ -208,7 +208,7 @@ fn ac2_and_ac3_natural_sort_and_ordered_sets() {
     ];
     let mut hashes = Vec::new();
     for (idx, name) in names.iter().enumerate() {
-        let pixels = vec![1, 2, (idx % 3) as u8, (idx / 3) as u8];
+        let pixels = vec![1, 2, (idx % 3) as u8, ((idx / 3) % 3) as u8];
         let asset = sample_asset(&card.id, 2, 2, pixels);
         let req = sample_request(name, &card, Some(name), 1);
         let id = store
@@ -248,9 +248,9 @@ fn ac2_and_ac3_natural_sort_and_ordered_sets() {
     // Saving a 3-tile tileset auto-creates ordered set "dungeon".
     let tileset_req = sample_request("dungeon", &card, Some("dungeon tiles"), 3);
     let tiles = vec![
-        sample_asset(&card.id, 2, 2, vec![10, 1, 2, 1]),
-        sample_asset(&card.id, 2, 2, vec![11, 1, 2, 1]),
-        sample_asset(&card.id, 2, 2, vec![12, 1, 2, 1]),
+        sample_asset(&card.id, 2, 2, vec![0, 0, 1, 2]),
+        sample_asset(&card.id, 2, 2, vec![0, 1, 0, 2]),
+        sample_asset(&card.id, 2, 2, vec![0, 2, 1, 0]),
     ];
     let tile_ids = store
         .save_assets(&tileset_req, &tiles)
@@ -435,16 +435,13 @@ fn e6_legacy_pre_0012_sqlite_migrates_idempotently() {
 
     let card = sample_card("legacy_card");
     let card_json = serde_json::to_string(&card).expect("card json");
-    let card_hash = blake3::hash(card_json.as_bytes()).to_hex().to_string();
+    let card_hash = conjure_store::card_hash(&card).expect("card_hash");
 
     let pixels = vec![0u8, 1, 2, 1];
-    let blob_hash = blake3::hash(&pixels).to_hex().to_string();
+    let blob_hash = conjure_store::blob_hash(&pixels);
     fs::write(blobs_dir.join(&blob_hash), &pixels).expect("write blob");
 
-    let asset_hash =
-        blake3::hash(format!("{}:{}:{}:{}:{}", card_hash, "sprite", 2, 2, blob_hash).as_bytes())
-            .to_hex()
-            .to_string();
+    let asset_hash = conjure_store::asset_hash(&card.id, 2, 2, &pixels);
 
     let db_path = conjure_dir.join("conjure.sqlite");
     {
@@ -452,27 +449,28 @@ fn e6_legacy_pre_0012_sqlite_migrates_idempotently() {
         conn.execute_batch(
             "CREATE TABLE style_cards (
                 hash TEXT PRIMARY KEY,
+                id TEXT NOT NULL,
                 name TEXT NOT NULL,
                 json TEXT NOT NULL,
-                created_at INTEGER NOT NULL
+                saved_at INTEGER NOT NULL
             );
             CREATE TABLE assets (
                 hash TEXT PRIMARY KEY,
-                style_card_hash TEXT NOT NULL,
+                style_card_hash TEXT NOT NULL REFERENCES style_cards(hash),
                 name TEXT NOT NULL,
                 kind TEXT NOT NULL,
                 width INTEGER NOT NULL,
                 height INTEGER NOT NULL,
                 blob_hash TEXT NOT NULL,
-                created_at INTEGER NOT NULL
+                saved_at INTEGER NOT NULL
             );
             CREATE TABLE tags (
-                asset_hash TEXT NOT NULL,
+                asset_hash TEXT NOT NULL REFERENCES assets(hash),
                 tag TEXT NOT NULL,
                 PRIMARY KEY (asset_hash, tag)
             );
             CREATE TABLE asset_names (
-                asset_hash TEXT NOT NULL,
+                asset_hash TEXT NOT NULL REFERENCES assets(hash),
                 name TEXT NOT NULL,
                 PRIMARY KEY (asset_hash, name)
             );",
@@ -480,12 +478,12 @@ fn e6_legacy_pre_0012_sqlite_migrates_idempotently() {
         .expect("create legacy schema");
 
         conn.execute(
-            "INSERT INTO style_cards (hash, name, json, created_at) VALUES (?1, ?2, ?3, 1)",
-            rusqlite::params![card_hash, "legacy_card", card_json],
+            "INSERT INTO style_cards (hash, id, name, json, saved_at) VALUES (?1, ?2, ?3, ?4, 1)",
+            rusqlite::params![card_hash, card.id, "legacy_card", card_json],
         )
         .expect("insert card");
         conn.execute(
-            "INSERT INTO assets (hash, style_card_hash, name, kind, width, height, blob_hash, created_at)
+            "INSERT INTO assets (hash, style_card_hash, name, kind, width, height, blob_hash, saved_at)
              VALUES (?1, ?2, ?3, 'sprite', 2, 2, ?4, 1)",
             rusqlite::params![asset_hash, card_hash, "legacy_sprite", blob_hash],
         )

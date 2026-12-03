@@ -36,8 +36,6 @@ fn valid_sprite_spec_json(fill_char: char) -> String {
     let row = format!("0{mid}0");
     serde_json::json!({
         "type": "sprite",
-        "w": 8,
-        "h": 8,
         "rows": [
             "00000000",
             row,
@@ -88,8 +86,7 @@ async fn ac1_agent_captures_spec_json_on_pass_and_critique_and_none_on_fallback(
         let parsed: serde_json::Value =
             serde_json::from_str(spec_str).expect("spec_json should be valid JSON");
         assert_eq!(parsed["type"], "sprite");
-        assert_eq!(parsed["w"], 8);
-        assert_eq!(parsed["h"], 8);
+        assert_eq!(parsed["rows"].as_array().expect("rows array").len(), 8);
         assert_eq!(parsed["rows"][1], "01111110");
     }
 
@@ -101,7 +98,7 @@ async fn ac1_agent_captures_spec_json_on_pass_and_critique_and_none_on_fallback(
 
         let _critique_mock = server.mock(|when, then| {
             when.method(POST)
-                .path("/v1/chat/completions")
+                .path("/chat/completions")
                 .body_includes("01111110");
             then.status(200)
                 .json_body(chat_completion_body(&revised_spec));
