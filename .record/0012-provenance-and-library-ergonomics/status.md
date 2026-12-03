@@ -3,7 +3,7 @@
 - **Run:** 0012-provenance-and-library-ergonomics
 - **Branch:** feat/provenance-and-library-ergonomics
 - **Scale:** L
-- **State:** RUNNING
+- **State:** DONE
 - **Waiting on:** —
 - **PR:** —
 
@@ -16,7 +16,7 @@
 | implement | DONE | `implement DONE 5 commits + 2 fixes` |
 | verify | DONE | `verify PASS round 3` |
 | review | DONE | `review PASS round 4` |
-| open-pr | PENDING | |
+| open-pr | DONE | `open-pr DONE` |
 
 ## Counters
 | Counter | Value |
