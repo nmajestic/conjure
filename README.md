@@ -75,12 +75,18 @@ conjure card-generate <prompt> --base-url <url> --model <id> [--palette-size <2-
 conjure card-generate <prompt> --provider opencode --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
 conjure card-generate <prompt> --provider offline [--palette-size <2-32>] [--tile-size <WxH>]
 conjure init
-conjure save <request.json> <assets.json>
+conjure save <request.json> <assets.json> [--prompt <text>] [--model <id>] [--provider <name>] [--repairs <n>] [--parent <hash-or-prefix>] [--spec <spec.json>] [--set <name>]
 conjure save-card <card.json>
-conjure ls [--tag <tag>]
-conjure show <hash-or-prefix>
-conjure export <hash-or-prefix>... [--layout strip_horizontal|grid] [--columns <n>] [--scale <1-16>] --out <dir>
+conjure ls [--tag <tag>] [--set <name>]
+conjure show <hash-or-prefix> [--meta]
+conjure export [<hash-or-prefix>...] [--tag <tag>] [--set <set-name>] [--layout strip_horizontal|grid] [--columns <n>] [--scale <1-16>] --out <dir>
 conjure tag <hash-or-prefix> <tag>
+conjure untag <hash-or-prefix> <tag>
+conjure rename <hash-or-prefix> <new-name>
+conjure rm <hash-or-prefix>
+conjure sets
+conjure set add <name> <hash-or-prefix>...
+conjure set rm <name> <hash-or-prefix>...
 conjure gc
 conjure mcp [--root <path>] [--http 127.0.0.1:9711]
 ```
