@@ -365,6 +365,32 @@ async fn e2_double_400_makes_exactly_two_requests_and_returns_err() {
     );
     assert!(captured[0].body.get("response_format").is_some());
     assert!(captured[1].body.get("response_format").is_none());
+
+    // Subcase 2: HTTP 400 when response_format is None -> does NOT retry and returns Err.
+    let server_no_rf = MockServer::start(|_body, _idx| {
+        (
+            400,
+            "Bad Request",
+            r#"{"error":"bad request without response_format"}"#.to_string(),
+        )
+    });
+    let client_no_rf = Client::new(server_no_rf.base_url(), "test-model");
+    let err_no_rf = client_no_rf
+        .chat_with_opts(&[Message::user("sprite")], &ChatOpts::default())
+        .await
+        .expect_err("HTTP 400 without response_format must return Err");
+    assert!(
+        err_no_rf.contains("400"),
+        "expected HTTP 400 in error message, got: {err_no_rf}"
+    );
+
+    let captured_no_rf = server_no_rf.finish();
+    assert_eq!(
+        captured_no_rf.len(),
+        1,
+        "HTTP 400 without response_format must not retry"
+    );
+    assert!(captured_no_rf[0].body.get("response_format").is_none());
 }
 
 #[cfg(unix)]
@@ -398,6 +424,14 @@ async fn e5_opencode_backend_chat_with_opts_ignores_http_options_and_succeeds() 
     fs::create_dir(&dir).expect("create temp stub dir");
     let script = dir.join("opencode-stub.sh");
     let body = r#"#!/bin/sh
+for arg in "$@"; do
+  case "$arg" in
+    *temperature*|*seed*|*response*format*|*json_object*)
+      printf 'unexpected HTTP-only arg: %s\n' "$arg" >&2
+      exit 2
+      ;;
+  esac
+done
 if [ "$1" = "run" ]; then
   printf '%s\n' '{"type":"text","part":{"text":"opencode-structured-ok"}}'
 fi
