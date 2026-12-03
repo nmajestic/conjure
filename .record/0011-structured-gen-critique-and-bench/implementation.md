@@ -14,6 +14,9 @@
 ## Fixes
 | ID | Source | Status | Commit | Summary |
 |---|---|---|---|---|
+| F1 | review R1 (F1, F3) | DONE | `06fe4bc` | Propagate `asset_to_rows` errors from `critique_user_prompt` and tighten critique turn test assertions |
+| F2 | review R1 (F2, F6) | DONE | `c3c5418` | Extract `AgentSpec::resolve` helper in `conjure-cli` and tighten per-case `bench` assertions |
+| F3 | review R1 (F4, F5) | DONE | `07966e5` | Harden `opencode-stub.sh` arg checks and add no-`response_format` HTTP 400 test subcase |
 
 ## Reverted (plan revisions)
 | Task | Reverted by | Rebuilt as |

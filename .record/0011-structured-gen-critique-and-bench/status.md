@@ -3,8 +3,8 @@
 - **Run:** 0011-structured-gen-critique-and-bench
 - **Branch:** feat/structured-gen-critique-and-bench
 - **Scale:** M
-- **State:** WAITING
-- **Waiting on:** user decision on 4 frozen-test findings (`F3`–`F6`) from Round 1 review
+- **State:** RUNNING
+- **Waiting on:** —
 - **PR:** —
 
 ## Stages
@@ -13,7 +13,7 @@
 | spec | DONE | `spec DONE feat/structured-gen-critique-and-bench scale=M` |
 | plan | DONE | `plan DONE 4 tasks 3 waves scale=M` |
 | write-tests | DONE | `write-tests DONE 12 tests 381413f` |
-| implement | DONE | `implement DONE 4 commits` |
+| implement | DONE | `implement DONE 3 fix commits` |
 | verify | DONE | `verify PASS round 1` |
 | review | WAITING | `review FINDINGS round 1: 6 (2 code, 4 frozen-test)` |
 | open-pr | PENDING | |
