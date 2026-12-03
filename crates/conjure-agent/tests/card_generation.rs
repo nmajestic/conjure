@@ -160,6 +160,7 @@ async fn ac3_card_generation_repairs_and_emits_events() {
         on_event: Some(Arc::new(move |ev| {
             events_clone.lock().expect("lock").push(ev.clone());
         })),
+        ..GenOpts::default()
     };
 
     let backend = Backend::Http(Client::new(server.base_url(), "test-model"));
@@ -310,6 +311,7 @@ EOF\n\
         on_event: Some(Arc::new(move |ev| {
             oc_events_clone.lock().expect("lock").push(ev.clone());
         })),
+        ..GenOpts::default()
     };
 
     let oc_backend = Backend::OpenCode(OpenCodeCli::new(
@@ -355,6 +357,7 @@ async fn ac4_card_generation_exhausted_repairs_fails_without_fallback() {
         on_event: Some(Arc::new(move |ev| {
             events_clone.lock().expect("lock").push(ev.clone());
         })),
+        ..GenOpts::default()
     };
 
     let backend = Backend::Http(Client::new(server.base_url(), "test-model"));

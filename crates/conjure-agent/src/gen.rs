@@ -9,16 +9,39 @@ pub enum GenEvent {
     SpecParsed,
     VerifyFailed { errors: usize },
     RepairTurn { turn: u32 },
+    CritiqueTurn,
+    CritiqueApproved,
+    CritiqueRevised,
+    CritiqueKept,
     FallbackEngaged,
     Passed,
 }
 
 pub type GenObserver = std::sync::Arc<dyn Fn(&GenEvent) + Send + Sync>;
 
+#[derive(Clone)]
 pub struct GenOpts {
     pub max_repairs: u32,
     pub check_quality: bool,
+    pub critique: bool,
+    pub temperature: Option<f32>,
+    pub seed: Option<u64>,
+    pub json_mode: bool,
     pub on_event: Option<GenObserver>,
+}
+
+impl std::fmt::Debug for GenOpts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GenOpts")
+            .field("max_repairs", &self.max_repairs)
+            .field("check_quality", &self.check_quality)
+            .field("critique", &self.critique)
+            .field("temperature", &self.temperature)
+            .field("seed", &self.seed)
+            .field("json_mode", &self.json_mode)
+            .field("on_event", &self.on_event.as_ref().map(|_| ".."))
+            .finish()
+    }
 }
 
 impl Default for GenOpts {
@@ -26,6 +49,10 @@ impl Default for GenOpts {
         Self {
             max_repairs: 3,
             check_quality: false,
+            critique: false,
+            temperature: None,
+            seed: None,
+            json_mode: true,
             on_event: None,
         }
     }

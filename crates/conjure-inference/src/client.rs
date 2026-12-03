@@ -44,6 +44,18 @@ impl Message {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResponseFormat {
+    JsonObject,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ChatOpts {
+    pub response_format: Option<ResponseFormat>,
+    pub temperature: Option<f32>,
+    pub seed: Option<u64>,
+}
+
 #[derive(Debug, Clone)]
 pub struct Client {
     pub base_url: String,
@@ -104,6 +116,15 @@ impl Client {
             return Err(format!("server at {endpoint} returned no choices"));
         };
         Ok(choice.message.content)
+    }
+
+    pub async fn chat_with_opts(
+        &self,
+        messages: &[Message],
+        opts: &ChatOpts,
+    ) -> Result<String, String> {
+        let _ = (messages, opts);
+        todo!("not implemented")
     }
 }
 

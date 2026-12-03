@@ -1,4 +1,4 @@
-use conjure_core::{AssetKind, AssetRequest, StyleCardRequest, index_to_char};
+use conjure_core::{Asset, AssetKind, AssetRequest, StyleCardRequest, index_to_char};
 
 #[allow(dead_code)]
 pub(crate) fn system_prompt(request: &AssetRequest) -> String {
@@ -88,6 +88,12 @@ pub(crate) fn refine_user_prompt(instruction: &str) -> String {
     format!(
         "refine the previous asset according to this instruction: {instruction}. preserve everything not asked to change and respond with ONLY the updated JSON spec, no code fences, no commentary."
     )
+}
+
+#[allow(dead_code)]
+pub(crate) fn critique_user_prompt(request: &AssetRequest, assets: &[Asset]) -> String {
+    let _ = (request, assets);
+    todo!("not implemented")
 }
 
 pub(crate) fn user_prompt(request: &AssetRequest) -> String {
