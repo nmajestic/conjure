@@ -15,7 +15,7 @@
 | write-tests | DONE | `write-tests DONE 12 tests 381413f` |
 | implement | DONE | `implement DONE 3 fix commits` |
 | verify | DONE | `verify PASS round 2` |
-| review | RUNNING | `review CLEAR round 2 (fix)` |
+| review | DONE | `review PASS round 3` |
 | open-pr | PENDING | |
 
 ## Counters
@@ -23,7 +23,7 @@
 |---|---|
 | plan revisions | 0 |
 | verify rounds / consecutive fails | 2 / 0 |
-| review rounds / consecutive fails | 2 / 0 |
+| review rounds / consecutive fails | 3 / 0 |
 | CI rounds / consecutive fails | 0 / 0 |
 
 ## Log
