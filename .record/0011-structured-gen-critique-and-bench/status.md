@@ -5,7 +5,7 @@
 - **Scale:** M
 - **State:** DONE
 - **Waiting on:** —
-- **PR:** —
+- **PR:** https://github.com/nmajestic/conjure/pull/13
 
 ## Stages
 | Stage | State | Last receipt |
@@ -16,14 +16,14 @@
 | implement | DONE | `implement DONE 3 fix commits` |
 | verify | DONE | `verify PASS round 2` |
 | review | DONE | `review PASS round 3` |
-| open-pr | DONE | `open-pr DONE` |
+| open-pr | DONE | `open-pr DONE https://github.com/nmajestic/conjure/pull/13` |
 
 ## Counters
 | Counter | Value |
 |---|---|
 | plan revisions | 0 |
 | verify rounds / consecutive fails | 2 / 0 |
-| review rounds / consecutive fails | 3 / 0 |
+| review rounds / consecutive findings | 3 / 0 |
 | CI rounds / consecutive fails | 0 / 0 |
 
 ## Log
