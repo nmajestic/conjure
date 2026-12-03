@@ -14,7 +14,7 @@
 | plan | DONE | `plan DONE 5 tasks 2 waves scale=L` |
 | write-tests | DONE | `write-tests DONE 12 tests e24770b` |
 | implement | DONE | `implement DONE 5 commits` |
-| verify | PENDING | |
+| verify | DONE | `verify PASS round 1` |
 | review | PENDING | |
 | open-pr | PENDING | |
 
@@ -22,7 +22,7 @@
 | Counter | Value |
 |---|---|
 | plan revisions | 0 |
-| verify rounds / consecutive fails | 0 / 0 |
+| verify rounds / consecutive fails | 1 / 0 |
 | review rounds / consecutive findings | 0 / 0 |
 | CI rounds / consecutive fails | 0 / 0 |
 
@@ -33,3 +33,4 @@
 | 2026-12-03T20:49Z | `plan DONE 5 tasks 2 waves scale=L` | `write-tests` |
 | 2026-12-03T20:54Z | `write-tests DONE 12 tests e24770b` | `implement` |
 | 2026-12-03T21:07Z | `implement DONE 5 commits` | `verify` |
+| 2026-12-03T21:08Z | `verify PASS round 1` | `review` |
