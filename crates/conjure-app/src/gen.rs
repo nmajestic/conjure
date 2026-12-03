@@ -37,6 +37,10 @@ pub fn event_line(event: &conjure_agent::GenEvent) -> String {
             format!("verify failed: {errors} error(s)")
         }
         conjure_agent::GenEvent::RepairTurn { turn } => format!("repair turn {turn}"),
+        conjure_agent::GenEvent::CritiqueTurn => "critique turn".to_string(),
+        conjure_agent::GenEvent::CritiqueApproved => "critique approved".to_string(),
+        conjure_agent::GenEvent::CritiqueRevised => "critique revised".to_string(),
+        conjure_agent::GenEvent::CritiqueKept => "critique kept".to_string(),
         conjure_agent::GenEvent::FallbackEngaged => "fallback engaged".to_string(),
         conjure_agent::GenEvent::Passed => "passed".to_string(),
     }
@@ -413,6 +417,7 @@ fn run(
                 max_repairs: 3,
                 check_quality: false,
                 on_event: Some(observer),
+                ..conjure_agent::GenOpts::default()
             };
             let finish_handle = handle.clone();
             let join = rt.spawn(async move {
@@ -520,6 +525,7 @@ fn run(
                 max_repairs: 3,
                 check_quality: false,
                 on_event: Some(observer),
+                ..conjure_agent::GenOpts::default()
             };
             let finish_handle = handle.clone();
             let join = rt.spawn(async move {
@@ -583,6 +589,10 @@ mod tests {
             event_line(&GenEvent::RepairTurn { turn: 1 }),
             "repair turn 1"
         );
+        assert_eq!(event_line(&GenEvent::CritiqueTurn), "critique turn");
+        assert_eq!(event_line(&GenEvent::CritiqueApproved), "critique approved");
+        assert_eq!(event_line(&GenEvent::CritiqueRevised), "critique revised");
+        assert_eq!(event_line(&GenEvent::CritiqueKept), "critique kept");
         assert_eq!(event_line(&GenEvent::FallbackEngaged), "fallback engaged");
         assert_eq!(event_line(&GenEvent::Passed), "passed");
     }

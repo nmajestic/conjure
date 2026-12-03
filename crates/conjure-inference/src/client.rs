@@ -44,10 +44,51 @@ impl Message {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResponseFormat {
+    JsonObject,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ChatOpts {
+    pub response_format: Option<ResponseFormat>,
+    pub temperature: Option<f32>,
+    pub seed: Option<u64>,
+}
+
 #[derive(Debug, Clone)]
 pub struct Client {
     pub base_url: String,
     pub model: String,
+}
+
+#[derive(Serialize)]
+struct ResponseFormatPayload {
+    #[serde(rename = "type")]
+    kind: &'static str,
+}
+
+impl From<ResponseFormat> for ResponseFormatPayload {
+    fn from(fmt: ResponseFormat) -> Self {
+        match fmt {
+            ResponseFormat::JsonObject => Self {
+                kind: "json_object",
+            },
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct ChatRequest<'a> {
+    model: &'a str,
+    messages: &'a [Message],
+    stream: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    response_format: Option<ResponseFormatPayload>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    temperature: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seed: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -74,18 +115,40 @@ impl Client {
     }
 
     pub async fn chat(&self, messages: &[Message]) -> Result<String, String> {
+        self.chat_with_opts(messages, &ChatOpts::default()).await
+    }
+
+    pub async fn chat_with_opts(
+        &self,
+        messages: &[Message],
+        opts: &ChatOpts,
+    ) -> Result<String, String> {
+        if let Some(temperature) = opts.temperature
+            && !temperature.is_finite()
+        {
+            return Err("temperature must be a finite number".into());
+        }
+
         let endpoint = format!("{}/chat/completions", self.base_url.trim_end_matches('/'));
         let http = http_client()?;
-        let response = http
-            .post(&endpoint)
-            .json(&serde_json::json!({
-                "model": self.model,
-                "messages": messages,
-                "stream": false,
-            }))
-            .send()
-            .await
-            .map_err(|err| format!("cannot reach model server at {}: {err}", self.base_url))?;
+
+        let mut response = self.send_chat(http, &endpoint, messages, opts).await?;
+
+        if opts.response_format.is_some()
+            && matches!(
+                response.status(),
+                reqwest::StatusCode::BAD_REQUEST | reqwest::StatusCode::UNPROCESSABLE_ENTITY
+            )
+        {
+            let fallback_opts = ChatOpts {
+                response_format: None,
+                temperature: opts.temperature,
+                seed: opts.seed,
+            };
+            response = self
+                .send_chat(http, &endpoint, messages, &fallback_opts)
+                .await?;
+        }
 
         let status = response.status();
         if !status.is_success() {
@@ -104,6 +167,28 @@ impl Client {
             return Err(format!("server at {endpoint} returned no choices"));
         };
         Ok(choice.message.content)
+    }
+
+    async fn send_chat(
+        &self,
+        http: &reqwest::Client,
+        endpoint: &str,
+        messages: &[Message],
+        opts: &ChatOpts,
+    ) -> Result<reqwest::Response, String> {
+        let request = ChatRequest {
+            model: &self.model,
+            messages,
+            stream: false,
+            response_format: opts.response_format.map(ResponseFormatPayload::from),
+            temperature: opts.temperature,
+            seed: opts.seed,
+        };
+        http.post(endpoint)
+            .json(&request)
+            .send()
+            .await
+            .map_err(|err| format!("cannot reach model server at {}: {err}", self.base_url))
     }
 }
 
@@ -171,5 +256,28 @@ mod tests {
         mock.assert();
         let err = reply.unwrap_err();
         assert!(err.contains("500"), "unexpected error: {err}");
+    }
+
+    #[tokio::test]
+    async fn chat_with_opts_rejects_non_finite_temperature() {
+        let server = MockServer::start();
+        let mock = server.mock(|when, then| {
+            when.method(POST).path("/chat/completions");
+            then.status(200);
+        });
+        let client = Client::new(server.base_url(), "test-model");
+
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let opts = ChatOpts {
+                temperature: Some(bad),
+                ..ChatOpts::default()
+            };
+            let err = client
+                .chat_with_opts(&[Message::user("hi")], &opts)
+                .await
+                .unwrap_err();
+            assert_eq!(err, "temperature must be a finite number");
+        }
+        mock.assert_calls(0);
     }
 }

@@ -233,6 +233,7 @@ async fn ac3_conversational_refinement_over_http_and_opencode_with_repair_loop()
         on_event: Some(Arc::new(move |ev| {
             events_clone.lock().expect("lock").push(ev.clone());
         })),
+        ..GenOpts::default()
     };
 
     let backend = Backend::Http(Client::new(server.base_url(), "test-model"));

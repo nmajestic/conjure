@@ -78,23 +78,39 @@ and emits four additional `DiagnosticCode`s: `empty_asset`, `monochrome_asset`,
 ## The agent loop
 
 `conjure_agent::generate` runs up to `max_repairs + 1` model calls (3 repairs
-by default):
+by default), passing `ChatOpts` (`response_format: json_object` by default when
+`GenOpts.json_mode` is true, plus optional `temperature` and `seed`):
 
 1. Send the system prompt and the request, asking for a compact spec as JSON.
 2. Parse the reply leniently (code fences and surrounding text are tolerated).
    If it isn't valid JSON, say so and ask again.
 3. Expand the spec. If expansion fails, send the error back and ask again.
 4. Verify. If `GenOpts.check_quality` is enabled, `verify_quality` runs
-   alongside the hard-constraint checks. If all checks pass, return. If not,
-   send every diagnostic back and ask again.
+   alongside the hard-constraint checks. If checks fail, send every diagnostic
+   back and ask again.
+5. Optional self-critique (`GenOpts.critique`, off by default): once an attempt
+   passes verification before fallback, Conjure renders each generated asset as
+   a compact ASCII character grid paired with a palette legend and sends one
+   critique turn asking the model to reply either `{"approved": true}` or a
+   revised `CompactSpec`. A revised spec is adopted only if it parses, expands,
+   and passes the same verification checks; otherwise the already-verified
+   initial asset is kept so critique never regresses a passing result.
 
 If no attempt passes, the deterministic fallback takes over: `repair` on the
 last expanded assets, or procedural offline generation (`conjure_core::generate`
-with seed 0) if nothing ever expanded. The result says how many repairs were
-used and whether the fallback ran.
+with seed 0) if nothing ever expanded. Self-critique is skipped when fallback
+runs. The result says how many repairs were used and whether the fallback ran.
 
 Progress is reported as events: model call, spec parsed, verify failed,
-repair turn, fallback engaged, passed. The desktop app shows them live.
+repair turn, critique turn/approved/revised/kept, fallback engaged, passed. The
+desktop app shows them live.
+
+For repeatable model evaluation, `conjure_agent::bench` (exposed via
+`conjure bench`) runs `default_bench_cases()`—four starter-card requests
+covering sprites and tilesets (`dungeon-sprite`, `dungeon-tiles`,
+`gameboy-sprite`, `cozy-sprite`)—and aggregates per-case and total first-try
+passes, non-fallback passes, quality passes, fallback counts, average repairs,
+and latency.
 
 ## Style cards and card generation
 
@@ -116,18 +132,25 @@ and non-empty, `conjure_agent::generate` appends it to the asset system prompt.
 ## Model backends
 
 Conjure never runs a model and never holds a credential. It has two
-backends:
+backends, both exposing `chat` and `chat_with_opts(&messages, &ChatOpts)`
+(`response_format`, finite `temperature`, `seed`):
 
-- **HTTP:** a keyless OpenAI-compatible client for local servers. It never
-  sends an `Authorization` header and times out after 180 seconds. Discovery
-  probes Ollama (`11434`), LM Studio (`1234`), llama.cpp (`8080`) and vLLM
-  (`8000`) on localhost and reads `/v1/models`. Any other OpenAI-compatible
-  server works through `--base-url`.
+- **HTTP:** a keyless OpenAI-compatible client (`Client::chat_with_opts`) for
+  local servers. It never sends an `Authorization` header and times out after
+  180 seconds. Unset `ChatOpts` fields are omitted from the request body; when
+  `ResponseFormat::JsonObject` is set (`{"type": "json_object"}`) and a server
+  rejects the request with HTTP `400` or `422`, the client automatically retries
+  once without `response_format` (preserving `temperature` and `seed`). Other
+  error statuses are returned without retrying. Discovery probes Ollama
+  (`11434`), LM Studio (`1234`), llama.cpp (`8080`) and vLLM (`8000`) on
+  localhost and reads `/v1/models`. Any other OpenAI-compatible server works
+  through `--base-url`.
 - **OpenCode:** runs `opencode run --format json --archived --model <id>
   --agent conjure --standalone` as a subprocess, killed after 180 seconds, and
-  reads the reply from its JSON output. OpenCode owns all auth. Each repair
-  turn resends the whole conversation, since runs are stateless. The binary can
-  be overridden with `CONJURE_OPENCODE_BIN`.
+  reads the reply from its JSON output. OpenCode owns all auth, and accepts
+  `ChatOpts` while ignoring HTTP-only options (`response_format`,
+  `temperature`, `seed`). Each repair turn resends the whole conversation, since
+  runs are stateless. The binary can be overridden with `CONJURE_OPENCODE_BIN`.
 
 The `conjure` OpenCode agent is defined in `.opencode/opencode.json` with every
 tool denied. `conjure-inference` embeds that file at compile time and passes it

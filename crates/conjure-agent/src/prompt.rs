@@ -1,4 +1,4 @@
-use conjure_core::{AssetKind, AssetRequest, StyleCardRequest, index_to_char};
+use conjure_core::{Asset, AssetKind, AssetRequest, StyleCardRequest, index_to_char};
 
 #[allow(dead_code)]
 pub(crate) fn system_prompt(request: &AssetRequest) -> String {
@@ -88,6 +88,52 @@ pub(crate) fn refine_user_prompt(instruction: &str) -> String {
     format!(
         "refine the previous asset according to this instruction: {instruction}. preserve everything not asked to change and respond with ONLY the updated JSON spec, no code fences, no commentary."
     )
+}
+
+pub(crate) fn critique_user_prompt(
+    request: &AssetRequest,
+    assets: &[Asset],
+) -> Result<String, String> {
+    let mut prompt = String::new();
+    prompt.push_str(
+        "review the rendered pixel grid(s) you just produced against the request, style tokens, silhouette readability, and proportions.\n\n",
+    );
+
+    prompt.push_str("palette legend:\n");
+    for (i, color) in request.style_card.palette.iter().enumerate() {
+        prompt.push_str(&format!(
+            "{} = {} ({})\n",
+            index_to_char(i as u8),
+            color.name,
+            color.hex
+        ));
+    }
+    prompt.push('\n');
+
+    match request.kind {
+        AssetKind::Sprite { .. } => {
+            if let Some(asset) = assets.first() {
+                let rows = conjure_core::asset_to_rows(asset)?;
+                prompt.push_str("Sprite:\n");
+                prompt.push_str(&rows.join("\n"));
+                prompt.push_str("\n\n");
+            }
+        }
+        AssetKind::Tileset { .. } => {
+            for (idx, asset) in assets.iter().enumerate() {
+                let rows = conjure_core::asset_to_rows(asset)?;
+                prompt.push_str(&format!("Tile {idx}:\n"));
+                prompt.push_str(&rows.join("\n"));
+                prompt.push_str("\n\n");
+            }
+        }
+    }
+
+    prompt.push_str(
+        "if the asset looks good as-is, respond with ONLY {\"approved\": true}. \
+         otherwise, respond with ONLY an improved CompactSpec JSON object matching the required schema (no code fences, no commentary).",
+    );
+    Ok(prompt)
 }
 
 pub(crate) fn user_prompt(request: &AssetRequest) -> String {
@@ -191,4 +237,31 @@ pub(crate) fn card_user_prompt(request: &StyleCardRequest) -> String {
         "create a StyleCard for: \"{}\"{palette_note}{tile_note}. respond with ONLY the JSON object.",
         request.prompt.trim()
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use conjure_core::{Dimensions, starter_card};
+
+    #[test]
+    fn critique_user_prompt_propagates_asset_to_rows_error() {
+        let req = AssetRequest {
+            name: "bad".to_string(),
+            prompt: None,
+            kind: AssetKind::Sprite {
+                size: Dimensions { w: 2, h: 2 },
+            },
+            style_card: starter_card("dungeon-16bit").expect("starter card"),
+        };
+        let bad_asset = Asset {
+            style_card_id: "dungeon-16bit".to_string(),
+            width: 2,
+            height: 2,
+            pixels: vec![0, 1, 2, 32],
+        };
+        let err = critique_user_prompt(&req, &[bad_asset])
+            .expect_err("pixel index >= 32 must return Err");
+        assert!(!err.is_empty());
+    }
 }
