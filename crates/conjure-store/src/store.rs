@@ -105,7 +105,11 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
             let b_num = &bb[b_start..j];
             let a_trim = &a_num[a_num.iter().position(|&c| c != b'0').unwrap_or(a_num.len())..];
             let b_trim = &b_num[b_num.iter().position(|&c| c != b'0').unwrap_or(b_num.len())..];
-            match a_trim.len().cmp(&b_trim.len()).then_with(|| a_trim.cmp(b_trim)) {
+            match a_trim
+                .len()
+                .cmp(&b_trim.len())
+                .then_with(|| a_trim.cmp(b_trim))
+            {
                 Ordering::Equal => continue,
                 ord => return ord,
             }
@@ -260,7 +264,7 @@ impl Store {
             tx.execute_batch(
                 "CREATE TABLE IF NOT EXISTS asset_names(asset_hash TEXT NOT NULL REFERENCES assets(hash), name TEXT NOT NULL, PRIMARY KEY(asset_hash, name));",
             )?;
-             tx.execute(
+            tx.execute(
                 "INSERT OR IGNORE INTO asset_names(asset_hash, name) SELECT hash, name FROM assets",
                 [],
             )?;
@@ -752,11 +756,6 @@ impl Store {
         for summary in &mut summaries {
             summary.tags = self.tags_for(&summary.hash)?;
         }
-        summaries.sort_by(|a, b| {
-            natural_cmp(&a.name, &b.name)
-                .then_with(|| a.name.cmp(&b.name))
-                .then_with(|| a.hash.cmp(&b.hash))
-        });
         Ok(summaries)
     }
 
