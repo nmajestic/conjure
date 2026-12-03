@@ -138,9 +138,9 @@ kept.
 | Command | Does | Output |
 |---|---|---|
 | `conjure init` | Creates `.conjure/` in the current directory | nothing |
-| `conjure save <request.json> <assets.json> [--prompt <text>] [--model <id>] [--provider <name>] [--repairs <n>] [--parent <hash-or-prefix>] [--spec <spec.json>] [--set <name>]` | Verifies, then saves the card, assets, optional provenance, and optional set membership | `{"card_hash", "asset_hashes"}` JSON; on failed verification, the `ValidationReport` JSON and exit code 1 |
+| `conjure save <request.json> <assets.json> [--provenance <file.json>] [--prompt <text>] [--model <id>] [--provider <name>] [--repairs-used <n>] [--parent-hash <hash-or-prefix>] [--spec <file.json>]` | Verifies, then saves the card, assets, and optional provenance (auto-creating a set for multi-asset saves) | `{"card_hash", "asset_hashes"}` JSON; on failed verification, the `ValidationReport` JSON and exit code 1 |
 | `conjure save-card <card.json>` | Validates, then saves the style card | `{"card_hash"}` JSON |
-| `conjure ls [--tag <tag>] [--set <name>]` | Lists cards and assets, optionally filtered by tag and/or set, in natural numeric order | text listing with short hashes |
+| `conjure ls [--tag <tag>] [--set <name>]` | Lists cards and assets, optionally filtered by tag and/or set, in natural numeric order (or set order when `--set` is given) | text listing with short hashes |
 | `conjure show <hash-or-prefix> [--meta]` | Prints one card or asset, or its `AssetMeta` (metadata, tags, sets, provenance) with `--meta` | its JSON |
 | `conjure tag <hash-or-prefix> <tag>` | Adds a tag to an asset | nothing |
 | `conjure untag <hash-or-prefix> <tag>` | Removes a tag from an asset | nothing |

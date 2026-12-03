@@ -75,7 +75,7 @@ conjure card-generate <prompt> --base-url <url> --model <id> [--palette-size <2-
 conjure card-generate <prompt> --provider opencode --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
 conjure card-generate <prompt> --provider offline [--palette-size <2-32>] [--tile-size <WxH>]
 conjure init
-conjure save <request.json> <assets.json> [--prompt <text>] [--model <id>] [--provider <name>] [--repairs <n>] [--parent <hash-or-prefix>] [--spec <spec.json>] [--set <name>]
+conjure save <request.json> <assets.json> [--provenance <file.json>] [--prompt <text>] [--model <id>] [--provider <name>] [--repairs-used <n>] [--parent-hash <hash-or-prefix>] [--spec <file.json>]
 conjure save-card <card.json>
 conjure ls [--tag <tag>] [--set <name>]
 conjure show <hash-or-prefix> [--meta]

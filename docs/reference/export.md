@@ -75,9 +75,11 @@ needed, writes `<file>.png` and `<file>.json`, and prints both paths. Flags
 can appear in any order relative to positional hashes.
 
 - **Selectors:** pass explicit `<hash-or-prefix>` arguments (preserving caller
-  order), `--tag <tag>`, or `--set <set-name>` (never mixing positional hashes
-  with `--tag`/`--set`). `--tag` and `--set` select unique assets sorted in
-  natural numeric order (e.g. `tile#2` before `tile#10`).
+  order), `--tag <tag>`, or `--set <set-name>` (mutually exclusive: never mix
+  positional hashes with `--tag`/`--set` or combine `--tag` and `--set`).
+  `--tag` selects unique assets sorted in natural numeric order (e.g. `tile#2`
+  before `tile#10`), while `--set` exports unique assets in the set's stored
+  order.
 - **Safety:** the CLI refuses a file name that could escape `<dir>`: it must be
   ASCII letters, digits, `-`, `_` and `.`, must not start with `.`, and must
   not contain `..`.
