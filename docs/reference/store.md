@@ -89,7 +89,7 @@ CREATE TABLE sets(
 CREATE TABLE set_members(
   set_name TEXT NOT NULL REFERENCES sets(name) ON DELETE CASCADE,
   asset_hash TEXT NOT NULL REFERENCES assets(hash) ON DELETE CASCADE,
-  added_at INTEGER NOT NULL,
+  position INTEGER NOT NULL,
   PRIMARY KEY(set_name, asset_hash)
 );
 ```
