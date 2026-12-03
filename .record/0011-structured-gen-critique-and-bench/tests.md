@@ -39,3 +39,4 @@ n/a
 ## Approved test changes
 | Date | Test | Change | Why | Commit |
 |---|---|---|---|---|
+| 2026-12-03 | `crates/conjure-cli/tests/bench_and_agent_flags.rs` (`ac5`, `ac6`) | Replace invalid `'.'` transparent char with `'0'`, prepend transparent index 0 to `write_8x8_request_json` palette, and use valid opaque indices `'1'`..`'4'` | Raw-row `sprite` specs only accept `'0'`–`'9'`/`'a'`–`'v'` (`'0'` = transparent); `'.'` is only valid in `patch` ops | `9581a64` |
