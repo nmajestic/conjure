@@ -78,6 +78,7 @@ pub struct GenResult {
     pub assets: Vec<Asset>,
     pub repairs_used: u32,
     pub used_fallback: bool,
+    pub spec_json: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -203,6 +204,7 @@ pub async fn generate_with_context(
             conjure_core::verify_request(request, &assets)
         };
         if report.passed {
+            let mut winning_spec = spec;
             let mut final_assets = assets;
             if opts.critique {
                 let critique_prompt = critique_user_prompt(request, &final_assets)?;
@@ -218,16 +220,20 @@ pub async fn generate_with_context(
                     emit(opts, GenEvent::CritiqueApproved);
                 } else {
                     let revised = parse_spec(&critique_reply)
-                        .and_then(|revised_spec| conjure_core::expand(request, &revised_spec))
+                        .and_then(|revised_spec| {
+                            conjure_core::expand(request, &revised_spec)
+                                .map(|revised_assets| (revised_spec, revised_assets))
+                        })
                         .ok()
-                        .filter(|revised_assets| {
+                        .filter(|(_, revised_assets)| {
                             if opts.check_quality {
                                 conjure_core::verify_quality(request, revised_assets).passed
                             } else {
                                 conjure_core::verify_request(request, revised_assets).passed
                             }
                         });
-                    if let Some(revised_assets) = revised {
+                    if let Some((revised_spec, revised_assets)) = revised {
+                        winning_spec = revised_spec;
                         final_assets = revised_assets;
                         emit(opts, GenEvent::CritiqueRevised);
                     } else {
@@ -235,11 +241,14 @@ pub async fn generate_with_context(
                     }
                 }
             }
+            let winning_spec_json =
+                serde_json::to_string(&winning_spec).map_err(|e| e.to_string())?;
             emit(opts, GenEvent::Passed);
             return Ok(GenResult {
                 assets: final_assets,
                 repairs_used: attempt,
                 used_fallback: false,
+                spec_json: Some(winning_spec_json),
             });
         }
         emit(
@@ -267,6 +276,7 @@ pub async fn generate_with_context(
         assets,
         repairs_used: opts.max_repairs,
         used_fallback: true,
+        spec_json: None,
     })
 }
 

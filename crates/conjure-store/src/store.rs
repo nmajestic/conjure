@@ -47,6 +47,85 @@ pub struct GcReport {
 #[derive(Debug, Clone)]
 pub struct Verification(pub ValidationReport);
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Provenance {
+    pub prompt: Option<String>,
+    pub model: Option<String>,
+    pub provider: Option<String>,
+    pub repairs_used: Option<u32>,
+    pub parent_hash: Option<String>,
+    pub spec_json: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AssetMeta {
+    pub hash: String,
+    pub style_card_hash: String,
+    pub name: String,
+    pub kind: String,
+    pub width: u32,
+    pub height: u32,
+    pub saved_at: i64,
+    pub tags: Vec<String>,
+    pub sets: Vec<String>,
+    pub prompt: Option<String>,
+    pub model: Option<String>,
+    pub provider: Option<String>,
+    pub repairs_used: Option<u32>,
+    pub parent_hash: Option<String>,
+    pub spec_json: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SetSummary {
+    pub name: String,
+    pub asset_count: usize,
+    pub created_at: i64,
+}
+
+pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    let mut i = 0;
+    let mut j = 0;
+    while i < ab.len() && j < bb.len() {
+        let a_digit = ab[i].is_ascii_digit();
+        let b_digit = bb[j].is_ascii_digit();
+        if a_digit && b_digit {
+            let a_start = i;
+            while i < ab.len() && ab[i].is_ascii_digit() {
+                i += 1;
+            }
+            let b_start = j;
+            while j < bb.len() && bb[j].is_ascii_digit() {
+                j += 1;
+            }
+            let a_num = &ab[a_start..i];
+            let b_num = &bb[b_start..j];
+            let a_trim = &a_num[a_num.iter().position(|&c| c != b'0').unwrap_or(a_num.len())..];
+            let b_trim = &b_num[b_num.iter().position(|&c| c != b'0').unwrap_or(b_num.len())..];
+            match a_trim
+                .len()
+                .cmp(&b_trim.len())
+                .then_with(|| a_trim.cmp(b_trim))
+            {
+                Ordering::Equal => continue,
+                ord => return ord,
+            }
+        } else {
+            match ab[i].cmp(&bb[j]) {
+                Ordering::Equal => {
+                    i += 1;
+                    j += 1;
+                }
+                ord => return ord,
+            }
+        }
+    }
+    ab.len().cmp(&bb.len()).then_with(|| a.cmp(b))
+}
+
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 fn now_secs() -> i64 {
@@ -191,6 +270,27 @@ impl Store {
             )?;
             tx.commit()?;
         }
+        self.conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS asset_provenance(
+                asset_hash TEXT PRIMARY KEY REFERENCES assets(hash) ON DELETE CASCADE,
+                prompt TEXT,
+                model TEXT,
+                provider TEXT,
+                repairs_used INTEGER,
+                parent_hash TEXT,
+                spec_json TEXT
+             );
+             CREATE TABLE IF NOT EXISTS sets(
+                name TEXT PRIMARY KEY,
+                created_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS set_members(
+                set_name TEXT NOT NULL REFERENCES sets(name) ON DELETE CASCADE,
+                asset_hash TEXT NOT NULL REFERENCES assets(hash) ON DELETE CASCADE,
+                position INTEGER NOT NULL,
+                PRIMARY KEY(set_name, asset_hash)
+             );",
+        )?;
         Ok(())
     }
 
@@ -206,10 +306,11 @@ impl Store {
         Ok(hash)
     }
 
-    pub fn save_assets(
+    pub fn save_assets_with_provenance(
         &self,
         request: &AssetRequest,
         assets: &[Asset],
+        provenance: &Provenance,
     ) -> Result<Vec<RecordId>, StoreError> {
         request.style_card.validate().map_err(StoreError::Invalid)?;
         let report = verify_request(request, assets);
@@ -229,6 +330,32 @@ impl Store {
         let blobs_dir = self.root.join(".conjure").join("blobs");
         let mut asset_hashes = Vec::with_capacity(assets.len());
         let mut blob_hashes = Vec::with_capacity(assets.len());
+
+        let norm = |s: &Option<String>| -> Option<String> {
+            s.as_deref()
+                .map(str::trim)
+                .filter(|t| !t.is_empty())
+                .map(ToOwned::to_owned)
+        };
+        let eff_prompt = norm(&provenance.prompt).or_else(|| {
+            request
+                .effective_prompt()
+                .map(str::trim)
+                .filter(|t| !t.is_empty())
+                .map(ToOwned::to_owned)
+        });
+        let eff_model = norm(&provenance.model);
+        let eff_provider = norm(&provenance.provider);
+        let eff_repairs_used = provenance.repairs_used.map(|r| r as i64);
+        let eff_parent_hash = norm(&provenance.parent_hash);
+        let eff_spec_json = norm(&provenance.spec_json);
+        let has_provenance = eff_prompt.is_some()
+            || eff_model.is_some()
+            || eff_provider.is_some()
+            || eff_repairs_used.is_some()
+            || eff_parent_hash.is_some()
+            || eff_spec_json.is_some();
+
         // Immediate transaction: the blob check and the row insert are
         // serialized against gc's reference snapshot.
         let tx = rusqlite::Transaction::new_unchecked(
@@ -250,6 +377,7 @@ impl Store {
             asset_hashes.push(asset_hash_value);
             blob_hashes.push(blob_hash_value);
         }
+        let now = now_secs();
         tx.execute(
             "INSERT OR IGNORE INTO style_cards(hash, id, name, json, saved_at) \
              VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -258,7 +386,7 @@ impl Store {
                 request.style_card.id,
                 request.style_card.name,
                 json,
-                now_secs()
+                now
             ],
         )?;
         for (i, asset) in assets.iter().enumerate() {
@@ -277,16 +405,386 @@ impl Store {
                     asset.width,
                     asset.height,
                     blob_hashes[i],
-                    now_secs()
+                    now
                 ],
             )?;
             tx.execute(
                 "INSERT OR IGNORE INTO asset_names(asset_hash, name) VALUES (?1, ?2)",
                 params![asset_hashes[i], name],
             )?;
+            if has_provenance {
+                tx.execute(
+                    "INSERT INTO asset_provenance(asset_hash, prompt, model, provider, repairs_used, parent_hash, spec_json) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+                     ON CONFLICT(asset_hash) DO UPDATE SET \
+                       prompt = COALESCE(excluded.prompt, asset_provenance.prompt), \
+                       model = COALESCE(excluded.model, asset_provenance.model), \
+                       provider = COALESCE(excluded.provider, asset_provenance.provider), \
+                       repairs_used = COALESCE(excluded.repairs_used, asset_provenance.repairs_used), \
+                       parent_hash = COALESCE(excluded.parent_hash, asset_provenance.parent_hash), \
+                       spec_json = COALESCE(excluded.spec_json, asset_provenance.spec_json)",
+                    params![
+                        asset_hashes[i],
+                        eff_prompt,
+                        eff_model,
+                        eff_provider,
+                        eff_repairs_used,
+                        eff_parent_hash,
+                        eff_spec_json
+                    ],
+                )?;
+            }
+        }
+        let trimmed_set = request.name.trim();
+        if assets.len() >= 2 && !trimmed_set.is_empty() {
+            tx.execute(
+                "INSERT OR IGNORE INTO sets(name, created_at) VALUES (?1, ?2)",
+                params![trimmed_set, now],
+            )?;
+            tx.execute(
+                "DELETE FROM set_members WHERE set_name = ?1",
+                params![trimmed_set],
+            )?;
+            for (i, hash) in asset_hashes.iter().enumerate() {
+                tx.execute(
+                    "INSERT OR IGNORE INTO set_members(set_name, asset_hash, position) VALUES (?1, ?2, ?3)",
+                    params![trimmed_set, hash, i as i64],
+                )?;
+            }
         }
         tx.commit()?;
         Ok(asset_hashes)
+    }
+
+    pub fn asset_meta(&self, hash: &str) -> Result<AssetMeta, StoreError> {
+        let summary = self.asset_summary(hash)?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT set_name FROM set_members WHERE asset_hash = ?1")?;
+        let mut sets = stmt
+            .query_map(params![hash], |row| row.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        sets.sort_by(|a, b| natural_cmp(a, b));
+
+        let prov = self
+            .conn
+            .query_row(
+                "SELECT prompt, model, provider, repairs_used, parent_hash, spec_json \
+                 FROM asset_provenance WHERE asset_hash = ?1",
+                params![hash],
+                |row| {
+                    let repairs: Option<i64> = row.get(3)?;
+                    Ok(Provenance {
+                        prompt: row.get(0)?,
+                        model: row.get(1)?,
+                        provider: row.get(2)?,
+                        repairs_used: repairs.and_then(|r| u32::try_from(r).ok()),
+                        parent_hash: row.get(4)?,
+                        spec_json: row.get(5)?,
+                    })
+                },
+            )
+            .optional()?
+            .unwrap_or_default();
+
+        Ok(AssetMeta {
+            hash: summary.hash,
+            style_card_hash: summary.style_card_hash,
+            name: summary.name,
+            kind: summary.kind,
+            width: summary.width,
+            height: summary.height,
+            saved_at: summary.saved_at,
+            tags: summary.tags,
+            sets,
+            prompt: prov.prompt,
+            model: prov.model,
+            provider: prov.provider,
+            repairs_used: prov.repairs_used,
+            parent_hash: prov.parent_hash,
+            spec_json: prov.spec_json,
+        })
+    }
+
+    fn ensure_asset_exists(&self, hash: &str) -> Result<(), StoreError> {
+        let exists = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM assets WHERE hash = ?1",
+                params![hash],
+                |_| Ok(()),
+            )
+            .optional()?;
+        if exists.is_none() {
+            return Err(StoreError::NotFound(format!("no asset {hash}")));
+        }
+        Ok(())
+    }
+
+    pub fn untag(&self, hash: &str, tag: &str) -> Result<(), StoreError> {
+        self.ensure_asset_exists(hash)?;
+        self.conn.execute(
+            "DELETE FROM tags WHERE asset_hash = ?1 AND tag = ?2",
+            params![hash, tag],
+        )?;
+        Ok(())
+    }
+
+    pub fn rename_asset(&self, hash: &str, new_name: &str) -> Result<(), StoreError> {
+        let trimmed = new_name.trim();
+        if trimmed.is_empty() {
+            return Err(StoreError::Invalid("asset name must not be empty".into()));
+        }
+        self.ensure_asset_exists(hash)?;
+        let tx = rusqlite::Transaction::new_unchecked(
+            &self.conn,
+            rusqlite::TransactionBehavior::Immediate,
+        )?;
+        tx.execute(
+            "UPDATE assets SET name = ?1 WHERE hash = ?2",
+            params![trimmed, hash],
+        )?;
+        tx.execute(
+            "DELETE FROM asset_names WHERE asset_hash = ?1",
+            params![hash],
+        )?;
+        tx.execute(
+            "INSERT INTO asset_names(asset_hash, name) VALUES (?1, ?2)",
+            params![hash, trimmed],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn delete_asset(&self, hash: &str) -> Result<(), StoreError> {
+        self.ensure_asset_exists(hash)?;
+        let tx = rusqlite::Transaction::new_unchecked(
+            &self.conn,
+            rusqlite::TransactionBehavior::Immediate,
+        )?;
+        tx.execute("DELETE FROM tags WHERE asset_hash = ?1", params![hash])?;
+        tx.execute(
+            "DELETE FROM asset_names WHERE asset_hash = ?1",
+            params![hash],
+        )?;
+        tx.execute(
+            "DELETE FROM asset_provenance WHERE asset_hash = ?1",
+            params![hash],
+        )?;
+        tx.execute(
+            "DELETE FROM set_members WHERE asset_hash = ?1",
+            params![hash],
+        )?;
+        tx.execute("DELETE FROM assets WHERE hash = ?1", params![hash])?;
+        tx.execute(
+            "DELETE FROM sets WHERE NOT EXISTS (SELECT 1 FROM set_members WHERE set_name = sets.name)",
+            [],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn delete_card(&self, hash: &str) -> Result<(), StoreError> {
+        let exists = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM style_cards WHERE hash = ?1",
+                params![hash],
+                |_| Ok(()),
+            )
+            .optional()?;
+        if exists.is_none() {
+            return Err(StoreError::NotFound(format!("no style card {hash}")));
+        }
+        let count: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM assets WHERE style_card_hash = ?1",
+            params![hash],
+            |row| row.get(0),
+        )?;
+        if count > 0 {
+            return Err(StoreError::Invalid(format!(
+                "cannot delete style card {hash}: referenced by {count} asset(s)"
+            )));
+        }
+        self.conn
+            .execute("DELETE FROM style_cards WHERE hash = ?1", params![hash])?;
+        Ok(())
+    }
+
+    pub fn list_sets(&self) -> Result<Vec<SetSummary>, StoreError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT s.name, COUNT(m.asset_hash), s.created_at \
+             FROM sets s LEFT JOIN set_members m ON m.set_name = s.name \
+             GROUP BY s.name, s.created_at",
+        )?;
+        let mut sets = stmt
+            .query_map([], |row| {
+                let count: i64 = row.get(1)?;
+                Ok(SetSummary {
+                    name: row.get(0)?,
+                    asset_count: count.max(0) as usize,
+                    created_at: row.get(2)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        sets.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+        Ok(sets)
+    }
+
+    pub fn set_add(&self, set_name: &str, asset_hashes: &[String]) -> Result<(), StoreError> {
+        let trimmed = set_name.trim();
+        if trimmed.is_empty() {
+            return Err(StoreError::Invalid("set name must not be empty".into()));
+        }
+        if asset_hashes.is_empty() {
+            return Err(StoreError::Invalid(
+                "at least one asset hash is required".into(),
+            ));
+        }
+        for hash in asset_hashes {
+            self.ensure_asset_exists(hash)?;
+        }
+        let tx = rusqlite::Transaction::new_unchecked(
+            &self.conn,
+            rusqlite::TransactionBehavior::Immediate,
+        )?;
+        tx.execute(
+            "INSERT OR IGNORE INTO sets(name, created_at) VALUES (?1, ?2)",
+            params![trimmed, now_secs()],
+        )?;
+        let mut next_pos: i64 = tx.query_row(
+            "SELECT COALESCE(MAX(position) + 1, 0) FROM set_members WHERE set_name = ?1",
+            params![trimmed],
+            |row| row.get(0),
+        )?;
+        for hash in asset_hashes {
+            let inserted = tx.execute(
+                "INSERT OR IGNORE INTO set_members(set_name, asset_hash, position) VALUES (?1, ?2, ?3)",
+                params![trimmed, hash, next_pos],
+            )?;
+            if inserted > 0 {
+                next_pos += 1;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn set_remove(&self, set_name: &str, asset_hashes: &[String]) -> Result<(), StoreError> {
+        let trimmed = set_name.trim();
+        if trimmed.is_empty() {
+            return Err(StoreError::Invalid("set name must not be empty".into()));
+        }
+        if asset_hashes.is_empty() {
+            return Err(StoreError::Invalid(
+                "at least one asset hash is required".into(),
+            ));
+        }
+        let exists = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM sets WHERE name = ?1",
+                params![trimmed],
+                |_| Ok(()),
+            )
+            .optional()?;
+        if exists.is_none() {
+            return Err(StoreError::NotFound(format!("no set {trimmed}")));
+        }
+        let tx = rusqlite::Transaction::new_unchecked(
+            &self.conn,
+            rusqlite::TransactionBehavior::Immediate,
+        )?;
+        for hash in asset_hashes {
+            tx.execute(
+                "DELETE FROM set_members WHERE set_name = ?1 AND asset_hash = ?2",
+                params![trimmed, hash],
+            )?;
+        }
+        let remaining: i64 = tx.query_row(
+            "SELECT COUNT(*) FROM set_members WHERE set_name = ?1",
+            params![trimmed],
+            |row| row.get(0),
+        )?;
+        if remaining == 0 {
+            tx.execute("DELETE FROM sets WHERE name = ?1", params![trimmed])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn list_set_assets(
+        &self,
+        set_name: &str,
+        tag: Option<&str>,
+    ) -> Result<Vec<AssetSummary>, StoreError> {
+        let trimmed = set_name.trim();
+        let exists = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM sets WHERE name = ?1",
+                params![trimmed],
+                |_| Ok(()),
+            )
+            .optional()?;
+        if exists.is_none() {
+            return Err(StoreError::NotFound(format!("no set {trimmed}")));
+        }
+        let sql = match tag {
+            Some(_) => {
+                "SELECT a.hash, a.style_card_hash, a.name, a.kind, a.width, a.height, a.saved_at \
+                 FROM set_members m JOIN assets a ON a.hash = m.asset_hash \
+                 WHERE m.set_name = ?1 AND a.hash IN (SELECT asset_hash FROM tags WHERE tag = ?2) \
+                 ORDER BY m.position ASC"
+            }
+            None => {
+                "SELECT a.hash, a.style_card_hash, a.name, a.kind, a.width, a.height, a.saved_at \
+                 FROM set_members m JOIN assets a ON a.hash = m.asset_hash \
+                 WHERE m.set_name = ?1 \
+                 ORDER BY m.position ASC"
+            }
+        };
+        let mut stmt = self.conn.prepare(sql)?;
+        let mut summaries = match tag {
+            Some(t) => stmt
+                .query_map(params![trimmed, t], Self::summary_row)?
+                .collect::<Result<Vec<_>, _>>()?,
+            None => stmt
+                .query_map(params![trimmed], Self::summary_row)?
+                .collect::<Result<Vec<_>, _>>()?,
+        };
+        for summary in &mut summaries {
+            summary.tags = self.tags_for(&summary.hash)?;
+        }
+        Ok(summaries)
+    }
+
+    pub fn list_tagged_assets_unique(&self, tag: &str) -> Result<Vec<AssetSummary>, StoreError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT a.hash, a.style_card_hash, a.name, a.kind, a.width, a.height, a.saved_at \
+             FROM assets a \
+             WHERE a.hash IN (SELECT asset_hash FROM tags WHERE tag = ?1)",
+        )?;
+        let mut summaries = stmt
+            .query_map(params![tag], Self::summary_row)?
+            .collect::<Result<Vec<_>, _>>()?;
+        for summary in &mut summaries {
+            summary.tags = self.tags_for(&summary.hash)?;
+        }
+        summaries.sort_by(|a, b| {
+            natural_cmp(&a.name, &b.name)
+                .then_with(|| a.name.cmp(&b.name))
+                .then_with(|| a.hash.cmp(&b.hash))
+        });
+        Ok(summaries)
+    }
+
+    pub fn save_assets(
+        &self,
+        request: &AssetRequest,
+        assets: &[Asset],
+    ) -> Result<Vec<RecordId>, StoreError> {
+        self.save_assets_with_provenance(request, assets, &Provenance::default())
     }
 
     pub fn load_card(&self, hash: &str) -> Result<StyleCard, StoreError> {
@@ -441,6 +939,11 @@ impl Store {
         for summary in &mut summaries {
             summary.tags = self.tags_for(&summary.hash)?;
         }
+        summaries.sort_by(|a, b| {
+            natural_cmp(&a.name, &b.name)
+                .then_with(|| a.name.cmp(&b.name))
+                .then_with(|| a.hash.cmp(&b.hash))
+        });
         Ok(summaries)
     }
 

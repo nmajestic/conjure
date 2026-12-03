@@ -298,6 +298,7 @@ impl ConjureMcp {
                 assets: result.assets,
                 repairs_used: result.repairs_used,
                 used_fallback: result.used_fallback,
+                spec_json: result.spec_json,
             }),
             Err(e) => tool_error(&e),
         }
@@ -482,7 +483,11 @@ impl ConjureMcp {
             Ok(cards) => cards,
             Err(e) => return tool_error(&e.to_string()),
         };
-        let assets = match store.list_assets(&conjure_store::ListFilter { tag: p.tag }) {
+        let assets = match p.set.as_deref() {
+            Some(set_name) => store.list_set_assets(set_name, p.tag.as_deref()),
+            None => store.list_assets(&conjure_store::ListFilter { tag: p.tag }),
+        };
+        let assets = match assets {
             Ok(assets) => assets,
             Err(e) => return tool_error(&e.to_string()),
         };
@@ -529,18 +534,40 @@ impl ConjureMcp {
             Ok(store) => store,
             Err(e) => return tool_error(&e),
         };
-        let mut summaries = Vec::with_capacity(p.hashes.len());
-        for prefix in &p.hashes {
-            let hash = match store.resolve_asset(prefix) {
-                Ok(hash) => hash,
-                Err(e) => return tool_error(&e.to_string()),
-            };
-            let summary = match store.asset_summary(&hash) {
-                Ok(summary) => summary,
-                Err(e) => return tool_error(&e.to_string()),
-            };
-            summaries.push(summary);
+        let selector_count = usize::from(!p.hashes.is_empty())
+            + usize::from(p.tag.is_some())
+            + usize::from(p.set.is_some());
+        if selector_count == 0 {
+            return tool_error("no assets to export");
         }
+        if selector_count > 1 {
+            return tool_error("export accepts only one of hashes, tag, or set");
+        }
+        let summaries = if let Some(tag) = p.tag.as_deref() {
+            match store.list_tagged_assets_unique(tag) {
+                Ok(summaries) => summaries,
+                Err(e) => return tool_error(&e.to_string()),
+            }
+        } else if let Some(set_name) = p.set.as_deref() {
+            match store.list_set_assets(set_name, None) {
+                Ok(summaries) => summaries,
+                Err(e) => return tool_error(&e.to_string()),
+            }
+        } else {
+            let mut summaries = Vec::with_capacity(p.hashes.len());
+            for prefix in &p.hashes {
+                let hash = match store.resolve_asset(prefix) {
+                    Ok(hash) => hash,
+                    Err(e) => return tool_error(&e.to_string()),
+                };
+                let summary = match store.asset_summary(&hash) {
+                    Ok(summary) => summary,
+                    Err(e) => return tool_error(&e.to_string()),
+                };
+                summaries.push(summary);
+            }
+            summaries
+        };
         let Some(card_hash) = summaries.first().map(|s| s.style_card_hash.clone()) else {
             return tool_error("no assets to export");
         };
@@ -1256,7 +1283,10 @@ mod tests {
         let server = ConjureMcp::new(root.0.clone());
 
         let result = server
-            .conjure_list(Parameters(params::ListParams { tag: None }))
+            .conjure_list(Parameters(params::ListParams {
+                tag: None,
+                set: None,
+            }))
             .await
             .unwrap();
         assert!(result.is_error == Some(true));
@@ -1348,7 +1378,10 @@ mod tests {
         let asset_hashes = store.save_assets(&request, &assets).unwrap().clone();
 
         let list = server
-            .conjure_list(Parameters(params::ListParams { tag: None }))
+            .conjure_list(Parameters(params::ListParams {
+                tag: None,
+                set: None,
+            }))
             .await
             .unwrap();
         assert!(list.is_error == Some(false));
@@ -1410,6 +1443,8 @@ mod tests {
         let export = server
             .conjure_export(Parameters(params::ExportParams {
                 hashes: asset_hashes.clone(),
+                tag: None,
+                set: None,
                 layout: None,
                 columns: None,
                 scale: None,
@@ -1441,6 +1476,8 @@ mod tests {
         let grid = server
             .conjure_export(Parameters(params::ExportParams {
                 hashes: asset_hashes.clone(),
+                tag: None,
+                set: None,
                 layout: Some("grid".to_string()),
                 columns: None,
                 scale: None,
@@ -1456,6 +1493,8 @@ mod tests {
         let diag = server
             .conjure_export(Parameters(params::ExportParams {
                 hashes: asset_hashes,
+                tag: None,
+                set: None,
                 layout: Some("diag".to_string()),
                 columns: Some(2),
                 scale: None,
@@ -1501,6 +1540,8 @@ mod tests {
             let export = server
                 .conjure_export(Parameters(params::ExportParams {
                     hashes,
+                    tag: None,
+                    set: None,
                     layout: None,
                     columns: None,
                     scale: None,

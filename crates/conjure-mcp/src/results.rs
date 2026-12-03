@@ -72,6 +72,8 @@ pub struct GenOutput {
     pub assets: Vec<conjure_core::Asset>,
     pub repairs_used: u32,
     pub used_fallback: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spec_json: Option<String>,
 }
 
 #[derive(serde::Serialize)]

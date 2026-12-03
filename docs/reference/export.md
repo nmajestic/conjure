@@ -67,11 +67,19 @@ Written next to the PNG. `manifest_version` is 1.
 ## Commands
 
 ```
-conjure export <hash-or-prefix>... --out <dir>
+conjure export [<hash-or-prefix>...] [--tag <tag>] [--set <set-name>] [--layout strip_horizontal|grid] [--columns <n>] [--scale <1-16>] --out <dir>
 ```
 
-Exports saved assets with the defaults (horizontal strip, scale 1), creates
-`<dir>` if needed, writes `<file>.png` and `<file>.json`, and prints both
-paths. The CLI refuses a file name that could escape `<dir>`: it must be ASCII
-letters, digits, `-`, `_` and `.`, must not start with `.`, and must not
-contain `..`. The desktop app and the MCP server can also choose `grid` and a scale.
+Exports saved assets (defaults: horizontal strip, scale 1), creates `<dir>` if
+needed, writes `<file>.png` and `<file>.json`, and prints both paths. Flags
+can appear in any order relative to positional hashes.
+
+- **Selectors:** pass explicit `<hash-or-prefix>` arguments (preserving caller
+  order), `--tag <tag>`, or `--set <set-name>` (mutually exclusive: never mix
+  positional hashes with `--tag`/`--set` or combine `--tag` and `--set`).
+  `--tag` selects unique assets sorted in natural numeric order (e.g. `tile#2`
+  before `tile#10`), while `--set` exports unique assets in the set's stored
+  order.
+- **Safety:** the CLI refuses a file name that could escape `<dir>`: it must be
+  ASCII letters, digits, `-`, `_` and `.`, must not start with `.`, and must
+  not contain `..`.

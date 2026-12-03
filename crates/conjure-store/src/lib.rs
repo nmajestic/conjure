@@ -4,7 +4,10 @@ pub mod store;
 
 pub use error::StoreError;
 pub use hash::{asset_hash, blob_hash, card_hash};
-pub use store::{AssetSummary, CardSummary, GcReport, ListFilter, RecordId, Store, Verification};
+pub use store::{
+    AssetMeta, AssetSummary, CardSummary, GcReport, ListFilter, Provenance, RecordId, SetSummary,
+    Store, Verification, natural_cmp,
+};
 
 pub fn locate(start: &std::path::Path) -> Result<std::path::PathBuf, StoreError> {
     for dir in start.ancestors() {

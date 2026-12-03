@@ -42,7 +42,7 @@ Inputs and outputs are JSON using Conjure's own types (`StyleCard`,
 | Tool | Input | Output |
 |---|---|---|
 | `conjure_models` | none | `{"local_servers": [{"base_url", "models"}], "opencode_models", "opencode_error"}` |
-| `conjure_generate` | `request`, `provider` (`http` or `opencode`), `model`, `base_url` (http only, required), `max_repairs` (optional), `reference_hashes` (optional), `refine_from` (optional), `refine_instruction` (optional) | `{"assets", "repairs_used", "used_fallback"}` |
+| `conjure_generate` | `request`, `provider` (`http` or `opencode`), `model`, `base_url` (http only, required), `max_repairs` (optional), `reference_hashes` (optional), `refine_from` (optional), `refine_instruction` (optional) | `{"assets", "repairs_used", "used_fallback", "spec_json"?}` |
 | `conjure_generate_card` | `prompt`, `provider` (`http`, `opencode`, or `offline`), `model` (required for `http`/`opencode`; refused for `offline`), `base_url` (required for `http`; refused for `opencode`/`offline`), `palette_size` (optional, `2..=32`), `tile_size` (optional, `{"w", "h"}`), `max_repairs` (optional) | `{"style_card", "repairs_used"}` |
 
 `conjure_models` succeeds with empty lists when nothing is running. A missing
@@ -55,9 +55,9 @@ OpenCode binary shows up in `opencode_error`, not as a failed call.
 | `conjure_init` | `root` (optional; relative paths are under the server's root) | `{"path"}` of the created `.conjure/` |
 | `conjure_save` | `request`, `assets` | `{"card_hash", "asset_hashes"}`, or the `ValidationReport` if verification fails |
 | `conjure_save_card` | `style_card` | `{"card_hash"}`, or `{"ok": false, "error"}` if card validation fails |
-| `conjure_list` | `tag` (optional) | `{"cards", "assets"}` summaries, never pixel data |
+| `conjure_list` | `tag` (optional), `set` (optional) | `{"cards", "assets"}` summaries, never pixel data |
 | `conjure_show` | `hash` (full or a unique prefix of 8+ hex characters) | the card or asset JSON |
-| `conjure_export` | `hashes`, `layout` (`strip_horizontal` or `grid`), `columns` (grid only), `scale` | `{"png_base64", "manifest"}` |
+| `conjure_export` | `hashes` (optional), `tag` (optional), `set` (optional), `layout` (`strip_horizontal` or `grid`), `columns` (grid only), `scale` | `{"png_base64", "manifest"}` |
 
 Unlike `conjure save` and `conjure save-card`, `conjure_save` and
 `conjure_save_card` never create a store. Call `conjure_init` first.
