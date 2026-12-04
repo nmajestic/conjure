@@ -44,3 +44,4 @@ n/a
 | Date | Test | Change | Why | Commit |
 |---|---|---|---|---|
 | 2026-12-03 | `crates/conjure-app/tests/card_workbench_and_swaps.rs` (all 3 tests) | Add `rt.invalidate(); rt.frame(1.0 / 60.0);` after direct `rt.state` mutations and advance frame in `press_key`; assert `slime_a.json` / `slime_a.png` instead of `manifest.json` / `spritesheet.png` | Fix Rune retained UI tree invalidation and match Conjure's `<first_asset_stem>.{png,json}` export naming contract | `b7722c4` |
+| 2026-12-04 | `crates/conjure-cli/tests/palette_and_swaps.rs` (`save_card`, `save_asset`, `cli_export_palette_swap_supports_named_card_and_file_overrides`) | Parse `card_hash`/`asset_hashes[0]` from JSON output, pass `Vec<Asset>` to `conjure save`, and read `hero_idle.{png,json}` | Fix Stage 3 test fixture JSON shape and match Conjure's `<first_asset_stem>.{png,json}` export naming contract | `4c19ff5` |
