@@ -286,14 +286,23 @@ pub fn export_manifest(
 }
 
 pub fn export_manifest_with_options(
-    _card: &StyleCard,
-    _assets: &[Asset],
-    _names: &[String],
-    _opts: &ExportOpts,
-    _swap: Option<PaletteSwapRef<'_>>,
-    _animation: Option<ManifestAnimation>,
+    card: &StyleCard,
+    assets: &[Asset],
+    names: &[String],
+    opts: &ExportOpts,
+    swap: Option<PaletteSwapRef<'_>>,
+    animation: Option<ManifestAnimation>,
 ) -> Result<Manifest, ExportError> {
-    todo!()
+    if let Some(anim) = animation
+        && anim.fps == 0
+    {
+        return Err(ExportError::Invalid(
+            "animation fps must be greater than 0".to_string(),
+        ));
+    }
+    let mut manifest = export_manifest_with_palette(card, assets, names, opts, swap)?;
+    manifest.animation = animation;
+    Ok(manifest)
 }
 
 #[derive(Debug, Clone, Copy)]
