@@ -54,7 +54,7 @@ pub struct Thumbnail {
     pub rgba: Vec<u8>,
 }
 
-fn compose_rgba_with_opts_inner(
+pub fn compose_rgba_with_opts(
     asset: &Asset,
     card: &StyleCard,
     zoom: u32,
@@ -124,22 +124,13 @@ fn compose_rgba_with_opts_inner(
     Some((w, h, eff_zoom, rgba))
 }
 
-pub fn compose_rgba_with_opts(
-    asset: &Asset,
-    card: &StyleCard,
-    zoom: u32,
-    opts: PreviewOpts,
-) -> Option<Vec<u8>> {
-    compose_rgba_with_opts_inner(asset, card, zoom, opts).map(|(_, _, _, rgba)| rgba)
-}
-
 pub fn compose_with_opts(
     asset: &Asset,
     card: &StyleCard,
     zoom: u32,
     opts: PreviewOpts,
 ) -> Option<Preview> {
-    let (w, h, eff_zoom, rgba) = compose_rgba_with_opts_inner(asset, card, zoom, opts)?;
+    let (w, h, eff_zoom, rgba) = compose_rgba_with_opts(asset, card, zoom, opts)?;
     let palette = palette_rgba(card);
     let pixels = rune::Pixels::new();
     pixels.set(w, h, rgba);
@@ -221,7 +212,7 @@ pub fn compose(asset: &Asset, card: &StyleCard, zoom: u32) -> Option<Preview> {
 }
 
 pub fn compose_rgba(asset: &Asset, card: &StyleCard, zoom: u32) -> Option<Vec<u8>> {
-    compose_rgba_with_opts(asset, card, zoom, PreviewOpts::default())
+    compose_rgba_with_opts(asset, card, zoom, PreviewOpts::default()).map(|(_, _, _, rgba)| rgba)
 }
 
 pub fn palette_rgba(card: &StyleCard) -> Vec<[u8; 4]> {

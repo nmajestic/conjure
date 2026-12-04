@@ -5,49 +5,49 @@ pub const DEFAULT_BASE_URL: &str = "http://localhost:11434/v1";
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct StudioSession {
-    pub selected_hash: Option<String>,
+    pub provider: String,
+    pub base_url: String,
+    pub model: String,
+    pub selected_card: Option<String>,
     pub zoom: u32,
     pub backdrop: String,
     pub pixel_grid: bool,
     pub tile_3x3: bool,
-    pub search_query: String,
-    pub tag_filter: Option<String>,
-    pub provider: String,
-    pub model: String,
-    pub base_url: String,
+    pub export_grid: bool,
+    pub export_columns: u32,
+    pub export_scale: u32,
     pub check_quality: bool,
     pub critique: bool,
-    pub tab: String,
 }
 
 impl Default for StudioSession {
     fn default() -> Self {
         Self {
-            selected_hash: None,
-            zoom: 8,
+            provider: "http".to_string(),
+            base_url: DEFAULT_BASE_URL.to_string(),
+            model: String::new(),
+            selected_card: None,
+            zoom: 1,
             backdrop: "checker".to_string(),
             pixel_grid: false,
             tile_3x3: false,
-            search_query: String::new(),
-            tag_filter: None,
-            provider: String::new(),
-            model: String::new(),
-            base_url: DEFAULT_BASE_URL.to_string(),
+            export_grid: false,
+            export_columns: 4,
+            export_scale: 1,
             check_quality: false,
             critique: false,
-            tab: String::new(),
         }
     }
 }
 
-pub fn session_path(root: &Path) -> PathBuf {
-    root.join(".conjure").join(SESSION_FILE)
+pub fn session_path(project_root: &Path) -> PathBuf {
+    project_root.join(".conjure").join(SESSION_FILE)
 }
 
 pub fn is_safe_base_url(url: &str) -> bool {
     let trimmed = url.trim();
     if trimmed.is_empty() {
-        return false;
+        return true;
     }
     let authority = if let Some((_, rest)) = trimmed.split_once("://") {
         rest.split(['/', '?', '#']).next().unwrap_or("")
@@ -57,19 +57,40 @@ pub fn is_safe_base_url(url: &str) -> bool {
     !authority.contains('@')
 }
 
-pub fn load_session(root: &Path) -> Option<StudioSession> {
-    let path = session_path(root);
-    let raw = std::fs::read_to_string(path).ok()?;
-    let value: serde_json::Value = serde_json::from_str(&raw).ok()?;
-    let obj = value.as_object()?;
-
+pub fn load_session(project_root: &Path) -> StudioSession {
     let mut session = StudioSession::default();
+    let path = session_path(project_root);
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return session;
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return session;
+    };
+    let Some(obj) = value.as_object() else {
+        return session;
+    };
 
-    if let Some(v) = obj.get("selected_hash") {
+    if let Some(p) = obj.get("provider").and_then(|v| v.as_str()) {
+        if matches!(p, "http" | "opencode" | "offline") {
+            session.provider = p.to_string();
+        }
+    }
+
+    if let Some(url) = obj.get("base_url").and_then(|v| v.as_str()) {
+        if is_safe_base_url(url) {
+            session.base_url = url.to_string();
+        }
+    }
+
+    if let Some(m) = obj.get("model").and_then(|v| v.as_str()) {
+        session.model = m.to_string();
+    }
+
+    if let Some(v) = obj.get("selected_card") {
         if v.is_null() {
-            session.selected_hash = None;
+            session.selected_card = None;
         } else if let Some(s) = v.as_str() {
-            session.selected_hash = Some(s.to_string());
+            session.selected_card = Some(s.to_string());
         }
     }
 
@@ -80,7 +101,7 @@ pub fn load_session(root: &Path) -> Option<StudioSession> {
     }
 
     if let Some(b) = obj.get("backdrop").and_then(|v| v.as_str()) {
-        if matches!(b, "checker" | "dark" | "light") {
+        if matches!(b, "checker" | "dark" | "light" | "magenta") {
             session.backdrop = b.to_string();
         }
     }
@@ -93,34 +114,19 @@ pub fn load_session(root: &Path) -> Option<StudioSession> {
         session.tile_3x3 = t3;
     }
 
-    if let Some(sq) = obj.get("search_query").and_then(|v| v.as_str()) {
-        session.search_query = sq.to_string();
+    if let Some(eg) = obj.get("export_grid").and_then(|v| v.as_bool()) {
+        session.export_grid = eg;
     }
 
-    if let Some(v) = obj.get("tag_filter") {
-        if v.is_null() {
-            session.tag_filter = None;
-        } else if let Some(s) = v.as_str() {
-            session.tag_filter = Some(s.to_string());
+    if let Some(ec) = obj.get("export_columns").and_then(|v| v.as_u64()) {
+        if (1..=64).contains(&ec) {
+            session.export_columns = ec as u32;
         }
     }
 
-    if let Some(p) = obj.get("provider").and_then(|v| v.as_str()) {
-        if matches!(
-            p,
-            "" | "ollama" | "openai" | "anthropic" | "gemini" | "openrouter" | "custom"
-        ) {
-            session.provider = p.to_string();
-        }
-    }
-
-    if let Some(m) = obj.get("model").and_then(|v| v.as_str()) {
-        session.model = m.to_string();
-    }
-
-    if let Some(url) = obj.get("base_url").and_then(|v| v.as_str()) {
-        if is_safe_base_url(url) {
-            session.base_url = url.to_string();
+    if let Some(es) = obj.get("export_scale").and_then(|v| v.as_u64()) {
+        if (1..=16).contains(&es) {
+            session.export_scale = es as u32;
         }
     }
 
@@ -132,17 +138,13 @@ pub fn load_session(root: &Path) -> Option<StudioSession> {
         session.critique = cr;
     }
 
-    if let Some(tab) = obj.get("tab").and_then(|v| v.as_str()) {
-        session.tab = tab.to_string();
-    }
-
-    Some(session)
+    session
 }
 
-pub fn save_session(root: &Path, session: &StudioSession) -> Result<(), String> {
-    let dir = root.join(".conjure");
+pub fn save_session(project_root: &Path, session: &StudioSession) {
+    let dir = project_root.join(".conjure");
     if !dir.is_dir() {
-        return Ok(());
+        return;
     }
 
     let safe_base_url = if is_safe_base_url(&session.base_url) {
@@ -152,37 +154,35 @@ pub fn save_session(root: &Path, session: &StudioSession) -> Result<(), String> 
     };
 
     let payload = serde_json::json!({
-        "selected_hash": session.selected_hash,
+        "provider": session.provider,
+        "base_url": safe_base_url,
+        "model": session.model,
+        "selected_card": session.selected_card,
         "zoom": session.zoom,
         "backdrop": session.backdrop,
         "pixel_grid": session.pixel_grid,
         "tile_3x3": session.tile_3x3,
-        "search_query": session.search_query,
-        "tag_filter": session.tag_filter,
-        "provider": session.provider,
-        "model": session.model,
-        "base_url": safe_base_url,
+        "export_grid": session.export_grid,
+        "export_columns": session.export_columns,
+        "export_scale": session.export_scale,
         "check_quality": session.check_quality,
         "critique": session.critique,
-        "tab": session.tab,
     });
 
     let Ok(bytes) = serde_json::to_vec_pretty(&payload) else {
-        return Ok(());
+        return;
     };
 
     let tmp_path = dir.join(format!(".{SESSION_FILE}.tmp.{}", std::process::id()));
     if std::fs::write(&tmp_path, bytes).is_err() {
         let _ = std::fs::remove_file(&tmp_path);
-        return Ok(());
+        return;
     }
 
-    let final_path = session_path(root);
+    let final_path = session_path(project_root);
     if std::fs::rename(&tmp_path, &final_path).is_err() {
         let _ = std::fs::remove_file(&tmp_path);
     }
-
-    Ok(())
 }
 
 #[cfg(test)]
@@ -210,11 +210,11 @@ mod tests {
 
     #[test]
     fn is_safe_base_url_rejects_credentials() {
+        assert!(is_safe_base_url(""));
         assert!(is_safe_base_url("http://localhost:11434/v1"));
         assert!(is_safe_base_url("https://api.openai.com/v1"));
         assert!(!is_safe_base_url("https://user:pass@api.openai.com/v1"));
         assert!(!is_safe_base_url("http://token@localhost:11434/v1"));
-        assert!(!is_safe_base_url(""));
     }
 
     #[test]
@@ -223,39 +223,50 @@ mod tests {
         std::fs::create_dir_all(root.join(".conjure")).unwrap();
 
         let session = StudioSession {
-            selected_hash: Some("abc123".to_string()),
+            provider: "opencode".to_string(),
+            base_url: "https://user:secret@api.openai.com/v1".to_string(),
+            model: "gpt-4o".to_string(),
+            selected_card: Some("fantasy-16".to_string()),
             zoom: 4,
-            backdrop: "dark".to_string(),
+            backdrop: "magenta".to_string(),
             pixel_grid: true,
             tile_3x3: true,
-            search_query: "sword".to_string(),
-            tag_filter: Some("weapon".to_string()),
-            provider: "openai".to_string(),
-            model: "gpt-4o".to_string(),
-            base_url: "https://user:secret@api.openai.com/v1".to_string(),
+            export_grid: true,
+            export_columns: 8,
+            export_scale: 4,
             check_quality: true,
             critique: true,
-            tab: "generate".to_string(),
         };
 
-        save_session(&root, &session).unwrap();
+        save_session(&root, &session);
         let raw = std::fs::read_to_string(session_path(&root)).unwrap();
         assert!(!raw.contains("user:secret"));
 
-        let loaded = load_session(&root).unwrap();
-        assert_eq!(loaded.selected_hash.as_deref(), Some("abc123"));
+        let loaded = load_session(&root);
+        assert_eq!(loaded.provider, "opencode");
+        assert_eq!(loaded.base_url, DEFAULT_BASE_URL);
+        assert_eq!(loaded.model, "gpt-4o");
+        assert_eq!(loaded.selected_card.as_deref(), Some("fantasy-16"));
         assert_eq!(loaded.zoom, 4);
-        assert_eq!(loaded.backdrop, "dark");
+        assert_eq!(loaded.backdrop, "magenta");
         assert!(loaded.pixel_grid);
         assert!(loaded.tile_3x3);
-        assert_eq!(loaded.search_query, "sword");
-        assert_eq!(loaded.tag_filter.as_deref(), Some("weapon"));
-        assert_eq!(loaded.provider, "openai");
-        assert_eq!(loaded.model, "gpt-4o");
-        assert_eq!(loaded.base_url, DEFAULT_BASE_URL);
+        assert!(loaded.export_grid);
+        assert_eq!(loaded.export_columns, 8);
+        assert_eq!(loaded.export_scale, 4);
         assert!(loaded.check_quality);
         assert!(loaded.critique);
-        assert_eq!(loaded.tab, "generate");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn load_session_corrupt_json_returns_defaults() {
+        let root = temp_dir("corrupt");
+        std::fs::create_dir_all(root.join(".conjure")).unwrap();
+        std::fs::write(session_path(&root), "{ not valid json").unwrap();
+
+        assert_eq!(load_session(&root), StudioSession::default());
 
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -268,6 +279,8 @@ mod tests {
             session_path(&root),
             r#"{
                 "zoom": 99,
+                "export_columns": 65,
+                "export_scale": 0,
                 "backdrop": "neon",
                 "provider": "unknown_provider",
                 "base_url": "https://key@example.com/v1",
@@ -277,9 +290,11 @@ mod tests {
         )
         .unwrap();
 
-        let loaded = load_session(&root).unwrap();
+        let loaded = load_session(&root);
         let def = StudioSession::default();
         assert_eq!(loaded.zoom, def.zoom);
+        assert_eq!(loaded.export_columns, def.export_columns);
+        assert_eq!(loaded.export_scale, def.export_scale);
         assert_eq!(loaded.backdrop, def.backdrop);
         assert_eq!(loaded.provider, def.provider);
         assert_eq!(loaded.base_url, def.base_url);
@@ -292,7 +307,7 @@ mod tests {
     #[test]
     fn save_session_skips_when_dot_conjure_missing() {
         let root = temp_dir("no_dir");
-        save_session(&root, &StudioSession::default()).unwrap();
+        save_session(&root, &StudioSession::default());
         assert!(!session_path(&root).exists());
         let _ = std::fs::remove_dir_all(&root);
     }
