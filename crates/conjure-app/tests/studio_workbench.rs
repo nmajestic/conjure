@@ -414,7 +414,7 @@ fn ac4_preview_backdrops_pixel_grid_threshold_and_3x3_tile_repeat() {
         rt.state.preview_opts(),
     )
     .unwrap();
-    assert!(!buf_3x.chunks_exact(4).any(|p| p == GRID_LINE));
+    assert!(!buf_3x.as_chunks::<4>().0.iter().any(|p| p == &GRID_LINE));
 
     store_io::set_zoom(&mut rt.state, 4);
     let (_, _, _, buf_4x) = compose_rgba_with_opts(
@@ -424,7 +424,7 @@ fn ac4_preview_backdrops_pixel_grid_threshold_and_3x3_tile_repeat() {
         rt.state.preview_opts(),
     )
     .unwrap();
-    assert!(buf_4x.chunks_exact(4).any(|p| p == GRID_LINE));
+    assert!(buf_4x.as_chunks::<4>().0.iter().any(|p| p == &GRID_LINE));
 
     // 3x3 tile repeat: 3x width and 3x height.
     tap(&mut rt, "preview-tile-3x3");
