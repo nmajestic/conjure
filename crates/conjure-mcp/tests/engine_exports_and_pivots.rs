@@ -130,12 +130,7 @@ async fn ac6_mcp_set_pivot_and_engine_exports_return_inline_files_with_backcompa
     let asset_a = make_8x8_asset(&card, 1);
     let asset_b = make_8x8_asset(&card, 2);
 
-    let save_card = call(
-        &client,
-        "conjure_save",
-        json!({ "kind": "style_card", "value": card }),
-    )
-    .await;
+    let save_card = call(&client, "conjure_save_card", json!({ "style_card": card })).await;
     assert_eq!(
         save_card.is_error,
         Some(false),
@@ -143,33 +138,49 @@ async fn ac6_mcp_set_pivot_and_engine_exports_return_inline_files_with_backcompa
         first_text(&save_card)
     );
     let card_hash = serde_json::from_str::<serde_json::Value>(&first_text(&save_card))
-        .expect("parse save_card")["hash"]
+        .expect("parse save_card")["card_hash"]
         .as_str()
         .expect("card_hash")
         .to_owned();
 
+    let req_a = AssetRequest {
+        name: "crates".to_owned(),
+        kind: AssetKind::Sprite {
+            size: Dimensions { w: 8, h: 8 },
+        },
+        style_card: card.clone(),
+        prompt: None,
+    };
     let save_a = call(
         &client,
         "conjure_save",
-        json!({ "kind": "asset", "value": asset_a }),
+        json!({ "request": req_a, "assets": [asset_a] }),
     )
     .await;
     assert_eq!(save_a.is_error, Some(false), "{}", first_text(&save_a));
     let hash_a = serde_json::from_str::<serde_json::Value>(&first_text(&save_a))
-        .expect("parse save_a")["hash"]
+        .expect("parse save_a")["asset_hashes"][0]
         .as_str()
         .expect("hash_a")
         .to_owned();
 
+    let req_b = AssetRequest {
+        name: "crates_b".to_owned(),
+        kind: AssetKind::Sprite {
+            size: Dimensions { w: 8, h: 8 },
+        },
+        style_card: card.clone(),
+        prompt: None,
+    };
     let save_b = call(
         &client,
         "conjure_save",
-        json!({ "kind": "asset", "value": asset_b }),
+        json!({ "request": req_b, "assets": [asset_b] }),
     )
     .await;
     assert_eq!(save_b.is_error, Some(false), "{}", first_text(&save_b));
     let hash_b = serde_json::from_str::<serde_json::Value>(&first_text(&save_b))
-        .expect("parse save_b")["hash"]
+        .expect("parse save_b")["asset_hashes"][0]
         .as_str()
         .expect("hash_b")
         .to_owned();
@@ -273,8 +284,7 @@ async fn ac6_mcp_set_pivot_and_engine_exports_return_inline_files_with_backcompa
         &client,
         "conjure_export",
         json!({
-            "hashes": [hash_a, hash_b],
-            "name": "crates"
+            "hashes": [hash_a, hash_b]
         }),
     )
     .await;
@@ -310,7 +320,6 @@ async fn ac6_mcp_set_pivot_and_engine_exports_return_inline_files_with_backcompa
             "conjure_export",
             json!({
                 "hashes": [hash_a, hash_b],
-                "name": "crates",
                 "format": format,
                 "extrude": 1,
                 "padding": 1
@@ -347,52 +356,63 @@ async fn ac6_mcp_set_pivot_and_engine_exports_return_inline_files_with_backcompa
 async fn e5_mcp_export_refuses_extruded_scaled_png_over_8_mib_cap() {
     let root = temp_root("e5");
     let store = Store::create(&root.0).expect("create store");
-    let card = starter_card("dungeon-16bit").expect("starter card");
+    let mut card = starter_card("dungeon-16bit").expect("starter card");
+    card.palette = (0u8..32)
+        .map(|i| conjure_core::PaletteColor {
+            hex: format!(
+                "#{:02x}{:02x}{:02x}",
+                i.wrapping_mul(8),
+                i.wrapping_mul(16),
+                i.wrapping_mul(24)
+            ),
+            name: format!("c{i}"),
+        })
+        .collect();
     store.save_card(&card).expect("save style card");
 
-    // 3072x3072 32-color xorshift64 noise PNG exceeds 8 MiB; escalate to 4096x4096 if needed.
-    let asset = make_noise_asset(&card, 3072, 3072);
-    let req = AssetRequest {
-        name: "big-noise".to_owned(),
-        kind: AssetKind::Sprite {
-            size: Dimensions { w: 3072, h: 3072 },
-        },
-        style_card: card.clone(),
-        prompt: None,
-    };
-    let hash = store
-        .save_assets(&req, &[asset])
-        .expect("save noise asset")
-        .into_iter()
-        .next()
-        .expect("saved hash");
-
     let client = spawn_server(&root.0).await;
-    let res = call_with_timeout(
-        &client,
-        "conjure_export",
-        json!({
-            "hashes": [hash],
-            "name": "big-noise",
-            "format": "godot",
-            "extrude": 1,
-            "scale": 1
-        }),
-        30,
-    )
-    .await;
+    let mut refused = false;
+    for size in [3072u32, 4096] {
+        let asset = make_noise_asset(&card, size, size);
+        let req = AssetRequest {
+            name: "big-noise".to_owned(),
+            kind: AssetKind::Sprite {
+                size: Dimensions { w: size, h: size },
+            },
+            style_card: card.clone(),
+            prompt: None,
+        };
+        let hash = store
+            .save_assets(&req, &[asset])
+            .expect("save noise asset")
+            .into_iter()
+            .next()
+            .expect("saved hash");
 
-    assert_eq!(
-        res.is_error,
-        Some(true),
-        "expected oversize error, got: {}",
-        first_text(&res)
-    );
-    let msg = first_text(&res);
-    assert!(
-        msg.contains("8 MiB"),
-        "expected error message to mention '8 MiB', got: {msg}"
-    );
+        let res = call_with_timeout(
+            &client,
+            "conjure_export",
+            json!({
+                "hashes": [hash],
+                "format": "godot",
+                "extrude": 1,
+                "scale": 1
+            }),
+            30,
+        )
+        .await;
+
+        if res.is_error == Some(true) {
+            let msg = first_text(&res);
+            assert!(
+                msg.contains("8 MiB"),
+                "expected error message to mention '8 MiB', got: {msg}"
+            );
+            refused = true;
+            break;
+        }
+    }
+    assert!(refused, "expected oversize export to be refused");
     assert!(
         non_conjure_entries(&root.0).is_empty(),
         "expected zero files written outside .conjure/, found: {:?}",

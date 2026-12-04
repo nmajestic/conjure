@@ -196,30 +196,30 @@ fn ac1_to_ac5_cli_pivot_and_engine_export_formats_end_to_end() {
     let p0 = &h0[..12];
     let p1 = &h1[..12];
 
-    // Save a 2-frame animation via CLI.
-    let anim_out = run(
+    // Save a 2-frame animation via save_assets.
+    let anim_req = AssetRequest {
+        name: "walk".into(),
+        kind: AssetKind::Animation {
+            size: Dimensions { w: 8, h: 8 },
+            frames: 2,
+            fps: 10,
+            looping: false,
+        },
+        style_card: card.clone(),
+        prompt: None,
+    };
+    let anim_a0 = make_8x8_asset(&card, 4, 5);
+    let anim_a1 = make_8x8_asset(&card, 5, 4);
+    let anim_hashes = save_assets(
         dir,
-        &[
-            "save-animation",
-            "--name",
-            "walk",
-            "--fps",
-            "10",
-            "--loop",
-            "false",
-            p0,
-            p1,
-        ],
+        "anim_req.json",
+        "anim_assets.json",
+        &anim_req,
+        &[anim_a0, anim_a1],
+        &[],
     );
-    assert_eq!(
-        code(&anim_out),
-        0,
-        "save-animation failed: {}",
-        stderr(&anim_out)
-    );
-    let anim_v: Value = serde_json::from_str(&stdout(&anim_out)).expect("parse anim json");
-    let anim_hash = anim_v["animation_hash"].as_str().expect("animation_hash");
-    let anim_prefix = &anim_hash[..12];
+    let anim_p0 = &anim_hashes[0][..12];
+    let anim_p1 = &anim_hashes[1][..12];
 
     // AC-1: Set pivot bottom-center on first sprite, verify show --meta & unchanged hash.
     let pivot_out = run(dir, &["pivot", p0, "bottom-center"]);
@@ -233,12 +233,14 @@ fn ac1_to_ac5_cli_pivot_and_engine_export_formats_end_to_end() {
         stderr(&meta_out)
     );
     let meta_str = stdout(&meta_out);
-    assert!(
-        meta_str.contains("pivot:") && meta_str.contains("4") && meta_str.contains("8"),
+    let meta: Value = serde_json::from_str(&meta_str).expect("parse show --meta json");
+    assert_eq!(
+        meta["pivot"],
+        serde_json::json!({ "x": 4, "y": 8 }),
         "expected pivot {{ x: 4, y: 8 }} in --meta, got:\n{meta_str}"
     );
-    assert!(
-        meta_str.contains(h0),
+    assert_eq!(
+        meta["hash"], *h0,
         "expected unchanged asset hash {h0} in --meta, got:\n{meta_str}"
     );
 
@@ -249,7 +251,7 @@ fn ac1_to_ac5_cli_pivot_and_engine_export_formats_end_to_end() {
     let exp_stdout = stdout(&exp_out);
     let exp_lines: Vec<&str> = exp_stdout.lines().collect();
     assert_eq!(exp_lines.len(), 2, "expected 2 lines, got: {exp_lines:?}");
-    let manifest_bytes = fs::read(out_dir.join("hero_01.json")).expect("read manifest");
+    let manifest_bytes = fs::read(out_dir.join("hero.json")).expect("read manifest");
     let manifest: Manifest = serde_json::from_slice(&manifest_bytes).expect("parse manifest");
     assert_eq!(manifest.frames[0].origin.x, 4);
     assert_eq!(manifest.frames[0].origin.y, 8);
@@ -262,16 +264,18 @@ fn ac1_to_ac5_cli_pivot_and_engine_export_formats_end_to_end() {
         "pivot --clear failed: {}",
         stderr(&clear_out)
     );
-    let meta_cleared = stdout(&run(dir, &["show", p0, "--meta"]));
+    let meta_cleared_str = stdout(&run(dir, &["show", p0, "--meta"]));
+    let meta_cleared: Value =
+        serde_json::from_str(&meta_cleared_str).expect("parse cleared show --meta json");
     assert!(
-        !meta_cleared.contains("pivot:"),
-        "expected pivot omitted after --clear, got:\n{meta_cleared}"
+        meta_cleared.get("pivot").is_none(),
+        "expected pivot omitted after --clear, got:\n{meta_cleared_str}"
     );
     let out_cleared = dir.join("out_cleared");
     let exp_cleared = run(dir, &["export", p0, "--out", out_cleared.to_str().unwrap()]);
     assert_eq!(code(&exp_cleared), 0);
     let manifest_cleared: Manifest =
-        serde_json::from_slice(&fs::read(out_cleared.join("hero_01.json")).unwrap()).unwrap();
+        serde_json::from_slice(&fs::read(out_cleared.join("hero.json")).unwrap()).unwrap();
     assert_eq!(manifest_cleared.frames[0].origin.x, 0);
     assert_eq!(manifest_cleared.frames[0].origin.y, 0);
 
@@ -292,8 +296,6 @@ fn ac1_to_ac5_cli_pivot_and_engine_export_formats_end_to_end() {
             "2",
             "--out",
             out_ext.to_str().unwrap(),
-            "--name",
-            "tiles",
         ],
     );
     assert_eq!(
@@ -303,11 +305,11 @@ fn ac1_to_ac5_cli_pivot_and_engine_export_formats_end_to_end() {
         stderr(&ext_out)
     );
     let ext_manifest: Value =
-        serde_json::from_slice(&fs::read(out_ext.join("tiles.json")).unwrap()).unwrap();
+        serde_json::from_slice(&fs::read(out_ext.join("hero.json")).unwrap()).unwrap();
     assert_eq!(ext_manifest["image"]["extrude"], 1);
     assert_eq!(ext_manifest["image"]["padding"], 2);
-    assert_eq!(ext_manifest["image"]["width"], 22);
-    assert_eq!(ext_manifest["image"]["height"], 10);
+    assert_eq!(ext_manifest["image"]["png_width"], 22);
+    assert_eq!(ext_manifest["image"]["png_height"], 10);
 
     // AC-3: --format godot (3 lines: .png, .png.import, .tres).
     let out_godot = dir.join("out_godot");
@@ -315,13 +317,12 @@ fn ac1_to_ac5_cli_pivot_and_engine_export_formats_end_to_end() {
         dir,
         &[
             "export",
-            anim_prefix,
+            anim_p0,
+            anim_p1,
             "--format",
             "godot",
             "--out",
             out_godot.to_str().unwrap(),
-            "--name",
-            "walk",
         ],
     );
     assert_eq!(
@@ -349,7 +350,8 @@ fn ac1_to_ac5_cli_pivot_and_engine_export_formats_end_to_end() {
         dir,
         &[
             "export",
-            anim_prefix,
+            anim_p0,
+            anim_p1,
             "--format",
             "aseprite",
             "--scale",
@@ -358,8 +360,6 @@ fn ac1_to_ac5_cli_pivot_and_engine_export_formats_end_to_end() {
             "1",
             "--out",
             out_ase.to_str().unwrap(),
-            "--name",
-            "walk",
         ],
     );
     assert_eq!(
@@ -400,8 +400,6 @@ fn ac1_to_ac5_cli_pivot_and_engine_export_formats_end_to_end() {
             "unity",
             "--out",
             out_unity.to_str().unwrap(),
-            "--name",
-            "sheet",
         ],
     );
     assert_eq!(
@@ -417,8 +415,8 @@ fn ac1_to_ac5_cli_pivot_and_engine_export_formats_end_to_end() {
         2,
         "expected 2 lines for unity: {unity_lines:?}"
     );
-    assert!(out_unity.join("sheet.png").exists());
-    let meta_yaml = fs::read_to_string(out_unity.join("sheet.png.meta")).unwrap();
+    assert!(out_unity.join("hero.png").exists());
+    let meta_yaml = fs::read_to_string(out_unity.join("hero.png.meta")).unwrap();
     assert!(meta_yaml.contains("textureType: 8"));
     assert!(meta_yaml.contains("spriteMode: 2"));
     assert!(meta_yaml.contains("filterMode: 0"));
@@ -487,8 +485,15 @@ fn e1_to_e3_cli_rejects_invalid_pivots_card_hashes_bad_flags_and_unsafe_stems() 
     }
 
     // E-3: unsafe stems `../escape` and `.hidden` across godot, unity, aseprite.
-    for fmt in ["godot", "unity", "aseprite"] {
-        for stem in ["../escape", ".hidden"] {
+    for stem in ["../escape", ".hidden"] {
+        let ren_out = run(dir, &["rename", p0, stem]);
+        assert_eq!(
+            code(&ren_out),
+            0,
+            "rename to {stem} failed: {}",
+            stderr(&ren_out)
+        );
+        for fmt in ["godot", "unity", "aseprite"] {
             let out = run(
                 dir,
                 &[
@@ -496,8 +501,6 @@ fn e1_to_e3_cli_rejects_invalid_pivots_card_hashes_bad_flags_and_unsafe_stems() 
                     p0,
                     "--format",
                     fmt,
-                    "--name",
-                    stem,
                     "--out",
                     bad_out_dir.to_str().unwrap(),
                 ],

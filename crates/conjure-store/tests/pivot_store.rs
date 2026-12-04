@@ -44,15 +44,15 @@ fn sample_card(id: &str) -> StyleCard {
         palette: vec![
             PaletteColor {
                 name: "transparent".to_string(),
-                hex: "#00000000".to_string(),
+                hex: "#000000".to_string(),
             },
             PaletteColor {
                 name: "red".to_string(),
-                hex: "#FF0000FF".to_string(),
+                hex: "#FF0000".to_string(),
             },
             PaletteColor {
                 name: "green".to_string(),
-                hex: "#00FF00FF".to_string(),
+                hex: "#00FF00".to_string(),
             },
         ],
         grid: Grid {
@@ -61,7 +61,7 @@ fn sample_card(id: &str) -> StyleCard {
         },
         style: Style {
             outline: Outline::None,
-            outline_color: "#000000FF".to_string(),
+            outline_color: "#000000".to_string(),
             shading: Shading::Flat,
             proportions: "chibi".to_string(),
             era: "16-bit".to_string(),
@@ -179,7 +179,11 @@ fn e7_pre_0017_store_migrates_idempotently_with_default_pivots() {
     let dir = TempDir::new("e7");
     let card = sample_card("pre-0017-card");
     let sprite = sample_asset_8x8(&card.id, 1);
-    let anim_frames = vec![sample_asset_8x8(&card.id, 1), sample_asset_8x8(&card.id, 2)];
+    let mut anim_frame_1 = sample_asset_8x8(&card.id, 1);
+    for (i, px) in anim_frame_1.pixels.iter_mut().enumerate() {
+        *px = if i % 2 == 0 { 1 } else { 2 };
+    }
+    let anim_frames = vec![sample_asset_8x8(&card.id, 2), anim_frame_1];
 
     let sprite_req = AssetRequest {
         name: "hero".to_string(),
@@ -205,7 +209,14 @@ fn e7_pre_0017_store_migrates_idempotently_with_default_pivots() {
         let store = Store::create(dir.path()).expect("create store");
         let card_hash = store.save_card(&card).expect("save card");
         let sprite_hash = store
-            .save_assets(&sprite_req, std::slice::from_ref(&sprite))
+            .save_assets_with_provenance(
+                &sprite_req,
+                std::slice::from_ref(&sprite),
+                &conjure_store::Provenance {
+                    prompt: Some("pixel hero".into()),
+                    ..Default::default()
+                },
+            )
             .expect("save sprite")
             .remove(0);
         let anim_hashes = store
