@@ -36,6 +36,87 @@ impl Default for ExportOpts {
 /// buffer is allocated only after this cap passes.
 const MAX_SHEET_PIXELS: u64 = 1 << 26;
 
+pub const MAX_EXTRUDE: u32 = 4;
+pub const MAX_PADDING: u32 = 16;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExportFormat {
+    #[default]
+    Conjure,
+    Godot,
+    Aseprite,
+    Unity,
+}
+
+impl ExportFormat {
+    pub fn parse(_s: &str) -> Result<Self, ExportError> {
+        Err(ExportError::Invalid(
+            "not implemented: ExportFormat::parse".to_string(),
+        ))
+    }
+
+    pub fn as_str(self) -> &'static str {
+        ""
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ExportBundleOpts<'a> {
+    pub layout: SheetLayout,
+    pub scale: u32,
+    pub extrude: u32,
+    pub padding: u32,
+    pub format: ExportFormat,
+    pub swap: Option<PaletteSwapRef<'a>>,
+    pub animation: Option<ManifestAnimation>,
+    pub pivots: Option<&'a [conjure_core::Pivot]>,
+    pub card_hash: Option<&'a str>,
+}
+
+impl Default for ExportBundleOpts<'_> {
+    fn default() -> Self {
+        Self {
+            layout: SheetLayout::StripHorizontal,
+            scale: 1,
+            extrude: 0,
+            padding: 0,
+            format: ExportFormat::Conjure,
+            swap: None,
+            animation: None,
+            pivots: None,
+            card_hash: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ExportFile {
+    pub name: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportBundle {
+    pub stem: String,
+    pub png_name: String,
+    pub png: Vec<u8>,
+    pub manifest: Manifest,
+    pub format: ExportFormat,
+    pub files: Vec<ExportFile>,
+}
+
+pub fn export_bundle(
+    _card: &StyleCard,
+    _assets: &[Asset],
+    _names: &[String],
+    _opts: &ExportBundleOpts<'_>,
+) -> Result<ExportBundle, ExportError> {
+    Err(ExportError::Invalid(
+        "not implemented: export_bundle".to_string(),
+    ))
+}
+
 fn sheet_too_large() -> ExportError {
     ExportError::Invalid("sheet too large: dimensions exceed the export cap".to_string())
 }
@@ -245,6 +326,8 @@ pub fn export_manifest(
         scale: opts.scale,
         png_width: sheet.png_width,
         png_height: sheet.png_height,
+        extrude: None,
+        padding: None,
     };
     let palette = card
         .palette

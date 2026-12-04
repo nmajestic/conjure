@@ -82,6 +82,8 @@ pub struct AssetMeta {
     pub spec_json: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub animation: Option<AnimationMeta>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pivot: Option<conjure_core::Pivot>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -532,7 +534,39 @@ impl Store {
             parent_hash: prov.parent_hash,
             spec_json: prov.spec_json,
             animation,
+            pivot: None,
         })
+    }
+
+    pub fn set_pivot(
+        &self,
+        _asset_hash: &str,
+        _pivot: conjure_core::Pivot,
+    ) -> Result<(), StoreError> {
+        Err(StoreError::Invalid(
+            "not implemented: set_pivot".to_string(),
+        ))
+    }
+
+    pub fn clear_pivot(&self, _asset_hash: &str) -> Result<(), StoreError> {
+        Err(StoreError::Invalid(
+            "not implemented: clear_pivot".to_string(),
+        ))
+    }
+
+    pub fn get_pivot(&self, _asset_hash: &str) -> Result<Option<conjure_core::Pivot>, StoreError> {
+        Err(StoreError::Invalid(
+            "not implemented: get_pivot".to_string(),
+        ))
+    }
+
+    pub fn get_pivots(
+        &self,
+        _hashes: &[String],
+    ) -> Result<std::collections::HashMap<String, conjure_core::Pivot>, StoreError> {
+        Err(StoreError::Invalid(
+            "not implemented: get_pivots".to_string(),
+        ))
     }
 
     pub fn animation_meta(&self, hash: &str) -> Result<Option<AnimationMeta>, StoreError> {

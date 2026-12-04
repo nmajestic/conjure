@@ -294,6 +294,9 @@ pub struct ExportPanel {
     pub grid: bool,
     pub columns: u32,
     pub scale: u32,
+    pub format: conjure_export::ExportFormat,
+    pub extrude: u32,
+    pub padding: u32,
     pub message: Option<String>,
 }
 
@@ -337,6 +340,7 @@ pub struct AppState {
     pub preview_rgba: Option<Vec<u8>>,
     pub wall_mode: bool,
     pub wall_tiles: Vec<WallTile>,
+    pub selected_pivot: Option<conjure_core::Pivot>,
 }
 
 impl GenPanel {
@@ -384,6 +388,9 @@ impl AppState {
                 grid: false,
                 columns: 4,
                 scale: 1,
+                format: conjure_export::ExportFormat::Conjure,
+                extrude: 0,
+                padding: 0,
                 message: None,
             },
             r#gen: GenPanel {
@@ -443,6 +450,7 @@ impl AppState {
             preview_rgba: None,
             wall_mode: false,
             wall_tiles: Vec::new(),
+            selected_pivot: None,
         };
         if conjure_store::locate(root).is_ok() {
             state.screen = Screen::Browse;

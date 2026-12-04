@@ -42,6 +42,10 @@ pub struct ManifestImage {
     pub scale: u32,
     pub png_width: u32,
     pub png_height: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extrude: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub padding: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -93,6 +97,8 @@ mod tests {
                 scale: 1,
                 png_width: 16,
                 png_height: 8,
+                extrude: None,
+                padding: None,
             },
             frames: vec![
                 ManifestFrame {

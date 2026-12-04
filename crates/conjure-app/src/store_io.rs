@@ -744,6 +744,12 @@ fn export_failed(state: &mut AppState, e: impl std::fmt::Display) {
     state.export.message = Some(format!("error: {e}"));
 }
 
+pub fn set_selected_pivot(_state: &mut AppState, _pivot: conjure_core::Pivot) {}
+
+pub fn set_selected_pivot_preset(_state: &mut AppState, _preset: conjure_core::PivotPreset) {}
+
+pub fn adjust_selected_pivot(_state: &mut AppState, _dx: i32, _dy: i32) {}
+
 pub fn export(state: &mut AppState, dir: &Path) {
     if state.selection.is_empty() {
         state.export.message = Some("no assets selected".to_string());

@@ -4,6 +4,7 @@ pub mod compact;
 pub mod draw;
 pub mod generate;
 pub mod palette;
+pub mod pivot;
 pub mod repair;
 pub mod spec;
 pub mod starter;
@@ -22,6 +23,7 @@ pub use palette::{
     PaletteFormat, detect_palette_format, max_palette_index, parse_palette,
     parse_palette_with_filename, validate_palette_entries, validate_palette_for_assets,
 };
+pub use pivot::{Pivot, PivotPreset, parse_pivot_spec};
 pub use repair::repair;
 pub use spec::{
     AssetKind, AssetRequest, AutotileLayout, GRID_3X3_ROLES, MAX_ANIMATION_FRAMES,
