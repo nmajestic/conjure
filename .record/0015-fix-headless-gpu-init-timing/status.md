@@ -11,8 +11,8 @@
 | Stage | State | Last receipt |
 |---|---|---|
 | spec | DONE | `spec DONE fix/fix-headless-gpu-init-timing scale=S` |
-| plan | IN_PROGRESS | — |
-| write-tests | PENDING | — |
+| plan | DONE | `plan DONE 1 tasks 1 waves scale=S` |
+| write-tests | IN_PROGRESS | — |
 | implement | PENDING | — |
 | verify | PENDING | — |
 | review | PENDING | — |
@@ -30,3 +30,4 @@
 | Time | Receipt | Next |
 |---|---|---|
 | 2026-12-04T10:46Z | `spec DONE fix/fix-headless-gpu-init-timing scale=S` | `plan` |
+| 2026-12-04T10:49Z | `plan DONE 1 tasks 1 waves scale=S` | `write-tests` |
