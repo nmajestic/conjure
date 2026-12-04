@@ -67,9 +67,7 @@ pub fn toggle_anim_play(state: &mut AppState) {
         return;
     }
     state.player.playing = !state.player.playing;
-    if !state.player.playing {
-        state.player.last_clock = None;
-    }
+    state.player.accum_secs = 0.0;
 }
 
 pub fn step_anim_prev(state: &mut AppState) {
@@ -77,7 +75,6 @@ pub fn step_anim_prev(state: &mut AppState) {
         return;
     }
     state.player.playing = false;
-    state.player.last_clock = None;
     state.player.step_prev();
     refresh_anim_frame_preview(state);
 }
@@ -87,7 +84,6 @@ pub fn step_anim_next(state: &mut AppState) {
         return;
     }
     state.player.playing = false;
-    state.player.last_clock = None;
     state.player.step_next();
     refresh_anim_frame_preview(state);
 }
