@@ -22,7 +22,7 @@ Early development. Everything below is built and tested.
 | 1c | OpenCode as a model provider. |
 | 2 | Project library (`.conjure/`: SQLite and content-addressed files) and indexed PNG + JSON manifest export. |
 | 3 | MCP server with 14 tools over the same operations. |
-| 4 | Linux desktop app: library browser, pixel-exact preview, export, and live generation. |
+| 4 | Linux desktop app: library browser (thumbnails, search, tags, multi-select), pixel-exact preview (backdrops, grid, 3×3 tile), batch export, session persistence, and live generation with quality/critique toggles and diagnostics. |
 
 Planned: engine-specific exporters (Godot, Unity) and packaging.
 

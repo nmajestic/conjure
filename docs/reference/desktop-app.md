@@ -29,25 +29,33 @@ folder** to switch to another directory.
 **Studio.** A 3-pane layout with a global notice banner directly below the
 header (always visible, whether or not an asset is selected):
 
-- **Library (left sidebar):** style cards (display name and mini palette
-  swatch) and assets (name, kind, size, short hash, tags). Selecting a style
-  card clears any asset selection, shows that card in the center **Style Card
-  Inspector**, filters the asset list to that card, and sets it as Generate's
-  active style card. A **`+ new card`** button in the Cards section switches
-  Generate directly into **style card** mode. When no style cards exist yet,
-  one-click buttons add built-in starter style cards (`dungeon-16bit`,
-  `gameboy-4color`, `cozy-pastel`).
+- **Library (left sidebar):** style cards (display name, mini palette swatch,
+  and **delete card** action) and assets (nearest-neighbor pixel thumbnail with
+  a safe fallback for unreadable blobs, name, kind, size, short hash, tags).
+  Selecting a style card clears any asset selection, shows that card in the
+  center **Style Card Inspector**, filters the asset list to that card, and sets
+  it as Generate's active style card. A **`+ new card`** button in the Cards
+  section switches Generate directly into **style card** mode. When no style
+  cards exist yet, one-click buttons add built-in starter style cards
+  (`dungeon-16bit`, `gameboy-4color`, `cozy-pastel`).
+  - **Search, filtering, and tagging:** a search input and tag filter chips
+    narrow the asset list; selected assets support adding and removing
+    (`untag`) tags, as well as **delete asset** actions.
+  - **Multi-select & batch export:** per-asset checkboxes with **select all** /
+    **clear** controls track the selected count and feed **Export selected**
+    for batch export.
 - **Center canvas (Preview, Style Card Inspector & Export):**
   - **Asset Preview:** shown when a saved asset is selected or when a
     generated asset is staged in the live **preview-before-save** canvas.
     Renders a pixel-exact, nearest-neighbor zoomable (`1×`–`8×`, clamped at both
-    ends) view of the indices in the card's palette, with index `0` over a
-    two-tone checkerboard transparency backdrop, plus the palette strip,
-    dimensions, and hash (or **`unsaved preview`** / **`placeholder fallback`**
-    when generated offline or via deterministic fallback). For multi-tile
-    tilesets, a `#1`/`#2`/… tile switcher selects which tile to inspect, and
-    **save** / **discard** controls persist the staged assets to `.conjure/` or
-    clear the preview.
+    ends) view of the indices in the card's palette, with a backdrop switcher
+    (`checker`, `dark`, `light`, `magenta`), a 1px pixel grid overlay (at zoom
+    ≥ `4×`), and a 3×3 tile repeat toggle (within the 16,777,216-pixel cap),
+    plus the palette strip, dimensions, and hash (or **`unsaved preview`** /
+    **`placeholder fallback`** when generated offline or via deterministic
+    fallback). For multi-tile tilesets, a `#1`/`#2`/… tile switcher selects which
+    tile to inspect, and **save** / **discard** controls persist the staged
+    assets to `.conjure/` or clear the preview.
     - **Refine bar:** shown below the preview for both unsaved pending previews
       and selected saved assets, letting you enter a follow-up instruction to
       iteratively refine the current asset and stage the updated result in the
@@ -74,6 +82,10 @@ header (always visible, whether or not an asset is selected):
     refused. See [export.md](export.md).
 - **Generate (right panel):** described below.
 
+Each project persists non-secret UI state in `<project>/.conjure/studio-session.json`
+(restored on open, isolated across project switches, untouched by `conjure gc`,
+and never storing credentials).
+
 ## Generating
 
 1. **Provider & model (shared):** Pick a provider: `http` (a local
@@ -95,14 +107,15 @@ header (always visible, whether or not an asset is selected):
      dimensions (independent **Width** and **Height** steppers, synced by
      default to the selected style card's `grid.tile_size`) or **Tileset**
      dimensions (independent **Width**, **Height**, and **Count** steppers),
-     with `8×8`, `16×16`, and `32×32` size presets, and an optional **`use
-     style examples`** toggle (includes up to 2 compact `<= 32×32` saved
-     assets from the active style card as reference exemplars). Run to stream
-     events
-     (`model call`, `spec parsed`, `verify failed: N error(s)`,
-     `repair turn N`, `fallback engaged`, `passed`), which stages the result in
-     the center **Asset Preview** (**preview-before-save**) with **save**
-     (`conjure save`) and **discard** controls.
+     with `8×8`, `16×16`, and `32×32` size presets, an optional **`use style
+     examples`** toggle (includes up to 2 compact `<= 32×32` saved assets from
+     the active style card as reference exemplars), and **`quality check`** /
+     **`self-critique`** toggles. Run to stream events (`model call`, `spec
+     parsed`, `verify failed: N error(s)` with detailed verification failure
+     diagnostics, `repair turn N`, `fallback engaged`, `passed`) with elapsed
+     timing, which stages the result in the center **Asset Preview**
+     (**preview-before-save**) with **save** (`conjure save`, persisting full
+     provenance visible via `conjure show --meta`) and **discard** controls.
    - **In `style card` mode:** Enter a **Style prompt** (an empty or
      whitespace-only prompt displays the global notice `"style prompt is
      required"` and makes no model call), choose **Palette colors** (`2`–`32`,
