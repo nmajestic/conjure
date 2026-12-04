@@ -175,14 +175,9 @@ async fn generate_animation_frames(
         style_card: request.style_card.clone(),
     };
 
-    let frame0_res = generate_single_with_prompt(
-        backend,
-        &frame_req,
-        context,
-        opts,
-        user_prompt(&frame_req),
-    )
-    .await?;
+    let frame0_res =
+        generate_single_with_prompt(backend, &frame_req, context, opts, user_prompt(&frame_req))
+            .await?;
 
     let frame0_asset = frame0_res
         .assets
@@ -190,7 +185,7 @@ async fn generate_animation_frames(
         .next()
         .ok_or_else(|| "frame 0 generation returned no asset".to_string())?;
 
-    let mut frame_assets = Vec::with_capacity(frames as usize);
+    let mut frame_assets = Vec::with_capacity(frames);
     frame_assets.push(frame0_asset);
     let mut total_repairs = frame0_res.repairs_used;
     let mut any_fallback = frame0_res.used_fallback;
@@ -208,7 +203,7 @@ async fn generate_animation_frames(
                 rows: f0_rows,
             });
             if frame_idx >= 2 && exemplars.len() < conjure_core::MAX_EXEMPLARS {
-                let prev_idx = (frame_idx - 1) as usize;
+                let prev_idx = frame_idx - 1;
                 let prev_rows = conjure_core::asset_to_rows(&frame_assets[prev_idx])?;
                 exemplars.push(conjure_core::ReferenceExemplar {
                     name: format!("{}-frame-{prev_idx}", request.name),
@@ -224,8 +219,8 @@ async fn generate_animation_frames(
             refinement: None,
         };
         let frame_prompt = animation_frame_user_prompt(request, frame_idx as u32, frames as u32);
-        let res =
-            generate_single_with_prompt(backend, &frame_req, &frame_ctx, opts, frame_prompt).await?;
+        let res = generate_single_with_prompt(backend, &frame_req, &frame_ctx, opts, frame_prompt)
+            .await?;
         let asset = res
             .assets
             .into_iter()

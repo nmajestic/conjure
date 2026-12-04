@@ -122,13 +122,7 @@ pub fn compose_with_onion_skin(
     tile_3x3: bool,
 ) -> Option<Preview> {
     let (w, h, eff_zoom, rgba) = compose_rgba_with_onion_skin(
-        asset,
-        prev_frame,
-        palette,
-        zoom,
-        backdrop,
-        pixel_grid,
-        tile_3x3,
+        asset, prev_frame, palette, zoom, backdrop, pixel_grid, tile_3x3,
     )?;
     let pal = palette_entries_rgba(palette);
     let pixels = rune::Pixels::new();

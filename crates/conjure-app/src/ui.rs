@@ -1020,8 +1020,7 @@ fn consistency_wall_pane(s: &AppState, t: Theme) -> El {
                 crate::store_io::select_from_wall(s, &hash, &name);
             })
             .child(
-                el()
-                    .size(tile.w as f32, tile.h as f32)
+                el().size(tile.w as f32, tile.h as f32)
                     .pixels_fit(&tile.pixels, SurfaceFit::Fit)
                     .image_filter(ImageFilter::Nearest),
             )
@@ -2481,7 +2480,8 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                         "tileset".to_string()
                     },
                     false,
-                    g.is_sprite && g.effective_asset_kind() != crate::state::GenAssetKind::Animation,
+                    g.is_sprite
+                        && g.effective_asset_kind() != crate::state::GenAssetKind::Animation,
                     t,
                     |s: &mut AppState| {
                         let next = if s.r#gen.is_sprite {
@@ -2499,67 +2499,78 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                     g.effective_asset_kind() == crate::state::GenAssetKind::Animation,
                     t,
                     |s: &mut AppState| {
-                        s.r#gen.set_asset_kind(crate::state::GenAssetKind::Animation);
+                        s.r#gen
+                            .set_asset_kind(crate::state::GenAssetKind::Animation);
                     },
                 )),
         )
-        .child(if g.effective_asset_kind() == crate::state::GenAssetKind::Animation {
-            row()
-                .gap(6.0)
-                .items_center()
-                .child(text(format!("{}f", g.anim_frames)).font(type_::MONO_CAPTION).color(t.text_secondary))
-                .child(button(
-                    "gen-anim-frames-dec".to_string(),
-                    "-".to_string(),
-                    false,
-                    false,
-                    t,
-                    |s: &mut AppState| {
-                        s.r#gen.anim_frames = s.r#gen.anim_frames.saturating_sub(1).max(2);
-                    },
-                ))
-                .child(button(
-                    "gen-anim-frames-inc".to_string(),
-                    "+".to_string(),
-                    false,
-                    false,
-                    t,
-                    |s: &mut AppState| {
-                        s.r#gen.anim_frames = (s.r#gen.anim_frames + 1).min(32);
-                    },
-                ))
-                .child(text(format!("{}fps", g.anim_fps)).font(type_::MONO_CAPTION).color(t.text_secondary))
-                .child(button(
-                    "gen-anim-fps-dec".to_string(),
-                    "-".to_string(),
-                    false,
-                    false,
-                    t,
-                    |s: &mut AppState| {
-                        s.r#gen.anim_fps = s.r#gen.anim_fps.saturating_sub(1).max(1);
-                    },
-                ))
-                .child(button(
-                    "gen-anim-fps-inc".to_string(),
-                    "+".to_string(),
-                    false,
-                    false,
-                    t,
-                    |s: &mut AppState| {
-                        s.r#gen.anim_fps = (s.r#gen.anim_fps + 1).min(60);
-                    },
-                ))
-                .child(button(
-                    "gen-anim-looping".to_string(),
-                    if g.anim_looping { "loop" } else { "once" }.to_string(),
-                    g.anim_looping,
-                    g.anim_looping,
-                    t,
-                    |s: &mut AppState| s.r#gen.anim_looping = !s.r#gen.anim_looping,
-                ))
-        } else {
-            row()
-        })
+        .child(
+            if g.effective_asset_kind() == crate::state::GenAssetKind::Animation {
+                row()
+                    .gap(6.0)
+                    .items_center()
+                    .child(
+                        text(format!("{}f", g.anim_frames))
+                            .font(type_::MONO_CAPTION)
+                            .color(t.text_secondary),
+                    )
+                    .child(button(
+                        "gen-anim-frames-dec".to_string(),
+                        "-".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| {
+                            s.r#gen.anim_frames = s.r#gen.anim_frames.saturating_sub(1).max(2);
+                        },
+                    ))
+                    .child(button(
+                        "gen-anim-frames-inc".to_string(),
+                        "+".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| {
+                            s.r#gen.anim_frames = (s.r#gen.anim_frames + 1).min(32);
+                        },
+                    ))
+                    .child(
+                        text(format!("{}fps", g.anim_fps))
+                            .font(type_::MONO_CAPTION)
+                            .color(t.text_secondary),
+                    )
+                    .child(button(
+                        "gen-anim-fps-dec".to_string(),
+                        "-".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| {
+                            s.r#gen.anim_fps = s.r#gen.anim_fps.saturating_sub(1).max(1);
+                        },
+                    ))
+                    .child(button(
+                        "gen-anim-fps-inc".to_string(),
+                        "+".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| {
+                            s.r#gen.anim_fps = (s.r#gen.anim_fps + 1).min(60);
+                        },
+                    ))
+                    .child(button(
+                        "gen-anim-looping".to_string(),
+                        if g.anim_looping { "loop" } else { "once" }.to_string(),
+                        g.anim_looping,
+                        g.anim_looping,
+                        t,
+                        |s: &mut AppState| s.r#gen.anim_looping = !s.r#gen.anim_looping,
+                    ))
+            } else {
+                row()
+            },
+        )
         .child(
             text("Size presets")
                 .font(type_::MONO_CAPTION)

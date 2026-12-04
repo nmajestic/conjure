@@ -197,20 +197,17 @@ pub fn stage_pending_assets(state: &mut AppState, generated: Generated) {
     });
     state.r#gen.pending_preview = preview;
     state.player.clear();
-    if let conjure_core::AssetKind::Animation { fps, looping, .. } = generated.request.kind {
-        if generated.assets.len() >= 2 {
-            state.player.frames = generated.assets.clone();
-            state.player.frame_names = (0..generated.assets.len())
-                .map(|i| format!("{}#{i}", generated.request.name))
-                .collect();
-            state.player.fps = fps.max(1);
-            state.player.mode = if looping {
-                crate::state::PlaybackMode::Loop
-            } else {
-                crate::state::PlaybackMode::Loop
-            };
-            state.player.direction_forward = true;
-        }
+    if let conjure_core::AssetKind::Animation { fps, looping, .. } = generated.request.kind
+        && generated.assets.len() >= 2
+    {
+        state.player.frames = generated.assets.clone();
+        state.player.frame_names = (0..generated.assets.len())
+            .map(|i| format!("{}#{i}", generated.request.name))
+            .collect();
+        state.player.fps = fps.max(1);
+        let _ = looping;
+        state.player.mode = crate::state::PlaybackMode::Loop;
+        state.player.direction_forward = true;
     }
     state.r#gen.pending = Some(generated);
 }

@@ -78,7 +78,7 @@ pub async fn run_pack(
 
     for item in &pack.items {
         let request = conjure_core::AssetRequest {
-            kind: item.kind.clone(),
+            kind: item.kind,
             name: item.name.clone(),
             prompt: item.prompt.clone(),
             style_card: pack.style_card.clone(),

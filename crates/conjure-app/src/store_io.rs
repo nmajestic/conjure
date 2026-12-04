@@ -474,48 +474,47 @@ pub fn select(state: &mut AppState, hash: &str, name: &str) {
         }
     }
     state.player.clear();
-    if row_kind == "animation" {
-        if let Some((base, _)) = name.rsplit_once('#') {
-            let mut matching: Vec<(usize, String, String)> = state
-                .assets
-                .iter()
-                .filter_map(|a| {
-                    if a.kind == "animation" && a.card_hash == card_hash {
-                        if let Some((b, s)) = a.name.rsplit_once('#') {
-                            if b == base {
-                                if let Ok(idx) = s.parse::<usize>() {
-                                    return Some((idx, a.hash.clone(), a.name.clone()));
-                                }
-                            }
-                        }
-                    }
-                    None
-                })
-                .collect();
-            matching.sort_by_key(|(idx, _, _)| *idx);
-            let mut frames = Vec::new();
-            let mut frame_names = Vec::new();
-            for (_, fhash, fname) in matching {
-                if let Ok(fasset) = store.load_asset(&fhash) {
-                    frames.push(fasset);
-                    frame_names.push(fname);
+    if row_kind == "animation"
+        && let Some((base, _)) = name.rsplit_once('#')
+    {
+        let mut matching: Vec<(usize, String, String)> = state
+            .assets
+            .iter()
+            .filter_map(|a| {
+                if a.kind == "animation"
+                    && a.card_hash == card_hash
+                    && let Some((b, s)) = a.name.rsplit_once('#')
+                    && b == base
+                    && let Ok(idx) = s.parse::<usize>()
+                {
+                    return Some((idx, a.hash.clone(), a.name.clone()));
                 }
+                None
+            })
+            .collect();
+        matching.sort_by_key(|(idx, _, _)| *idx);
+        let mut frames = Vec::new();
+        let mut frame_names = Vec::new();
+        for (_, fhash, fname) in matching {
+            if let Ok(fasset) = store.load_asset(&fhash) {
+                frames.push(fasset);
+                frame_names.push(fname);
             }
-            if frames.len() >= 2 {
-                let fps = store
-                    .animation_meta(hash)
-                    .ok()
-                    .flatten()
-                    .map(|m| m.fps.max(1))
-                    .unwrap_or(8);
-                let start_idx = frame_names.iter().position(|n| n == name).unwrap_or(0);
-                state.player.frames = frames;
-                state.player.frame_names = frame_names;
-                state.player.frame_index = start_idx;
-                state.player.fps = fps;
-                state.player.mode = crate::state::PlaybackMode::Loop;
-                state.player.direction_forward = true;
-            }
+        }
+        if frames.len() >= 2 {
+            let fps = store
+                .animation_meta(hash)
+                .ok()
+                .flatten()
+                .map(|m| m.fps.max(1))
+                .unwrap_or(8);
+            let start_idx = frame_names.iter().position(|n| n == name).unwrap_or(0);
+            state.player.frames = frames;
+            state.player.frame_names = frame_names;
+            state.player.frame_index = start_idx;
+            state.player.fps = fps;
+            state.player.mode = crate::state::PlaybackMode::Loop;
+            state.player.direction_forward = true;
         }
     }
     if card_changed {
@@ -885,25 +884,25 @@ pub fn toggle_select(state: &mut AppState, hash: &str, name: &str) {
     } else {
         recompose_preview(state);
         state.player.clear();
-        if state.selection.len() >= 2 {
-            if let Ok(store) = open_store(state) {
-                let mut frames = Vec::new();
-                let mut names = Vec::new();
-                for (h, n) in &state.selection {
-                    if let Ok(a) = store.load_asset(h) {
-                        frames.push(a);
-                        names.push(n.clone());
-                    }
+        if state.selection.len() >= 2
+            && let Ok(store) = open_store(state)
+        {
+            let mut frames = Vec::new();
+            let mut names = Vec::new();
+            for (h, n) in &state.selection {
+                if let Ok(a) = store.load_asset(h) {
+                    frames.push(a);
+                    names.push(n.clone());
                 }
-                if frames.len() >= 2 {
-                    let (w, h) = (frames[0].width, frames[0].height);
-                    if frames.iter().all(|f| f.width == w && f.height == h) {
-                        state.player.frames = frames;
-                        state.player.frame_names = names;
-                        state.player.fps = 8;
-                        state.player.mode = crate::state::PlaybackMode::Loop;
-                        state.player.direction_forward = true;
-                    }
+            }
+            if frames.len() >= 2 {
+                let (w, h) = (frames[0].width, frames[0].height);
+                if frames.iter().all(|f| f.width == w && f.height == h) {
+                    state.player.frames = frames;
+                    state.player.frame_names = names;
+                    state.player.fps = 8;
+                    state.player.mode = crate::state::PlaybackMode::Loop;
+                    state.player.direction_forward = true;
                 }
             }
         }
@@ -922,25 +921,25 @@ pub fn select_all_visible(state: &mut AppState) {
     } else {
         recompose_preview(state);
         state.player.clear();
-        if state.selection.len() >= 2 {
-            if let Ok(store) = open_store(state) {
-                let mut frames = Vec::new();
-                let mut names = Vec::new();
-                for (h, n) in &state.selection {
-                    if let Ok(a) = store.load_asset(h) {
-                        frames.push(a);
-                        names.push(n.clone());
-                    }
+        if state.selection.len() >= 2
+            && let Ok(store) = open_store(state)
+        {
+            let mut frames = Vec::new();
+            let mut names = Vec::new();
+            for (h, n) in &state.selection {
+                if let Ok(a) = store.load_asset(h) {
+                    frames.push(a);
+                    names.push(n.clone());
                 }
-                if frames.len() >= 2 {
-                    let (w, h) = (frames[0].width, frames[0].height);
-                    if frames.iter().all(|f| f.width == w && f.height == h) {
-                        state.player.frames = frames;
-                        state.player.frame_names = names;
-                        state.player.fps = 8;
-                        state.player.mode = crate::state::PlaybackMode::Loop;
-                        state.player.direction_forward = true;
-                    }
+            }
+            if frames.len() >= 2 {
+                let (w, h) = (frames[0].width, frames[0].height);
+                if frames.iter().all(|f| f.width == w && f.height == h) {
+                    state.player.frames = frames;
+                    state.player.frame_names = names;
+                    state.player.fps = 8;
+                    state.player.mode = crate::state::PlaybackMode::Loop;
+                    state.player.direction_forward = true;
                 }
             }
         }
@@ -1128,25 +1127,25 @@ pub fn delete_asset(state: &mut AppState, hash: &str) {
     } else {
         recompose_preview(state);
         state.player.clear();
-        if state.selection.len() >= 2 {
-            if let Ok(store) = open_store(state) {
-                let mut frames = Vec::new();
-                let mut names = Vec::new();
-                for (h, n) in &state.selection {
-                    if let Ok(a) = store.load_asset(h) {
-                        frames.push(a);
-                        names.push(n.clone());
-                    }
+        if state.selection.len() >= 2
+            && let Ok(store) = open_store(state)
+        {
+            let mut frames = Vec::new();
+            let mut names = Vec::new();
+            for (h, n) in &state.selection {
+                if let Ok(a) = store.load_asset(h) {
+                    frames.push(a);
+                    names.push(n.clone());
                 }
-                if frames.len() >= 2 {
-                    let (w, h) = (frames[0].width, frames[0].height);
-                    if frames.iter().all(|f| f.width == w && f.height == h) {
-                        state.player.frames = frames;
-                        state.player.frame_names = names;
-                        state.player.fps = 8;
-                        state.player.mode = crate::state::PlaybackMode::Loop;
-                        state.player.direction_forward = true;
-                    }
+            }
+            if frames.len() >= 2 {
+                let (w, h) = (frames[0].width, frames[0].height);
+                if frames.iter().all(|f| f.width == w && f.height == h) {
+                    state.player.frames = frames;
+                    state.player.frame_names = names;
+                    state.player.fps = 8;
+                    state.player.mode = crate::state::PlaybackMode::Loop;
+                    state.player.direction_forward = true;
                 }
             }
         }
