@@ -14,7 +14,8 @@ pub struct ResolvedPaletteSwap {
 pub fn read_palette_file(path: &Path) -> Result<Vec<conjure_core::PaletteColor>, StoreError> {
     let file = std::fs::File::open(path)?;
     let mut bytes = Vec::new();
-    file.take(MAX_PALETTE_FILE_BYTES + 1).read_to_end(&mut bytes)?;
+    file.take(MAX_PALETTE_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_PALETTE_FILE_BYTES {
         return Err(StoreError::Invalid(
             "palette file exceeds 64 KiB limit".into(),
@@ -35,9 +36,7 @@ impl Store {
     ) -> Result<ResolvedPaletteSwap, StoreError> {
         let trimmed = spec.trim();
         if trimmed.is_empty() {
-            return Err(StoreError::Invalid(
-                "palette swap must not be empty".into(),
-            ));
+            return Err(StoreError::Invalid("palette swap must not be empty".into()));
         }
 
         if let Some(swap) = card.swaps.get(trimmed) {

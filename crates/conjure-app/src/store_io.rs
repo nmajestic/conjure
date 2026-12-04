@@ -564,7 +564,9 @@ pub fn export(state: &mut AppState, dir: &Path) {
         let palette = resolve_active_palette(state, &card);
         let swap_name = match &state.active_swap {
             Some(crate::state::ActivePaletteSwap::CardSwap { swap_name, .. }) => swap_name.as_str(),
-            Some(crate::state::ActivePaletteSwap::OtherCard { card_name, .. }) => card_name.as_str(),
+            Some(crate::state::ActivePaletteSwap::OtherCard { card_name, .. }) => {
+                card_name.as_str()
+            }
             None => "",
         };
         let swap_ref = Some(conjure_export::PaletteSwapRef {
@@ -576,11 +578,7 @@ pub fn export(state: &mut AppState, dir: &Path) {
             Err(e) => return export_failed(state, e),
         };
         let manifest = match conjure_export::export_manifest_with_palette(
-            &card,
-            &assets,
-            &names,
-            &opts,
-            swap_ref,
+            &card, &assets, &names, &opts, swap_ref,
         ) {
             Ok(manifest) => manifest,
             Err(e) => return export_failed(state, e),

@@ -878,11 +878,6 @@ fn preview_pane(s: &AppState, t: Theme) -> El {
         .child(preview_swap_bar(s, t))
         .child(tags_bar)
         .child(refine_bar(s, true, t));
-    if let Some(selected_hash) = s.selected_card.as_ref()
-        && let Some(row) = s.cards.iter().find(|c| &c.hash == selected_hash)
-    {
-        pane = card_inspector(pane, s, &row.card, Some(&row.hash), t);
-    }
     pane
 }
 

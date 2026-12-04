@@ -278,7 +278,10 @@ pub fn max_palette_index(assets: &[Asset]) -> Option<u8> {
     assets.iter().flat_map(|a| a.pixels.iter().copied()).max()
 }
 
-pub fn validate_palette_for_assets(palette: &[PaletteColor], assets: &[Asset]) -> Result<(), String> {
+pub fn validate_palette_for_assets(
+    palette: &[PaletteColor],
+    assets: &[Asset],
+) -> Result<(), String> {
     validate_palette_entries(palette)?;
     if let Some(max_idx) = max_palette_index(assets)
         && usize::from(max_idx) >= palette.len()
