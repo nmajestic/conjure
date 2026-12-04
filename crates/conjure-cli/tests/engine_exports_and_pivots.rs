@@ -208,8 +208,8 @@ fn ac1_to_ac5_cli_pivot_and_engine_export_formats_end_to_end() {
         style_card: card.clone(),
         prompt: None,
     };
-    let anim_a0 = make_8x8_asset(&card, 4, 5);
-    let anim_a1 = make_8x8_asset(&card, 5, 4);
+    let anim_a0 = make_8x8_asset(&card, 1, 3);
+    let anim_a1 = make_8x8_asset(&card, 3, 1);
     let anim_hashes = save_assets(
         dir,
         "anim_req.json",
