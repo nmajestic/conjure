@@ -31,3 +31,18 @@
 | build | `cargo build --workspace` | PASS | — |
 | type-check | — | SKIPPED | covered by lint and build |
 | audit | — | SKIPPED | zero new dependencies; cargo-audit not installed in this environment |
+
+## Round 5 (PASS)
+| Check | Command | Status | Excerpt / Log |
+|---|---|---|---|
+| clean-tree | `git status --porcelain` | PASS | — |
+| frozen-tests | `git diff ee8df38..HEAD` | PASS | approved changes recorded |
+| deps | manifest check | PASS | no manifest changes |
+| hygiene | pattern scan | PASS | — |
+| secrets | pattern scan | PASS | — |
+| tests | `cargo test --workspace` | PASS | all workspace + frozen tests pass |
+| lint | `cargo clippy --workspace --all-targets -- -D warnings` | PASS | 0 warnings |
+| format | `cargo fmt --all -- --check` | PASS | 0 diffs |
+| build | `cargo build --workspace` | PASS | — |
+| type-check | — | SKIPPED | covered by lint and build |
+| audit | — | SKIPPED | zero new dependencies; cargo-audit not installed in this environment |
