@@ -15,15 +15,15 @@
 | write-tests | DONE | `write-tests DONE 14 tests dad56ef` |
 | implement | DONE | `implement DONE 9 commits` |
 | verify | DONE | `verify PASS round 2` |
-| review | IN_PROGRESS | `review CLEAR round 2` |
-| open-pr | PENDING | |
+| review | DONE | `review PASS round 3` |
+| open-pr | IN_PROGRESS | |
 
 ## Counters
 | Counter | Value |
 |---|---|
 | plan revisions | 0 |
 | verify rounds / consecutive fails | 2 / 0 |
-| review rounds / consecutive findings | 2 / 0 |
+| review rounds / consecutive findings | 3 / 0 |
 | CI rounds / consecutive fails | 0 / 0 |
 
 ## Log
@@ -37,3 +37,4 @@
 | 2026-12-04 | `review FINDINGS round 1: 3` | `implement` |
 | 2026-12-04 | `verify PASS round 2` | `review` |
 | 2026-12-04 | `review CLEAR round 2` | `review (final)` |
+| 2026-12-04 | `review PASS round 3` | `open-pr` |

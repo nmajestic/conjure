@@ -1,7 +1,7 @@
 # Review: Engine exports, extrusion, and pivots
 
 - **Run:** 0017-engine-exports-extrusion-and-pivots
-- **Verdict:** in progress
+- **Verdict:** approved
 
 ## Round 1 — Full — 0017
 
@@ -64,3 +64,18 @@
 - `F-3` (`docs/reference/store.md`): fixed (`6519eff`)
 
 **Result:** CLEAR (proceeding to Round 3 Final Full review)
+
+## Round 3 — Final — 0017
+
+| Persona | Result |
+|---|---|
+| spec-auditor | CLEAR |
+| bug-hunter | CLEAR |
+| attacker | CLEAR |
+| performance | CLEAR |
+| reliability | CLEAR |
+| maintainer | CLEAR |
+| test-skeptic | CLEAR |
+| consumer | CLEAR |
+
+**Result:** CLEAR — approved
