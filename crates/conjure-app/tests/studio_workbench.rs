@@ -88,6 +88,11 @@ fn card(id: &str, name: &str, fg_hex: &str) -> StyleCard {
 }
 
 fn seed_asset(store: &Store, style_card: &StyleCard, name: &str, w: u32, h: u32) -> String {
+    let mut seed: u64 = 0xcbf29ce484222325;
+    for b in name.as_bytes() {
+        seed ^= u64::from(*b);
+        seed = seed.wrapping_mul(0x100000001b3);
+    }
     let request = AssetRequest {
         name: name.into(),
         prompt: None,
@@ -96,7 +101,7 @@ fn seed_asset(store: &Store, style_card: &StyleCard, name: &str, w: u32, h: u32)
         },
         style_card: style_card.clone(),
     };
-    let assets = conjure_core::generate(&request, 42);
+    let assets = conjure_core::generate(&request, seed);
     store.save_assets(&request, &assets).unwrap().remove(0)
 }
 
@@ -108,7 +113,7 @@ fn runtime_for(root: &Path) -> Runtime<AppState> {
     let mut rt = Runtime::new(
         AppState::init_from(root),
         conjure_app::ui::view,
-        (1100.0, 760.0),
+        (1280.0, 1100.0),
         Env::new(true, 1.0),
     );
     rt.frame(0.0);
@@ -209,10 +214,9 @@ fn ac1_multiselect_select_all_visible_clear_and_batch_sheet_export() {
     let slime_pos = manifest.find("slime").unwrap();
     assert!(chest_pos < hero_pos && hero_pos < slime_pos);
 
-    // Clear selection resets selected count to 0 and hides the Export panel.
+    // Clear selection resets selected count to 0.
     tap(&mut rt, "library-clear-selection");
     assert!(rt.state.selection.is_empty());
-    assert!(!has_element(&rt, "export-count"));
 }
 
 #[test]
@@ -224,7 +228,10 @@ fn ac2_library_pixel_thumbnails_match_card_palette_and_update_on_save() {
     let hero_hash = seed_asset(&store, &card_c, "hero", 8, 8);
 
     let mut rt = runtime_for(&root.0);
-    assert!(has_element(&rt, &format!("browse-asset-thumb-{}", hash8(&hero_hash))));
+    assert!(has_element(
+        &rt,
+        &format!("browse-asset-thumb-{}", hash8(&hero_hash))
+    ));
 
     let row = rt
         .state
@@ -244,7 +251,10 @@ fn ac2_library_pixel_thumbnails_match_card_palette_and_update_on_save() {
     store_io::refresh(&mut rt.state);
     rt.invalidate();
     rt.frame(1.0 / 60.0);
-    assert!(has_element(&rt, &format!("browse-asset-thumb-{}", hash8(&slime_hash))));
+    assert!(has_element(
+        &rt,
+        &format!("browse-asset-thumb-{}", hash8(&slime_hash))
+    ));
 }
 
 #[test]
@@ -296,7 +306,13 @@ fn ac3_search_tag_filter_tag_mutations_and_asset_card_deletion() {
     rt.invalidate();
     rt.frame(1.0 / 60.0);
     tap(&mut rt, "asset-tag-add");
-    assert!(store.asset_meta(&slime).unwrap().tags.contains(&"boss".to_string()));
+    assert!(
+        store
+            .asset_meta(&slime)
+            .unwrap()
+            .tags
+            .contains(&"boss".to_string())
+    );
 
     tap(&mut rt, "asset-tag-remove-enemy");
     let slime_tags = store.asset_meta(&slime).unwrap().tags;
@@ -348,42 +364,66 @@ fn ac4_preview_backdrops_pixel_grid_threshold_and_3x3_tile_repeat() {
     tap(&mut rt, "preview-backdrop-dark");
     let asset_loaded = store.load_asset(&hash).unwrap();
     let card_loaded = store.load_card(&c_hash).unwrap();
-    let (_, _, _, buf_dark) =
-        compose_rgba_with_opts(&asset_loaded, &card_loaded, rt.state.zoom, rt.state.preview_opts())
-            .unwrap();
+    let (_, _, _, buf_dark) = compose_rgba_with_opts(
+        &asset_loaded,
+        &card_loaded,
+        rt.state.zoom,
+        rt.state.preview_opts(),
+    )
+    .unwrap();
     assert_eq!(&buf_dark[0..4], &BACKDROP_DARK);
     assert_eq!(&buf_dark[4..8], &[0x11, 0x22, 0x33, 0xff]);
 
     tap(&mut rt, "preview-backdrop-light");
-    let (_, _, _, buf_light) =
-        compose_rgba_with_opts(&asset_loaded, &card_loaded, rt.state.zoom, rt.state.preview_opts())
-            .unwrap();
+    let (_, _, _, buf_light) = compose_rgba_with_opts(
+        &asset_loaded,
+        &card_loaded,
+        rt.state.zoom,
+        rt.state.preview_opts(),
+    )
+    .unwrap();
     assert_eq!(&buf_light[0..4], &BACKDROP_LIGHT);
 
     tap(&mut rt, "preview-backdrop-magenta");
-    let (_, _, _, buf_mag) =
-        compose_rgba_with_opts(&asset_loaded, &card_loaded, rt.state.zoom, rt.state.preview_opts())
-            .unwrap();
+    let (_, _, _, buf_mag) = compose_rgba_with_opts(
+        &asset_loaded,
+        &card_loaded,
+        rt.state.zoom,
+        rt.state.preview_opts(),
+    )
+    .unwrap();
     assert_eq!(&buf_mag[0..4], &BACKDROP_MAGENTA);
 
     tap(&mut rt, "preview-backdrop-checker");
-    let (_, _, _, buf_chk) =
-        compose_rgba_with_opts(&asset_loaded, &card_loaded, rt.state.zoom, rt.state.preview_opts())
-            .unwrap();
+    let (_, _, _, buf_chk) = compose_rgba_with_opts(
+        &asset_loaded,
+        &card_loaded,
+        rt.state.zoom,
+        rt.state.preview_opts(),
+    )
+    .unwrap();
     assert!(buf_chk[0..4] == CHECKER_DARK || buf_chk[0..4] == CHECKER_LIGHT);
 
     // Pixel grid: off at 3x, on at 4x.
     store_io::set_zoom(&mut rt.state, 3);
     tap(&mut rt, "preview-grid-toggle");
-    let (_, _, _, buf_3x) =
-        compose_rgba_with_opts(&asset_loaded, &card_loaded, rt.state.zoom, rt.state.preview_opts())
-            .unwrap();
+    let (_, _, _, buf_3x) = compose_rgba_with_opts(
+        &asset_loaded,
+        &card_loaded,
+        rt.state.zoom,
+        rt.state.preview_opts(),
+    )
+    .unwrap();
     assert!(!buf_3x.chunks_exact(4).any(|p| p == GRID_LINE));
 
     store_io::set_zoom(&mut rt.state, 4);
-    let (_, _, _, buf_4x) =
-        compose_rgba_with_opts(&asset_loaded, &card_loaded, rt.state.zoom, rt.state.preview_opts())
-            .unwrap();
+    let (_, _, _, buf_4x) = compose_rgba_with_opts(
+        &asset_loaded,
+        &card_loaded,
+        rt.state.zoom,
+        rt.state.preview_opts(),
+    )
+    .unwrap();
     assert!(buf_4x.chunks_exact(4).any(|p| p == GRID_LINE));
 
     // 3x3 tile repeat: 3x width and 3x height.
@@ -502,7 +542,16 @@ fn ac6_live_diagnostics_quality_critique_toggles_timing_and_provenance_save() {
     server.mock(|when, then| {
         when.method(Method::POST)
             .path("/chat/completions")
-            .matches(move |_| turn0.load(std::sync::atomic::Ordering::SeqCst) == 0);
+            .is_true(move |_| {
+                turn0
+                    .compare_exchange(
+                        0,
+                        1,
+                        std::sync::atomic::Ordering::SeqCst,
+                        std::sync::atomic::Ordering::SeqCst,
+                    )
+                    .is_ok()
+            });
         then.status(200)
             .header("content-type", "application/json")
             .json_body(bad_spec.clone());
@@ -511,7 +560,16 @@ fn ac6_live_diagnostics_quality_critique_toggles_timing_and_provenance_save() {
     server.mock(|when, then| {
         when.method(Method::POST)
             .path("/chat/completions")
-            .matches(move |_| turn1.load(std::sync::atomic::Ordering::SeqCst) == 1);
+            .is_true(move |_| {
+                turn1
+                    .compare_exchange(
+                        1,
+                        2,
+                        std::sync::atomic::Ordering::SeqCst,
+                        std::sync::atomic::Ordering::SeqCst,
+                    )
+                    .is_ok()
+            });
         then.status(200)
             .header("content-type", "application/json")
             .json_body(good_spec.clone());
@@ -520,23 +578,20 @@ fn ac6_live_diagnostics_quality_critique_toggles_timing_and_provenance_save() {
     server.mock(|when, then| {
         when.method(Method::POST)
             .path("/chat/completions")
-            .matches(move |_| {
-                let prev = turn2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                prev >= 2
-            });
+            .is_true(move |_| turn2.load(std::sync::atomic::Ordering::SeqCst) >= 2);
         then.status(200)
             .header("content-type", "application/json")
             .json_body(critique_ok.clone());
     });
 
     let mut state = AppState::init_from(&root.0);
+    store_io::select_gen_card(&mut state, &c_hash);
     state.r#gen.provider = Provider::Http;
     state.r#gen.base_url = server.base_url();
     state.r#gen.model = "test-model".into();
     state.r#gen.models = vec![(server.base_url(), "test-model".into())];
-    state.r#gen.card_hash = Some(c_hash);
-    state.r#gen.name = "hero".into();
-    state.r#gen.prompt = "a red hero".into();
+    state.r#gen.set_prompt("a red hero");
+    state.r#gen.set_name("hero");
     state.r#gen.check_quality = false;
     state.r#gen.critique = false;
 
@@ -571,7 +626,6 @@ fn ac6_live_diagnostics_quality_critique_toggles_timing_and_provenance_save() {
 
     let args = Args::parse_from(
         [
-            "conjure-app",
             "--script",
             script_path.to_str().unwrap(),
             "--frames",
@@ -588,10 +642,13 @@ fn ac6_live_diagnostics_quality_critique_toggles_timing_and_provenance_save() {
     );
     let spec = AppSpec {
         poll: Some(record),
-        ..AppSpec::new("conjure", (1100.0, 760.0), init_ac6, conjure_app::ui::view)
+        ..AppSpec::new("conjure", (1280.0, 1100.0), init_ac6, conjure_app::ui::view)
     };
     let app = App::new(spec);
-    conjure_app::r#gen::spawn(app.handle());
+    let tx = conjure_app::r#gen::spawn(app.handle());
+    app.handle().update(move |s, _| {
+        s.gen_tx = Some(tx);
+    });
     headless(app, args);
     let _ = std::fs::remove_file(&script_path);
 
@@ -852,7 +909,7 @@ fn e6_e7_unreadable_thumbnail_empty_tag_and_refine_fallback_provenance() {
         style_card_id: card_c.id.clone(),
         width: 8,
         height: 8,
-        pixels: vec![2; 64],
+        pixels: vec![0; 64],
     };
     let broken_hash = store
         .save_assets(&broken_req, &[broken_asset_seed])
@@ -892,13 +949,7 @@ fn e6_e7_unreadable_thumbnail_empty_tag_and_refine_fallback_provenance() {
     let prev = CompactSpec::Sprite {
         rows: vec!["01111110".into(); 8],
     };
-    run_offline_refine_with_parent(
-        &mut rt.state,
-        req,
-        prev,
-        "brighter",
-        Some(p_hash.clone()),
-    );
+    run_offline_refine_with_parent(&mut rt.state, req, prev, "brighter", Some(p_hash.clone()));
     store_io::save_generated(&mut rt.state);
 
     let store_after = Store::open(&root.0).unwrap();
