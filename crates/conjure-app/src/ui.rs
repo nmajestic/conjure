@@ -480,7 +480,9 @@ fn library_panel(s: &AppState, t: Theme) -> El {
                     active,
                     active,
                     t,
-                    move |s: &mut AppState| crate::store_io::set_tag_filter(s, Some(tag_clone.clone())),
+                    move |s: &mut AppState| {
+                        crate::store_io::set_tag_filter(s, Some(tag_clone.clone()))
+                    },
                 ));
             }
             panel = panel.child(tag_row);
@@ -1085,16 +1087,14 @@ fn card_inspector(
         );
     if let Some(hash) = saved_hash {
         let card_hash = hash.to_string();
-        inspector = inspector.child(
-            row().gap(8.0).child(button(
-                "card-inspector-delete".to_string(),
-                "delete card".to_string(),
-                false,
-                false,
-                t,
-                move |s: &mut AppState| crate::store_io::delete_card(s, &card_hash),
-            )),
-        );
+        inspector = inspector.child(row().gap(8.0).child(button(
+            "card-inspector-delete".to_string(),
+            "delete card".to_string(),
+            false,
+            false,
+            t,
+            move |s: &mut AppState| crate::store_io::delete_card(s, &card_hash),
+        )));
     } else {
         inspector = inspector.child(
             row()
@@ -2091,7 +2091,13 @@ fn run_refine(s: &mut AppState, from_saved: bool) {
         .map_or_else(Vec::new, |h| crate::store_io::load_exemplars(s, h));
 
     if s.r#gen.provider == crate::state::Provider::Offline {
-        crate::r#gen::run_offline_refine_with_parent(s, request, previous, &instruction, parent_hash);
+        crate::r#gen::run_offline_refine_with_parent(
+            s,
+            request,
+            previous,
+            &instruction,
+            parent_hash,
+        );
         return;
     }
 

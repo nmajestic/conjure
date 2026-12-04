@@ -165,9 +165,11 @@ pub fn compose_thumbnail_rgba(asset: &Asset, card: &StyleCard) -> Option<(u32, u
     let palette = palette_rgba(card);
     let mut rgba = Vec::with_capacity((tw as usize) * (th as usize) * 4);
     for py in 0..th {
-        let sy = (py as u64 * asset.height as u64 / th as u64).min(asset.height as u64 - 1) as usize;
+        let sy =
+            (py as u64 * asset.height as u64 / th as u64).min(asset.height as u64 - 1) as usize;
         for px in 0..tw {
-            let sx = (px as u64 * asset.width as u64 / tw as u64).min(asset.width as u64 - 1) as usize;
+            let sx =
+                (px as u64 * asset.width as u64 / tw as u64).min(asset.width as u64 - 1) as usize;
             let index = asset.pixels[sy * asset.width as usize + sx] as usize;
             let color = palette.get(index).copied().unwrap_or(MISSING);
             let out = if color[3] == 0 {

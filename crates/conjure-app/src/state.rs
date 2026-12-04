@@ -295,15 +295,15 @@ impl AppState {
         self.assets
             .iter()
             .filter(|a| {
-                if let Some(card) = &self.selected_card {
-                    if &a.card_hash != card {
-                        return false;
-                    }
+                if let Some(card) = &self.selected_card
+                    && &a.card_hash != card
+                {
+                    return false;
                 }
-                if let Some(tag) = &self.tag_filter {
-                    if !a.tags.iter().any(|t| t == tag) {
-                        return false;
-                    }
+                if let Some(tag) = &self.tag_filter
+                    && !a.tags.iter().any(|t| t == tag)
+                {
+                    return false;
                 }
                 if !q.is_empty() {
                     let name_match = a.name.to_ascii_lowercase().contains(&q);

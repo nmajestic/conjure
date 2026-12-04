@@ -380,18 +380,20 @@ pub fn save_generated(state: &mut AppState) {
             return;
         }
     };
-    let mut prov = saved_prov.clone().unwrap_or_else(|| conjure_store::Provenance {
-        prompt: pending.request.prompt.clone(),
-        model: if state.r#gen.model.trim().is_empty() {
-            None
-        } else {
-            Some(state.r#gen.model.clone())
-        },
-        provider: Some(state.r#gen.provider_name().to_string()),
-        repairs_used: None,
-        parent_hash: None,
-        spec_json: None,
-    });
+    let mut prov = saved_prov
+        .clone()
+        .unwrap_or_else(|| conjure_store::Provenance {
+            prompt: pending.request.prompt.clone(),
+            model: if state.r#gen.model.trim().is_empty() {
+                None
+            } else {
+                Some(state.r#gen.model.clone())
+            },
+            provider: Some(state.r#gen.provider_name().to_string()),
+            repairs_used: None,
+            parent_hash: None,
+            spec_json: None,
+        });
     if prov.prompt.is_none() {
         prov.prompt = pending.request.prompt.clone();
     }
@@ -768,7 +770,7 @@ pub fn delete_card(state: &mut AppState, hash: &str) {
 
 pub fn persist_session(state: &AppState) {
     if let Ok(store_root) = conjure_store::locate(&state.root) {
-        let _ = crate::session::save_session(&store_root, &state.to_session());
+        crate::session::save_session(&store_root, &state.to_session());
     }
 }
 

@@ -70,16 +70,16 @@ pub fn load_session(project_root: &Path) -> StudioSession {
         return session;
     };
 
-    if let Some(p) = obj.get("provider").and_then(|v| v.as_str()) {
-        if matches!(p, "http" | "opencode" | "offline") {
-            session.provider = p.to_string();
-        }
+    if let Some(p) = obj.get("provider").and_then(|v| v.as_str())
+        && matches!(p, "http" | "opencode" | "offline")
+    {
+        session.provider = p.to_string();
     }
 
-    if let Some(url) = obj.get("base_url").and_then(|v| v.as_str()) {
-        if is_safe_base_url(url) {
-            session.base_url = url.to_string();
-        }
+    if let Some(url) = obj.get("base_url").and_then(|v| v.as_str())
+        && is_safe_base_url(url)
+    {
+        session.base_url = url.to_string();
     }
 
     if let Some(m) = obj.get("model").and_then(|v| v.as_str()) {
@@ -94,16 +94,16 @@ pub fn load_session(project_root: &Path) -> StudioSession {
         }
     }
 
-    if let Some(z) = obj.get("zoom").and_then(|v| v.as_u64()) {
-        if (1..=8).contains(&z) {
-            session.zoom = z as u32;
-        }
+    if let Some(z) = obj.get("zoom").and_then(|v| v.as_u64())
+        && (1..=8).contains(&z)
+    {
+        session.zoom = z as u32;
     }
 
-    if let Some(b) = obj.get("backdrop").and_then(|v| v.as_str()) {
-        if matches!(b, "checker" | "dark" | "light" | "magenta") {
-            session.backdrop = b.to_string();
-        }
+    if let Some(b) = obj.get("backdrop").and_then(|v| v.as_str())
+        && matches!(b, "checker" | "dark" | "light" | "magenta")
+    {
+        session.backdrop = b.to_string();
     }
 
     if let Some(pg) = obj.get("pixel_grid").and_then(|v| v.as_bool()) {
@@ -118,16 +118,16 @@ pub fn load_session(project_root: &Path) -> StudioSession {
         session.export_grid = eg;
     }
 
-    if let Some(ec) = obj.get("export_columns").and_then(|v| v.as_u64()) {
-        if (1..=64).contains(&ec) {
-            session.export_columns = ec as u32;
-        }
+    if let Some(ec) = obj.get("export_columns").and_then(|v| v.as_u64())
+        && (1..=64).contains(&ec)
+    {
+        session.export_columns = ec as u32;
     }
 
-    if let Some(es) = obj.get("export_scale").and_then(|v| v.as_u64()) {
-        if (1..=16).contains(&es) {
-            session.export_scale = es as u32;
-        }
+    if let Some(es) = obj.get("export_scale").and_then(|v| v.as_u64())
+        && (1..=16).contains(&es)
+    {
+        session.export_scale = es as u32;
     }
 
     if let Some(cq) = obj.get("check_quality").and_then(|v| v.as_bool()) {
