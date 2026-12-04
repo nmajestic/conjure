@@ -305,6 +305,11 @@ impl Store {
                 asset_hash TEXT PRIMARY KEY REFERENCES assets(hash) ON DELETE CASCADE,
                 fps INTEGER NOT NULL,
                 looping INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS asset_pivots(
+                asset_hash TEXT PRIMARY KEY REFERENCES assets(hash) ON DELETE CASCADE,
+                x INTEGER NOT NULL,
+                y INTEGER NOT NULL
              );",
         )?;
         Ok(())
@@ -516,6 +521,7 @@ impl Store {
             .unwrap_or_default();
 
         let animation = self.animation_meta(hash)?;
+        let pivot = self.get_pivot(hash)?;
 
         Ok(AssetMeta {
             hash: summary.hash,
@@ -534,39 +540,75 @@ impl Store {
             parent_hash: prov.parent_hash,
             spec_json: prov.spec_json,
             animation,
-            pivot: None,
+            pivot,
         })
     }
 
     pub fn set_pivot(
         &self,
-        _asset_hash: &str,
-        _pivot: conjure_core::Pivot,
+        asset_hash: &str,
+        pivot: conjure_core::Pivot,
     ) -> Result<(), StoreError> {
-        Err(StoreError::Invalid(
-            "not implemented: set_pivot".to_string(),
-        ))
+        let dims: Option<(i64, i64)> = self
+            .conn
+            .query_row(
+                "SELECT width, height FROM assets WHERE hash = ?1",
+                params![asset_hash],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        let Some((w, h)) = dims else {
+            return Err(StoreError::NotFound(format!("no asset {asset_hash}")));
+        };
+        let w = u32::try_from(w).map_err(|_| StoreError::Invalid("invalid asset width".into()))?;
+        let h = u32::try_from(h).map_err(|_| StoreError::Invalid("invalid asset height".into()))?;
+        pivot.validate(w, h).map_err(StoreError::Invalid)?;
+        self.conn.execute(
+            "INSERT INTO asset_pivots(asset_hash, x, y) VALUES (?1, ?2, ?3) \
+             ON CONFLICT(asset_hash) DO UPDATE SET x = excluded.x, y = excluded.y",
+            params![asset_hash, i64::from(pivot.x), i64::from(pivot.y)],
+        )?;
+        Ok(())
     }
 
-    pub fn clear_pivot(&self, _asset_hash: &str) -> Result<(), StoreError> {
-        Err(StoreError::Invalid(
-            "not implemented: clear_pivot".to_string(),
-        ))
+    pub fn clear_pivot(&self, asset_hash: &str) -> Result<(), StoreError> {
+        self.ensure_asset_exists(asset_hash)?;
+        self.conn.execute(
+            "DELETE FROM asset_pivots WHERE asset_hash = ?1",
+            params![asset_hash],
+        )?;
+        Ok(())
     }
 
-    pub fn get_pivot(&self, _asset_hash: &str) -> Result<Option<conjure_core::Pivot>, StoreError> {
-        Err(StoreError::Invalid(
-            "not implemented: get_pivot".to_string(),
-        ))
+    pub fn get_pivot(&self, asset_hash: &str) -> Result<Option<conjure_core::Pivot>, StoreError> {
+        self.conn
+            .query_row(
+                "SELECT x, y FROM asset_pivots WHERE asset_hash = ?1",
+                params![asset_hash],
+                |row| {
+                    let x: i64 = row.get(0)?;
+                    let y: i64 = row.get(1)?;
+                    Ok(conjure_core::Pivot {
+                        x: u32::try_from(x).unwrap_or(0),
+                        y: u32::try_from(y).unwrap_or(0),
+                    })
+                },
+            )
+            .optional()
+            .map_err(StoreError::from)
     }
 
     pub fn get_pivots(
         &self,
-        _hashes: &[String],
+        hashes: &[String],
     ) -> Result<std::collections::HashMap<String, conjure_core::Pivot>, StoreError> {
-        Err(StoreError::Invalid(
-            "not implemented: get_pivots".to_string(),
-        ))
+        let mut map = std::collections::HashMap::new();
+        for hash in hashes {
+            if let Some(pivot) = self.get_pivot(hash)? {
+                map.insert(hash.clone(), pivot);
+            }
+        }
+        Ok(map)
     }
 
     pub fn animation_meta(&self, hash: &str) -> Result<Option<AnimationMeta>, StoreError> {
@@ -658,6 +700,10 @@ impl Store {
         )?;
         tx.execute(
             "DELETE FROM asset_animations WHERE asset_hash = ?1",
+            params![hash],
+        )?;
+        tx.execute(
+            "DELETE FROM asset_pivots WHERE asset_hash = ?1",
             params![hash],
         )?;
         tx.execute("DELETE FROM assets WHERE hash = ?1", params![hash])?;
