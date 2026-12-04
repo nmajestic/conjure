@@ -110,7 +110,9 @@ fn save_card(dir: &Path, filename: &str, card: &StyleCard) -> String {
     let path = write_json(dir, filename, card);
     let out = run(dir, &["save-card", path.to_str().unwrap()]);
     assert_eq!(code(&out), 0, "save-card failed: {}", stderr(&out));
-    stdout(&out).trim().to_string()
+    let parsed: serde_json::Value =
+        serde_json::from_str(&stdout(&out)).expect("parse save-card json");
+    parsed["card_hash"].as_str().expect("card_hash").to_string()
 }
 
 fn save_asset(dir: &Path, name: &str, card: &StyleCard, asset: &Asset) -> String {
@@ -126,7 +128,11 @@ fn save_asset(dir: &Path, name: &str, card: &StyleCard, asset: &Asset) -> String
         style_card: card.clone(),
     };
     let req_path = write_json(dir, &format!("{name}.req.json"), &req);
-    let asset_path = write_json(dir, &format!("{name}.asset.json"), asset);
+    let asset_path = write_json(
+        dir,
+        &format!("{name}.asset.json"),
+        std::slice::from_ref(asset),
+    );
     let out = run(
         dir,
         &[
@@ -136,7 +142,11 @@ fn save_asset(dir: &Path, name: &str, card: &StyleCard, asset: &Asset) -> String
         ],
     );
     assert_eq!(code(&out), 0, "save failed: {}", stderr(&out));
-    stdout(&out).trim().to_string()
+    let parsed: serde_json::Value = serde_json::from_str(&stdout(&out)).expect("parse save json");
+    parsed["asset_hashes"][0]
+        .as_str()
+        .expect("asset_hash")
+        .to_string()
 }
 
 #[test]
@@ -283,7 +293,7 @@ fn cli_export_palette_swap_supports_named_card_and_file_overrides() {
         ],
     );
     assert_eq!(code(&out), 0, "base export failed: {}", stderr(&out));
-    let base_png = fs::read(base_out_dir.join("spritesheet.png")).expect("read base png");
+    let base_png = fs::read(base_out_dir.join("hero_idle.png")).expect("read base png");
     let base_decoded = decode_indexed_png(&base_png).expect("decode base png");
 
     // 1. Named swap "night"
@@ -300,12 +310,12 @@ fn cli_export_palette_swap_supports_named_card_and_file_overrides() {
         ],
     );
     assert_eq!(code(&out1), 0, "night export failed: {}", stderr(&out1));
-    let png1 = decode_indexed_png(&fs::read(d1.join("spritesheet.png")).unwrap()).unwrap();
+    let png1 = decode_indexed_png(&fs::read(d1.join("hero_idle.png")).unwrap()).unwrap();
     assert_eq!(png1.indices, base_decoded.indices);
     assert_ne!(png1.palette, base_decoded.palette);
     assert_eq!(png1.trns, Some(vec![0u8]));
     let man1: Manifest =
-        serde_json::from_str(&fs::read_to_string(d1.join("manifest.json")).unwrap()).unwrap();
+        serde_json::from_str(&fs::read_to_string(d1.join("hero_idle.json")).unwrap()).unwrap();
     assert_eq!(man1.palette_swap.as_deref(), Some("night"));
 
     // 2. Card prefix swap C2
@@ -322,11 +332,11 @@ fn cli_export_palette_swap_supports_named_card_and_file_overrides() {
         ],
     );
     assert_eq!(code(&out2), 0, "card2 export failed: {}", stderr(&out2));
-    let png2 = decode_indexed_png(&fs::read(d2.join("spritesheet.png")).unwrap()).unwrap();
+    let png2 = decode_indexed_png(&fs::read(d2.join("hero_idle.png")).unwrap()).unwrap();
     assert_eq!(png2.indices, base_decoded.indices);
     assert_ne!(png2.palette, base_decoded.palette);
     let man2: Manifest =
-        serde_json::from_str(&fs::read_to_string(d2.join("manifest.json")).unwrap()).unwrap();
+        serde_json::from_str(&fs::read_to_string(d2.join("hero_idle.json")).unwrap()).unwrap();
     assert!(man2.palette_swap.is_some());
 
     // 3. File swap ice.hex
@@ -343,11 +353,11 @@ fn cli_export_palette_swap_supports_named_card_and_file_overrides() {
         ],
     );
     assert_eq!(code(&out3), 0, "ice.hex export failed: {}", stderr(&out3));
-    let png3 = decode_indexed_png(&fs::read(d3.join("spritesheet.png")).unwrap()).unwrap();
+    let png3 = decode_indexed_png(&fs::read(d3.join("hero_idle.png")).unwrap()).unwrap();
     assert_eq!(png3.indices, base_decoded.indices);
     assert_ne!(png3.palette, base_decoded.palette);
     let man3: Manifest =
-        serde_json::from_str(&fs::read_to_string(d3.join("manifest.json")).unwrap()).unwrap();
+        serde_json::from_str(&fs::read_to_string(d3.join("hero_idle.json")).unwrap()).unwrap();
     assert_eq!(man3.palette_swap.as_deref(), Some("ice.hex"));
 }
 
