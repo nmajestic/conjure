@@ -162,7 +162,14 @@ pub fn export_bundle(
         None => None,
     };
 
-    let sheet = compose_sheet(card, assets, &opts.layout, opts.scale, opts.extrude, opts.padding)?;
+    let sheet = compose_sheet(
+        card,
+        assets,
+        &opts.layout,
+        opts.scale,
+        opts.extrude,
+        opts.padding,
+    )?;
 
     let active_palette = match swap_info {
         Some((_, pal)) => pal,
@@ -210,9 +217,7 @@ pub fn export_bundle(
         .iter()
         .enumerate()
         .map(|(i, &(x, y, w, h))| {
-            let pivot = opts
-                .pivots
-                .map_or(conjure_core::Pivot::ZERO, |p| p[i]);
+            let pivot = opts.pivots.map_or(conjure_core::Pivot::ZERO, |p| p[i]);
             ManifestFrame {
                 name: names[i].clone(),
                 index: i,

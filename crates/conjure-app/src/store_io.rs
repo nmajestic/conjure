@@ -833,7 +833,8 @@ pub fn export(state: &mut AppState, dir: &Path) {
         state.export.message = Some("no assets selected".to_string());
         return;
     }
-    let mut picks: Vec<(String, String, String, String)> = Vec::with_capacity(state.selection.len());
+    let mut picks: Vec<(String, String, String, String)> =
+        Vec::with_capacity(state.selection.len());
     let mut missing: Option<String> = None;
     for (hash, name) in &state.selection {
         let Some(row) = state
@@ -943,7 +944,10 @@ pub fn export(state: &mut AppState, dir: &Path) {
         Err(e) => return export_failed(state, e),
     };
     let Some(_stem) = safe_output_stem(&bundle.png_name) else {
-        state.export.message = Some(format!("export output name {:?} is unsafe", bundle.png_name));
+        state.export.message = Some(format!(
+            "export output name {:?} is unsafe",
+            bundle.png_name
+        ));
         return;
     };
     if let Err(e) = std::fs::create_dir_all(dir) {

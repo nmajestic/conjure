@@ -254,7 +254,11 @@ fn format_godot_sprite_frames(stem: &str, manifest: &Manifest) -> String {
     let _ = writeln!(out, "animations = [{{");
     let _ = writeln!(out, "\"frames\": [");
     for i in 0..manifest.frames.len() {
-        let comma = if i + 1 < manifest.frames.len() { "," } else { "" };
+        let comma = if i + 1 < manifest.frames.len() {
+            ","
+        } else {
+            ""
+        };
         let _ = writeln!(
             out,
             "{{\"duration\": 1.0, \"texture\": SubResource(\"AtlasTexture_{i}\")}}{comma}"
@@ -266,7 +270,11 @@ fn format_godot_sprite_frames(stem: &str, manifest: &Manifest) -> String {
     let _ = writeln!(out, "\"speed\": {fps}.0");
     let _ = writeln!(out, "}}]");
 
-    if manifest.frames.iter().any(|f| f.origin.x != 0 || f.origin.y != 0) {
+    if manifest
+        .frames
+        .iter()
+        .any(|f| f.origin.x != 0 || f.origin.y != 0)
+    {
         let _ = write!(out, "metadata/pivots = [");
         for (i, f) in manifest.frames.iter().enumerate() {
             if i > 0 {
@@ -376,7 +384,11 @@ fn format_godot_tileset(stem: &str, manifest: &Manifest, extrude: u32, padding: 
     let _ = writeln!(out, "[resource]");
     let _ = writeln!(out, "tile_size = Vector2i({tw}, {th})");
     let _ = writeln!(out, "sources/0 = SubResource(\"TileSetAtlasSource_0\")");
-    if manifest.frames.iter().any(|f| f.origin.x != 0 || f.origin.y != 0) {
+    if manifest
+        .frames
+        .iter()
+        .any(|f| f.origin.x != 0 || f.origin.y != 0)
+    {
         let _ = write!(out, "metadata/pivots = [");
         for (i, f) in manifest.frames.iter().enumerate() {
             if i > 0 {
