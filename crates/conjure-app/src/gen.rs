@@ -19,6 +19,17 @@ pub enum GenCommand {
         #[allow(dead_code)]
         context: conjure_agent::GenContext,
     },
+    StartWithOpts {
+        run_id: u64,
+        provider: Provider,
+        model: String,
+        base_url: String,
+        request: AssetRequest,
+        context: conjure_agent::GenContext,
+        check_quality: bool,
+        critique: bool,
+        parent_hash: Option<String>,
+    },
     StartCard {
         run_id: u64,
         provider: Provider,
@@ -43,6 +54,7 @@ pub fn event_line(event: &conjure_agent::GenEvent) -> String {
         conjure_agent::GenEvent::CritiqueKept => "critique kept".to_string(),
         conjure_agent::GenEvent::FallbackEngaged => "fallback engaged".to_string(),
         conjure_agent::GenEvent::Passed => "passed".to_string(),
+        conjure_agent::GenEvent::VerifyDiagnostic { .. } => todo!("VerifyDiagnostic"),
     }
 }
 
@@ -314,6 +326,7 @@ fn run(
     command: GenCommand,
 ) {
     match command {
+        GenCommand::StartWithOpts { .. } => todo!("StartWithOpts"),
         GenCommand::Discover { custom_base_url } => {
             if let Some(join) = discovery.lock().unwrap().take() {
                 join.abort();
@@ -569,6 +582,24 @@ fn run(
             });
         }
     }
+}
+
+pub fn format_elapsed_ms(_ms: u64) -> String {
+    todo!()
+}
+
+pub fn format_event_with_timing(_event: &str, _elapsed_ms: Option<u64>) -> String {
+    todo!()
+}
+
+pub fn run_offline_refine_with_parent(
+    _state: &mut AppState,
+    _request: AssetRequest,
+    _previous: conjure_core::CompactSpec,
+    _instruction: &str,
+    _parent_hash: Option<String>,
+) {
+    todo!()
 }
 
 #[cfg(test)]

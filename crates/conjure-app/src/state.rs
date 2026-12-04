@@ -32,6 +32,7 @@ pub struct AssetRow {
     pub h: u32,
     pub tags: Vec<String>,
     pub card_hash: String,
+    pub thumbnail: Option<crate::pixels::Thumbnail>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -93,6 +94,11 @@ pub struct GenPanel {
     pub pending_tile: usize,
     pub pending_preview: Option<Preview>,
     pub run_id: u64,
+    pub check_quality: bool,
+    pub critique: bool,
+    pub event_timings_ms: Vec<u64>,
+    pub last_elapsed_ms: Option<u64>,
+    pub pending_provenance: Option<conjure_store::Provenance>,
     pub use_exemplars: bool,
     pub refine_prompt: String,
     pub refine_prompt_edit: rune::TextEdit,
@@ -170,6 +176,14 @@ pub struct AppState {
     pub selection: Vec<(String, String)>,
     pub preview: Option<Preview>,
     pub zoom: u32,
+    pub backdrop: crate::pixels::PreviewBackdrop,
+    pub pixel_grid: bool,
+    pub tile_3x3: bool,
+    pub search_query: String,
+    pub search_edit: rune::TextEdit,
+    pub tag_filter: Option<String>,
+    pub new_tag: String,
+    pub new_tag_edit: rune::TextEdit,
     pub export: ExportPanel,
     pub r#gen: GenPanel,
     pub gen_tx: Option<std::sync::mpsc::Sender<GenCommand>>,
@@ -191,6 +205,14 @@ impl AppState {
             selection: Vec::new(),
             preview: None,
             zoom: 1,
+            backdrop: crate::pixels::PreviewBackdrop::default(),
+            pixel_grid: false,
+            tile_3x3: false,
+            search_query: String::new(),
+            search_edit: rune::TextEdit::new(""),
+            tag_filter: None,
+            new_tag: String::new(),
+            new_tag_edit: rune::TextEdit::new(""),
             export: ExportPanel {
                 grid: false,
                 columns: 4,
@@ -234,6 +256,11 @@ impl AppState {
                 use_exemplars: true,
                 refine_prompt: String::new(),
                 refine_prompt_edit: rune::TextEdit::new(""),
+                check_quality: false,
+                critique: false,
+                event_timings_ms: Vec::new(),
+                last_elapsed_ms: None,
+                pending_provenance: None,
             },
             gen_tx: None,
         };
@@ -242,6 +269,34 @@ impl AppState {
             crate::store_io::refresh(&mut state);
         }
         state
+    }
+
+    pub fn preview_opts(&self) -> crate::pixels::PreviewOpts {
+        todo!()
+    }
+
+    pub fn set_search_query(&mut self, _q: &str) {
+        todo!()
+    }
+
+    pub fn set_new_tag(&mut self, _t: &str) {
+        todo!()
+    }
+
+    pub fn visible_assets(&self) -> Vec<&AssetRow> {
+        todo!()
+    }
+
+    pub fn all_tags(&self) -> Vec<String> {
+        todo!()
+    }
+
+    pub fn to_session(&self) -> crate::session::StudioSession {
+        todo!()
+    }
+
+    pub fn apply_loaded_session(&mut self, _session: &crate::session::StudioSession) {
+        todo!()
     }
 }
 

@@ -17,6 +17,7 @@ pub enum GenEvent {
     CritiqueKept,
     FallbackEngaged,
     Passed,
+    VerifyDiagnostic { message: String },
 }
 
 pub type GenObserver = std::sync::Arc<dyn Fn(&GenEvent) + Send + Sync>;

@@ -3,6 +3,70 @@ use conjure_core::{Asset, StyleCard};
 const MISSING: [u8; 4] = [255, 0, 255, 255];
 pub const CHECKER_LIGHT: [u8; 4] = [68, 68, 76, 255];
 pub const CHECKER_DARK: [u8; 4] = [44, 44, 50, 255];
+pub const BACKDROP_DARK: [u8; 4] = [24, 24, 30, 255];
+pub const BACKDROP_LIGHT: [u8; 4] = [228, 228, 234, 255];
+pub const BACKDROP_MAGENTA: [u8; 4] = [255, 0, 255, 255];
+pub const GRID_LINE: [u8; 4] = [128, 128, 140, 255];
+pub const GRID_MIN_ZOOM: u32 = 4;
+pub const THUMB_MAX_DIM: u32 = 32;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum PreviewBackdrop {
+    #[default]
+    Checker,
+    Dark,
+    Light,
+    Magenta,
+}
+
+impl PreviewBackdrop {
+    pub fn as_str(self) -> &'static str {
+        todo!()
+    }
+    pub fn parse(_s: &str) -> Option<Self> {
+        todo!()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct PreviewOpts {
+    pub backdrop: PreviewBackdrop,
+    pub pixel_grid: bool,
+    pub tile_3x3: bool,
+}
+
+pub struct Thumbnail {
+    pub pixels: rune::Pixels,
+    pub w: u32,
+    pub h: u32,
+    pub rgba: Vec<u8>,
+}
+
+pub fn compose_rgba_with_opts(
+    _asset: &Asset,
+    _card: &StyleCard,
+    _zoom: u32,
+    _opts: PreviewOpts,
+) -> Option<Vec<u8>> {
+    todo!()
+}
+
+pub fn compose_with_opts(
+    _asset: &Asset,
+    _card: &StyleCard,
+    _zoom: u32,
+    _opts: PreviewOpts,
+) -> Option<Preview> {
+    todo!()
+}
+
+pub fn compose_thumbnail_rgba(_asset: &Asset, _card: &StyleCard) -> Option<(u32, u32, Vec<u8>)> {
+    todo!()
+}
+
+pub fn compose_thumbnail(_asset: &Asset, _card: &StyleCard) -> Option<Thumbnail> {
+    todo!()
+}
 
 /// Hard cap on composed preview pixels (1 << 24 = 16,777,216 px = 64 MiB RGBA).
 /// The export cap guards sheets; this guards the viewer. Like every other cap

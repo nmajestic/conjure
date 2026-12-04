@@ -34,6 +34,7 @@ fn load_library(store: &Store) -> Result<(Vec<CardRow>, Vec<AssetRow>), StoreErr
             h: asset.height,
             tags: asset.tags,
             card_hash: asset.style_card_hash,
+            thumbnail: None,
         })
         .collect();
     Ok((card_rows, asset_rows))
@@ -543,6 +544,66 @@ pub fn export(state: &mut AppState, dir: &Path) {
 fn open_store(state: &AppState) -> Result<Store, StoreError> {
     let root = conjure_store::locate(&state.root)?;
     Store::open(&root)
+}
+
+pub fn toggle_select(_state: &mut AppState, _hash: &str) {
+    todo!()
+}
+
+pub fn select_all_visible(_state: &mut AppState) {
+    todo!()
+}
+
+pub fn clear_selection(_state: &mut AppState) {
+    todo!()
+}
+
+pub fn recompose_preview(_state: &mut AppState) {
+    todo!()
+}
+
+pub fn set_zoom(_state: &mut AppState, _zoom: u32) {
+    todo!()
+}
+
+pub fn set_backdrop(_state: &mut AppState, _backdrop: crate::pixels::PreviewBackdrop) {
+    todo!()
+}
+
+pub fn toggle_pixel_grid(_state: &mut AppState) {
+    todo!()
+}
+
+pub fn toggle_tile_3x3(_state: &mut AppState) {
+    todo!()
+}
+
+pub fn set_tag_filter(_state: &mut AppState, _tag: Option<String>) {
+    todo!()
+}
+
+pub fn add_tag_to_selected(_state: &mut AppState, _tag: &str) {
+    todo!()
+}
+
+pub fn remove_tag_from_selected(_state: &mut AppState, _tag: &str) {
+    todo!()
+}
+
+pub fn delete_asset(_state: &mut AppState, _hash: &str) {
+    todo!()
+}
+
+pub fn delete_card(_state: &mut AppState, _hash: &str) {
+    todo!()
+}
+
+pub fn persist_session(_state: &AppState) {
+    todo!()
+}
+
+pub fn apply_session(_state: &mut AppState) {
+    todo!()
 }
 
 #[cfg(test)]
