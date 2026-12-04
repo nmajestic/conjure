@@ -15,15 +15,15 @@
 | write-tests | DONE | `write-tests DONE 13 tests ee8df38` |
 | implement | DONE | `implement DONE 8 commits + 4 fixes` |
 | verify | DONE | `verify PASS round 4` |
-| review | IN_PROGRESS | — |
-| open-pr | PENDING | — |
+| review | DONE | `review PASS round 3` |
+| open-pr | IN_PROGRESS | — |
 
 ## Counters
 | Counter | Value |
 |---|---|
 | plan revisions | 0 |
 | verify rounds / consecutive fails | 6 / 0 |
-| review rounds / consecutive findings | 2 / 2 |
+| review rounds / consecutive fails | 3 / 0 |
 | CI rounds / consecutive fails | 0 / 0 |
 
 ## Log

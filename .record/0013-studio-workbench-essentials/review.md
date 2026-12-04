@@ -1,7 +1,7 @@
 # Review: Studio Workbench Essentials
 
 - **Run:** 0013-studio-workbench-essentials
-- **Verdict:** changes-requested
+- **Verdict:** approved
 
 ## Round 1 — Full — HEAD
 
@@ -68,3 +68,15 @@
 | F-1 | yes |
 
 **Result:** FINDINGS 1
+
+## Round 3 — Fix — `1a835a7`
+
+| Persona | Result |
+|---|---|
+| bug-hunter | CLEAR |
+| performance | CLEAR |
+
+### Previous findings
+- `F-2`: fixed in `34d289b` (`load_library` now performs all fallible store queries/card loads before taking thumbnails from `existing_assets`, preserving `state.assets` on error).
+
+**Result:** CLEAR
