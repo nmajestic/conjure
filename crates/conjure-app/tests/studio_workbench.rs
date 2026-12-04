@@ -392,14 +392,15 @@ fn ac4_preview_backdrops_pixel_grid_threshold_and_3x3_tile_repeat() {
     assert_eq!((p.w, p.h), (2 * 4 * 3, 2 * 4 * 3));
 
     // Unsaved pending preview recomposes with recompose_preview / compose_with_opts.
-    rt.state.pending = Some(PendingPreview {
-        req,
-        asset: asset_loaded,
-        card: card_loaded,
-        provenance: None,
+    rt.state.selection.clear();
+    rt.state.r#gen.pending = Some(conjure_app::state::Generated {
+        request: req,
+        assets: vec![asset_loaded],
+        used_fallback: false,
     });
+    rt.state.r#gen.pending_preview = rt.state.preview.take();
     store_io::recompose_preview(&mut rt.state);
-    let pending_p = rt.state.preview.as_ref().unwrap();
+    let pending_p = rt.state.r#gen.pending_preview.as_ref().unwrap();
     assert_eq!((pending_p.w, pending_p.h), (2 * 4 * 3, 2 * 4 * 3));
 }
 
@@ -556,7 +557,7 @@ fn ac6_live_diagnostics_quality_critique_toggles_timing_and_provenance_save() {
     static TRACE: Mutex<(Vec<String>, Vec<u64>, Option<u64>)> =
         Mutex::new((Vec::new(), Vec::new(), None));
     *TRACE.lock().unwrap() = (Vec::new(), Vec::new(), None);
-    fn record(s: &AppState, _tx: &Tx<AppState>) {
+    fn record(s: &mut AppState, _dt: f64, _tx: &mut rune::Tx) -> bool {
         let mut t = TRACE.lock().unwrap();
         if s.r#gen.events.len() > t.0.len() {
             t.0 = s.r#gen.events.clone();
@@ -565,20 +566,26 @@ fn ac6_live_diagnostics_quality_critique_toggles_timing_and_provenance_save() {
         if s.r#gen.last_elapsed_ms.is_some() {
             t.2 = s.r#gen.last_elapsed_ms;
         }
+        false
     }
 
-    let args = Args::parse_from([
-        "conjure-app",
-        "--script",
-        script_path.to_str().unwrap(),
-        "--frames",
-        "90",
-        "--fps",
-        "30",
-        "--realtime",
-        "--scale",
-        "1",
-    ]);
+    let args = Args::parse_from(
+        [
+            "conjure-app",
+            "--script",
+            script_path.to_str().unwrap(),
+            "--frames",
+            "90",
+            "--fps",
+            "30",
+            "--realtime",
+            "--scale",
+            "1",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect(),
+    );
     let spec = AppSpec {
         poll: Some(record),
         ..AppSpec::new("conjure", (1100.0, 760.0), init_ac6, conjure_app::ui::view)
