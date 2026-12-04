@@ -173,7 +173,7 @@ kept.
 | `conjure save-card <card.json>` | Validates, then saves the style card | `{"card_hash"}` JSON |
 | `conjure ls [--tag <tag>] [--set <name>]` | Lists cards and assets, optionally filtered by tag and/or set, in natural numeric order (or set order when `--set` is given) | text listing with short hashes |
 | `conjure show <hash-or-prefix> [--meta]` | Prints one card or asset, or its `AssetMeta` (metadata, tags, sets, provenance, `AnimationMeta` `animation`, and optional `pivot` `{"x", "y"}` when present) with `--meta` | its JSON |
-| `conjure pivot <hash-or-prefix> (<x,y>\|top-left\|center\|bottom-center\|--clear)` | Sets or clears an asset's pivot point | nothing |
+| `conjure pivot <hash-or-prefix> (<x,y>\|top-left\|center\|bottom-center\|--clear)` | Sets or clears an asset's pivot point | the resolved asset hash |
 | `conjure tag <hash-or-prefix> <tag>` | Adds a tag to an asset | nothing |
 | `conjure untag <hash-or-prefix> <tag>` | Removes a tag from an asset | nothing |
 | `conjure rename <hash-or-prefix> <new-name>` | Renames an asset (without changing its hash) | nothing |

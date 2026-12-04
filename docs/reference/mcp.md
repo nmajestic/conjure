@@ -59,7 +59,7 @@ OpenCode binary shows up in `opencode_error`, not as a failed call.
 | `conjure_save_card` | `style_card` | `{"card_hash"}`, or `{"ok": false, "error"}` if card validation fails |
 | `conjure_list` | `tag` (optional), `set` (optional) | `{"cards", "assets"}` summaries, never pixel data |
 | `conjure_show` | `hash` (full or a unique prefix of 8+ hex characters) | the card or asset JSON |
-| `conjure_set_pivot` | `hash` (full or unique prefix), `x` (optional `i32`), `y` (optional `i32`), `preset` (optional: `top-left`, `center`, `bottom-center`), `clear` (optional `bool`) | `{"hash", "pivot"}` (where `pivot` is `{"x", "y"}` or `null` when cleared) |
+| `conjure_set_pivot` | `hash` (full or unique 8+ hex prefix), `pivot` (optional: preset string `"top-left"` / `"center"` / `"bottom-center"`, `{"x", "y"}` object, or `null`/omitted to clear) | `{"hash", "pivot"}` (where `pivot` is `{"x", "y"}` or `null` when cleared) |
 | `conjure_export` | `hashes` (optional), `tag` (optional), `set` (optional), `layout` (`strip_horizontal` or `grid`), `columns` (grid only), `scale`, `extrude` (optional, `0..=4`), `padding` (optional, `0..=16`), `format` (optional: `conjure`, `godot`, `aseprite`, `unity`), `palette_swap` (optional) | `{"png_base64", "manifest"}` for `conjure` (including `manifest.animation` for animation assets), or `{"png_base64", "format", "files"}` for engine formats |
 
 Unlike `conjure save` and `conjure save-card`, `conjure_save` and
