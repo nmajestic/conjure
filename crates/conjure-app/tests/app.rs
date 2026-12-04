@@ -248,11 +248,15 @@ struct Snapshot {
     opencode: usize,
 }
 
+mod support;
+
 static TRACE: Mutex<Vec<Snapshot>> = Mutex::new(Vec::new());
+static FRAME_TIMER: support::FrameTimer = support::FrameTimer::new();
 
 /// The app's per-frame `poll`: records what the gen cockpit came to, as the
 /// bounded-poll trace the tests assert against.
 fn record(s: &mut AppState, clock: f64, _tx: &mut Tx) -> bool {
+    FRAME_TIMER.mark_frame();
     let mut trace = TRACE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -305,18 +309,18 @@ fn run_headless(app: App<AppState>, script: &str, frames: usize) -> Vec<Snapshot
         "--scale".into(),
         "1".into(),
     ]);
-    let started = Instant::now();
+    FRAME_TIMER.reset();
     headless(app, args);
-    let elapsed = started.elapsed();
-    assert!(
-        elapsed < Duration::from_secs(10),
-        "the headless run took {elapsed:?}, over the 10 s bound"
-    );
     let trace = TRACE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .clone();
     assert!(!trace.is_empty(), "the poll recorder saw no frames");
+    support::check_frame_loop_bound(
+        FRAME_TIMER.elapsed_since_first_frame(Instant::now()),
+        Duration::from_secs(10),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
     trace
 }
 

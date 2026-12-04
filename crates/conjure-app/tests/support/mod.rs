@@ -12,29 +12,48 @@ impl FrameTimer {
     }
 
     pub fn reset(&self) {
-        todo!()
+        *self
+            .first_frame_at
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = None;
     }
 
-    pub fn mark_frame_at(&self, _now: std::time::Instant) {
-        todo!()
+    pub fn mark_frame_at(&self, now: std::time::Instant) {
+        let mut guard = self
+            .first_frame_at
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        if guard.is_none() {
+            *guard = Some(now);
+        }
     }
 
     pub fn mark_frame(&self) {
-        todo!()
+        self.mark_frame_at(std::time::Instant::now());
     }
 
     pub fn elapsed_since_first_frame(
         &self,
-        _now: std::time::Instant,
+        now: std::time::Instant,
     ) -> Option<std::time::Duration> {
-        todo!()
+        self.first_frame_at
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .map(|first| now.saturating_duration_since(first))
     }
 }
 
 #[allow(dead_code)]
 pub fn check_frame_loop_bound(
-    _elapsed: Option<std::time::Duration>,
-    _bound: std::time::Duration,
+    elapsed: Option<std::time::Duration>,
+    bound: std::time::Duration,
 ) -> Result<(), String> {
-    todo!()
+    match elapsed {
+        Some(d) if d < bound => Ok(()),
+        Some(d) => Err(format!(
+            "the headless frame loop took {d:?}, over the {} s bound",
+            bound.as_secs()
+        )),
+        None => Err("no polled frame recorded".to_string()),
+    }
 }
