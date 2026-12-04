@@ -12,8 +12,8 @@
 |---|---|---|
 | spec | DONE | `spec DONE feat/style-card-workbench-and-palette-swaps scale=L` |
 | plan | DONE | `plan DONE 7 tasks 4 waves scale=L` |
-| write-tests | IN_PROGRESS | — |
-| implement | PENDING | — |
+| write-tests | DONE | `write-tests DONE 13 tests 9f6daf8` |
+| implement | IN_PROGRESS | — |
 | verify | PENDING | — |
 | review | PENDING | — |
 | open-pr | PENDING | — |
@@ -31,3 +31,4 @@
 |---|---|---|
 | 2026-12-04T03:25Z | `spec DONE feat/style-card-workbench-and-palette-swaps scale=L` | `plan` |
 | 2026-12-04T03:30Z | `plan DONE 7 tasks 4 waves scale=L` | `write-tests` |
+| 2026-12-04T03:38Z | `write-tests DONE 13 tests 9f6daf8` | `implement` |
