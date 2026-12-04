@@ -28,7 +28,8 @@ usage:
   conjure palette import <file> [--card <hash-or-prefix>] [--as-swap <swap-name>]
   conjure ls [--tag <tag>] [--set <set-name>]
   conjure show [--meta] <hash-or-prefix>
-  conjure export (<hash-or-prefix>... | --tag <tag> | --set <set-name>) --out <dir> [--layout <strip_horizontal|grid>] [--columns <n>] [--scale <n>] [--palette-swap <swap-or-card-or-file>]
+  conjure export (<hash-or-prefix>... | --tag <tag> | --set <set-name>) --out <dir> [--layout <strip_horizontal|grid>] [--columns <n>] [--scale <n>] [--palette-swap <swap-or-card-or-file>] [--format <conjure|godot|aseprite|unity>] [--extrude <0-4>] [--padding <0-16>]
+  conjure pivot <hash-or-prefix> (<x,y|top-left|center|bottom-center> | --clear)
   conjure tag <hash-or-prefix> <tag>
   conjure untag <hash-or-prefix> <tag>
   conjure rename <hash-or-prefix> <new-name>
@@ -73,6 +74,7 @@ fn main() -> ExitCode {
         "ls" => run_ls(&args[1..]),
         "show" => run_show(&args[1..]),
         "export" => run_export(&args[1..]),
+        "pivot" => run_pivot(&args[1..]),
         "tag" => run_tag(&args[1..]),
         "untag" => run_untag(&args[1..]),
         "rename" => run_rename(&args[1..]),
@@ -1365,6 +1367,9 @@ fn run_export(args: &[String]) -> ExitCode {
     let mut columns: Option<u32> = None;
     let mut scale: Option<u32> = None;
     let mut palette_swap: Option<&str> = None;
+    let mut format: Option<conjure_export::ExportFormat> = None;
+    let mut extrude: Option<u32> = None;
+    let mut padding: Option<u32> = None;
 
     let mut index = 0;
     while index < args.len() {
@@ -1446,6 +1451,54 @@ fn run_export(args: &[String]) -> ExitCode {
                 };
                 if palette_swap.replace(value.as_str()).is_some() {
                     return err("duplicate --palette-swap flag");
+                }
+            }
+            "--format" => {
+                let Some(value) = value else {
+                    return err("--format expects a value");
+                };
+                if format.is_some() {
+                    return err("duplicate --format flag");
+                }
+                match conjure_export::ExportFormat::parse(value) {
+                    Ok(f) => format = Some(f),
+                    Err(e) => return err(&e.to_string()),
+                }
+            }
+            "--extrude" => {
+                let Some(value) = value else {
+                    return err("--extrude expects a value");
+                };
+                if extrude.is_some() {
+                    return err("duplicate --extrude flag");
+                }
+                match value.parse::<u32>() {
+                    Ok(n) if n <= conjure_export::MAX_EXTRUDE => extrude = Some(n),
+                    Ok(_) => {
+                        return err(&format!(
+                            "--extrude must be between 0 and {}",
+                            conjure_export::MAX_EXTRUDE
+                        ));
+                    }
+                    Err(_) => return err("--extrude expects a whole number"),
+                }
+            }
+            "--padding" => {
+                let Some(value) = value else {
+                    return err("--padding expects a value");
+                };
+                if padding.is_some() {
+                    return err("duplicate --padding flag");
+                }
+                match value.parse::<u32>() {
+                    Ok(n) if n <= conjure_export::MAX_PADDING => padding = Some(n),
+                    Ok(_) => {
+                        return err(&format!(
+                            "--padding must be between 0 and {}",
+                            conjure_export::MAX_PADDING
+                        ));
+                    }
+                    Err(_) => return err("--padding expects a whole number"),
                 }
             }
             other => return err(&format!("unknown export option {other}")),
@@ -1557,10 +1610,6 @@ fn run_export(args: &[String]) -> ExitCode {
             name: &r.name,
             palette: &r.palette,
         });
-    let png = match conjure_export::export_png_with_palette(&card, &assets, &opts, swap_ref) {
-        Ok(p) => p,
-        Err(e) => return err(&e.to_string()),
-    };
     let mut animation: Option<conjure_export::ManifestAnimation> = None;
     if !summaries.is_empty() && summaries.iter().all(|s| s.kind == "animation") {
         let mut metas = Vec::with_capacity(summaries.len());
@@ -1582,36 +1631,123 @@ fn run_export(args: &[String]) -> ExitCode {
             });
         }
     }
-    let mut manifest = match conjure_export::export_manifest_with_options(
-        &card, &assets, &names, &opts, swap_ref, animation,
-    ) {
+    let hashes: Vec<String> = summaries.iter().map(|s| s.hash.clone()).collect();
+    let pivot_map = match store.get_pivots(&hashes) {
         Ok(m) => m,
         Err(e) => return err(&e.to_string()),
     };
-    manifest.style_card.hash = Some(style_card_hash.clone());
-    let Some(stem) = safe_output_stem(&manifest.image.file) else {
+    let pivots: Vec<conjure_core::Pivot> = hashes
+        .iter()
+        .map(|h| {
+            pivot_map
+                .get(h)
+                .copied()
+                .unwrap_or(conjure_core::Pivot::ZERO)
+        })
+        .collect();
+    let bundle_opts = conjure_export::ExportBundleOpts {
+        layout: opts.layout,
+        scale: opts.scale,
+        extrude: extrude.unwrap_or(0),
+        padding: padding.unwrap_or(0),
+        format: format.unwrap_or_default(),
+        swap: swap_ref,
+        animation,
+        pivots: Some(&pivots),
+        card_hash: Some(&style_card_hash),
+    };
+    let bundle = match conjure_export::export_bundle(&card, &assets, &names, &bundle_opts) {
+        Ok(b) => b,
+        Err(e) => return err(&e.to_string()),
+    };
+    if safe_output_stem(&bundle.png_name).is_none() {
         return err(&format!(
             "export output name {:?} is unsafe",
-            manifest.image.file
+            bundle.png_name
         ));
-    };
-    let png_path = out_dir.join(&manifest.image.file);
-    let json_path = out_dir.join(format!("{stem}.json"));
+    }
+    for file in &bundle.files {
+        if file.name.is_empty()
+            || file.name.contains('/')
+            || file.name.contains('\\')
+            || file.name.contains("..")
+        {
+            return err(&format!("export output name {:?} is unsafe", file.name));
+        }
+    }
     if let Err(e) = fs::create_dir_all(&out_dir) {
         return err(&e.to_string());
     }
-    if let Err(e) = fs::write(&png_path, &png) {
+    let png_path = out_dir.join(&bundle.png_name);
+    if let Err(e) = fs::write(&png_path, &bundle.png) {
         return err(&e.to_string());
     }
-    let json = match serde_json::to_string_pretty(&manifest) {
-        Ok(j) => j,
-        Err(e) => return err(&format!("cannot serialize manifest: {e}")),
+    let mut written_paths = Vec::with_capacity(1 + bundle.files.len());
+    written_paths.push(png_path);
+    for file in &bundle.files {
+        let path = out_dir.join(&file.name);
+        if let Err(e) = fs::write(&path, &file.content) {
+            return err(&e.to_string());
+        }
+        written_paths.push(path);
+    }
+    for path in written_paths {
+        println!("{}", path.display());
+    }
+    ExitCode::SUCCESS
+}
+
+fn run_pivot(args: &[String]) -> ExitCode {
+    if args.len() != 2 {
+        return err(
+            "pivot expects <hash-or-prefix> (<x,y|top-left|center|bottom-center> | --clear)",
+        );
+    }
+    let (prefix, spec_opt) = match (args[0].as_str(), args[1].as_str()) {
+        ("--clear", "--clear") => {
+            return err(
+                "pivot expects <hash-or-prefix> (<x,y|top-left|center|bottom-center> | --clear)",
+            );
+        }
+        ("--clear", p) => (p, None),
+        (p, "--clear") => (p, None),
+        (p, s) => (p, Some(s)),
     };
-    if let Err(e) = fs::write(&json_path, json) {
-        return err(&e.to_string());
+    let store = match open_store() {
+        Ok(s) => s,
+        Err(e) => return err(&e),
+    };
+    let hash = match store.resolve_asset(prefix) {
+        Ok(h) => h,
+        Err(conjure_store::StoreError::NotFound(_)) => {
+            if store.resolve_card(prefix).is_ok() {
+                return err(&format!("{prefix} is a style card, not an asset"));
+            }
+            return err(&format!("asset {prefix:?} not found"));
+        }
+        Err(e) => return err(&e.to_string()),
+    };
+    match spec_opt {
+        None => {
+            if let Err(e) = store.clear_pivot(&hash) {
+                return err(&e.to_string());
+            }
+        }
+        Some(spec) => {
+            let summary = match store.asset_summary(&hash) {
+                Ok(s) => s,
+                Err(e) => return err(&e.to_string()),
+            };
+            let pivot = match conjure_core::parse_pivot_spec(spec, summary.width, summary.height) {
+                Ok(p) => p,
+                Err(e) => return err(&e.to_string()),
+            };
+            if let Err(e) = store.set_pivot(&hash, pivot) {
+                return err(&e.to_string());
+            }
+        }
     }
-    println!("{}", png_path.display());
-    println!("{}", json_path.display());
+    println!("{hash}");
     ExitCode::SUCCESS
 }
 
