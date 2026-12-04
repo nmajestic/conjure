@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::Path;
 
 use conjure_store::{ListFilter, Store, StoreError, Verification};
@@ -8,7 +9,10 @@ use crate::state::{AppState, AssetRow, CardRow, RunState, Screen};
 
 const ZOOM_STEPS: [u32; 4] = [1, 2, 4, 8];
 
-fn load_library(store: &Store) -> Result<(Vec<CardRow>, Vec<AssetRow>), StoreError> {
+fn load_library(
+    store: &Store,
+    cached_thumbnails: &mut HashMap<(String, String), pixels::Thumbnail>,
+) -> Result<(Vec<CardRow>, Vec<AssetRow>), StoreError> {
     let cards = store.list_cards()?;
     let assets = store.list_assets(&ListFilter { tag: None })?;
     let card_rows = cards
@@ -27,14 +31,17 @@ fn load_library(store: &Store) -> Result<(Vec<CardRow>, Vec<AssetRow>), StoreErr
     let asset_rows = assets
         .into_iter()
         .map(|asset| {
-            let thumbnail = card_rows
-                .iter()
-                .find(|c| c.hash == asset.style_card_hash)
-                .and_then(|card_row| {
-                    store
-                        .load_asset(&asset.hash)
-                        .ok()
-                        .and_then(|loaded| pixels::compose_thumbnail(&loaded, &card_row.card))
+            let thumbnail = cached_thumbnails
+                .remove(&(asset.hash.clone(), asset.style_card_hash.clone()))
+                .or_else(|| {
+                    card_rows
+                        .iter()
+                        .find(|c| c.hash == asset.style_card_hash)
+                        .and_then(|card_row| {
+                            store.load_asset(&asset.hash).ok().and_then(|loaded| {
+                                pixels::compose_thumbnail(&loaded, &card_row.card)
+                            })
+                        })
                 });
             AssetRow {
                 hash: asset.hash,
@@ -59,7 +66,15 @@ pub fn refresh(state: &mut AppState) {
             return;
         }
     };
-    let (cards, assets) = match load_library(&store) {
+    let mut cached_thumbnails: HashMap<(String, String), pixels::Thumbnail> =
+        std::mem::take(&mut state.assets)
+            .into_iter()
+            .filter_map(|row| {
+                row.thumbnail
+                    .map(|thumb| ((row.hash, row.card_hash), thumb))
+            })
+            .collect();
+    let (cards, assets) = match load_library(&store, &mut cached_thumbnails) {
         Ok(lib) => lib,
         Err(e) => {
             state.notice = Some(e.to_string());
@@ -117,7 +132,7 @@ pub fn open_project(state: &mut AppState, dir: &Path) {
             return;
         }
     };
-    let (cards, assets) = match load_library(&store) {
+    let (cards, assets) = match load_library(&store, &mut HashMap::new()) {
         Ok(lib) => lib,
         Err(e) => {
             state.notice = Some(format!("error: {e}"));
