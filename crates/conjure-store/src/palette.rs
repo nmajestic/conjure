@@ -47,16 +47,18 @@ impl Store {
             });
         }
 
-        match self.resolve_card(trimmed) {
-            Ok(hash) => {
-                let other = self.load_card(&hash)?;
-                return Ok(ResolvedPaletteSwap {
-                    name: other.name,
-                    palette: other.palette,
-                });
+        if (8..=64).contains(&trimmed.len()) && trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
+            match self.resolve_card(trimmed) {
+                Ok(hash) => {
+                    let other = self.load_card(&hash)?;
+                    return Ok(ResolvedPaletteSwap {
+                        name: other.name,
+                        palette: other.palette,
+                    });
+                }
+                Err(StoreError::NotFound(_)) => {}
+                Err(err) => return Err(err),
             }
-            Err(StoreError::Invalid(_)) | Err(StoreError::NotFound(_)) => {}
-            Err(err) => return Err(err),
         }
 
         let path = if Path::new(trimmed).is_absolute() {
