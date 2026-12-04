@@ -111,6 +111,24 @@ Saving a style card alone (`conjure save-card` / `conjure_save_card`) validates
 the card and inserts only the `style_cards` row with `INSERT OR IGNORE`,
 writing nothing on failure.
 
+A `StyleCard` may also carry an optional `swaps` map (`name -> palette`,
+omitted from JSON when empty) for zero-cost palette swaps without re-generating
+assets.
+
+## Palette import
+
+`conjure palette import <file> [--card <prefix>] [--as-swap <name>]` imports
+`.hex` (Lospec-style hex lines), `.gpl` (GIMP Palette), or `.pal` (JASC-PAL /
+RIFF) palettes:
+
+- Duplicate colors are deduplicated in order.
+- A non-colliding transparent slot is synthesized at index `0` (choosing a
+  transparent color not present in the imported palette) so pixel index `0`
+  remains transparent.
+- Without `--card`, creates and saves a new `StyleCard`; with `--card <prefix>`,
+  updates the target card (or adds/updates `swaps.<name>` when `--as-swap
+  <name>` is given).
+
 Pixels are never updated in place. A changed asset is a new row with a new
 hash. Names aren't unique; listings show the name and a short hash, sorted in
 natural numeric order (e.g. `tile#2` before `tile#10`).

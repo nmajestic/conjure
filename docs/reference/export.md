@@ -55,6 +55,8 @@ Written next to the PNG. `manifest_version` is 1.
 
 - `style_card.hash` is the card's store hash when the card came from the store,
   and `null` otherwise.
+- `palette_swap` (optional string) appears at the top level of the manifest when
+  a palette swap was applied, and is omitted when no swap is used.
 - `image.columns` appears only for `grid`.
 - `image.file` is the first asset's name up to any `#`, plus `.png`.
 - **Frame positions and sizes are in unscaled pixels.** Multiply by `scale` to
@@ -67,12 +69,17 @@ Written next to the PNG. `manifest_version` is 1.
 ## Commands
 
 ```
-conjure export [<hash-or-prefix>...] [--tag <tag>] [--set <set-name>] [--layout strip_horizontal|grid] [--columns <n>] [--scale <1-16>] --out <dir>
+conjure export [<hash-or-prefix>...] [--tag <tag>] [--set <set-name>] [--layout strip_horizontal|grid] [--columns <n>] [--scale <1-16>] [--palette-swap <name-or-card-prefix-or-file>] --out <dir>
 ```
 
 Exports saved assets (defaults: horizontal strip, scale 1), creates `<dir>` if
 needed, writes `<file>.png` and `<file>.json`, and prints both paths. Flags
 can appear in any order relative to positional hashes.
+
+- **Palette swaps:** `--palette-swap <name-or-card-prefix-or-file>` swaps the
+  exported `PLTE` colors using a named swap on the asset's `StyleCard`, another
+  stored card's prefix, or a `.hex`/`.gpl`/`.pal` file, without modifying
+  stored pixel indices.
 
 - **Selectors:** pass explicit `<hash-or-prefix>` arguments (preserving caller
   order), `--tag <tag>`, or `--set <set-name>` (mutually exclusive: never mix

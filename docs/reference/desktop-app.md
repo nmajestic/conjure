@@ -53,9 +53,11 @@ header (always visible, whether or not an asset is selected):
     ≥ `4×`), and a 3×3 tile repeat toggle (within the 16,777,216-pixel cap),
     plus the palette strip, dimensions, and hash (or **`unsaved preview`** /
     **`placeholder fallback`** when generated offline or via deterministic
-    fallback). For multi-tile tilesets, a `#1`/`#2`/… tile switcher selects which
-    tile to inspect, and **save** / **discard** controls persist the staged
-    assets to `.conjure/` or clear the preview.
+    fallback), and a **Palette swap** selector to preview any named swap on
+    the card (and apply it to **Export**). For multi-tile tilesets, a
+    `#1`/`#2`/… tile switcher selects which tile to inspect, and **save** /
+    **discard** controls persist the staged assets to `.conjure/` or clear the
+    preview.
     - **Refine bar:** shown below the preview for both unsaved pending previews
       and selected saved assets, letting you enter a follow-up instruction to
       iteratively refine the current asset and stage the updated result in the
@@ -69,6 +71,10 @@ header (always visible, whether or not an asset is selected):
     dimensions and unit scale, style tokens (`outline`, `outline_color`,
     `shading`, `proportions`, `era`, `theme`), and `notes` when present and
     non-empty.
+    - **Inline Style Card editor (`edit card` / `fork card`):** edit a saved
+      card in-place (creating a new content-addressed card on save) or fork it
+      under a new `id`/name, import `.hex`/`.gpl`/`.pal` palettes or named
+      swaps, and reorder, add, or remove palette slots.
     - **save card** persists the pending card to `.conjure/`, clears the pending
       card, refreshes the Library, selects the saved card in the inspector, sets
       it as Generate's active style card, and switches Generate back to

@@ -22,7 +22,7 @@ Early development. Everything below is built and tested.
 | 1c | OpenCode as a model provider. |
 | 2 | Project library (`.conjure/`: SQLite and content-addressed files) and indexed PNG + JSON manifest export. |
 | 3 | MCP server with 14 tools over the same operations. |
-| 4 | Linux desktop app: library browser (thumbnails, search, tags, multi-select), pixel-exact preview (backdrops, grid, 3×3 tile), batch export, session persistence, and live generation with quality/critique toggles and diagnostics. |
+| 4 | Linux desktop app: library browser (thumbnails, search, tags, multi-select), pixel-exact preview (backdrops, grid, 3×3 tile), inline Style Card editor/fork, `.hex`/`.gpl`/`.pal` palette import, zero-cost palette swaps, batch export, session persistence, and live generation with quality/critique toggles and diagnostics. |
 
 Planned: engine-specific exporters (Godot, Unity) and packaging.
 
@@ -77,9 +77,10 @@ conjure card-generate <prompt> --provider offline [--palette-size <2-32>] [--til
 conjure init
 conjure save <request.json> <assets.json> [--provenance <file.json>] [--prompt <text>] [--model <id>] [--provider <name>] [--repairs-used <n>] [--parent-hash <hash-or-prefix>] [--spec <file.json>]
 conjure save-card <card.json>
+conjure palette import <file> [--card <prefix>] [--as-swap <name>]
 conjure ls [--tag <tag>] [--set <name>]
 conjure show <hash-or-prefix> [--meta]
-conjure export [<hash-or-prefix>...] [--tag <tag>] [--set <set-name>] [--layout strip_horizontal|grid] [--columns <n>] [--scale <1-16>] --out <dir>
+conjure export [<hash-or-prefix>...] [--tag <tag>] [--set <set-name>] [--layout strip_horizontal|grid] [--columns <n>] [--scale <1-16>] [--palette-swap <name-or-card-prefix-or-file>] --out <dir>
 conjure tag <hash-or-prefix> <tag>
 conjure untag <hash-or-prefix> <tag>
 conjure rename <hash-or-prefix> <new-name>
