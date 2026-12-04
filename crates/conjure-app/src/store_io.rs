@@ -11,7 +11,7 @@ const ZOOM_STEPS: [u32; 4] = [1, 2, 4, 8];
 
 fn load_library(
     store: &Store,
-    cached_thumbnails: &mut HashMap<(String, String), pixels::Thumbnail>,
+    existing_assets: &mut [AssetRow],
 ) -> Result<(Vec<CardRow>, Vec<AssetRow>), StoreError> {
     let cards = store.list_cards()?;
     let assets = store.list_assets(&ListFilter { tag: None })?;
@@ -28,19 +28,33 @@ fn load_library(
             })
         })
         .collect::<Result<Vec<_>, StoreError>>()?;
+    let mut cached_thumbnails: HashMap<(String, String), Vec<pixels::Thumbnail>> = HashMap::new();
+    for row in existing_assets.iter_mut() {
+        if let Some(thumb) = row.thumbnail.take() {
+            cached_thumbnails
+                .entry((row.hash.clone(), row.card_hash.clone()))
+                .or_default()
+                .push(thumb);
+        }
+    }
+    let card_map: HashMap<&str, &conjure_core::StyleCard> = card_rows
+        .iter()
+        .map(|c| (c.hash.as_str(), &c.card))
+        .collect();
     let asset_rows = assets
         .into_iter()
         .map(|asset| {
             let thumbnail = cached_thumbnails
-                .remove(&(asset.hash.clone(), asset.style_card_hash.clone()))
+                .get_mut(&(asset.hash.clone(), asset.style_card_hash.clone()))
+                .and_then(Vec::pop)
                 .or_else(|| {
-                    card_rows
-                        .iter()
-                        .find(|c| c.hash == asset.style_card_hash)
-                        .and_then(|card_row| {
-                            store.load_asset(&asset.hash).ok().and_then(|loaded| {
-                                pixels::compose_thumbnail(&loaded, &card_row.card)
-                            })
+                    card_map
+                        .get(asset.style_card_hash.as_str())
+                        .and_then(|card| {
+                            store
+                                .load_asset(&asset.hash)
+                                .ok()
+                                .and_then(|loaded| pixels::compose_thumbnail(&loaded, card))
                         })
                 });
             AssetRow {
@@ -66,15 +80,7 @@ pub fn refresh(state: &mut AppState) {
             return;
         }
     };
-    let mut cached_thumbnails: HashMap<(String, String), pixels::Thumbnail> =
-        std::mem::take(&mut state.assets)
-            .into_iter()
-            .filter_map(|row| {
-                row.thumbnail
-                    .map(|thumb| ((row.hash, row.card_hash), thumb))
-            })
-            .collect();
-    let (cards, assets) = match load_library(&store, &mut cached_thumbnails) {
+    let (cards, assets) = match load_library(&store, &mut state.assets) {
         Ok(lib) => lib,
         Err(e) => {
             state.notice = Some(e.to_string());
@@ -132,7 +138,7 @@ pub fn open_project(state: &mut AppState, dir: &Path) {
             return;
         }
     };
-    let (cards, assets) = match load_library(&store, &mut HashMap::new()) {
+    let (cards, assets) = match load_library(&store, &mut []) {
         Ok(lib) => lib,
         Err(e) => {
             state.notice = Some(format!("error: {e}"));
