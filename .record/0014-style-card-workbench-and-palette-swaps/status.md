@@ -14,8 +14,8 @@
 | plan | DONE | `plan DONE 7 tasks 4 waves scale=L` |
 | write-tests | DONE | `write-tests DONE 13 tests 9f6daf8` |
 | implement | DONE | `implement DONE 7 tasks + 3 fixes` |
-| verify | IN_PROGRESS | `verify FAIL round 1: tests, format` |
-| review | PENDING | — |
+| verify | DONE | `verify PASS round 4` |
+| review | IN_PROGRESS | — |
 | open-pr | PENDING | — |
 
 ## Counters
@@ -34,3 +34,4 @@
 | 2026-12-04T03:38Z | `write-tests DONE 13 tests 9f6daf8` | `implement` |
 | 2026-12-04T05:58Z | `implement DONE 7 tasks + 3 fixes` | `verify` |
 | 2026-12-04T05:59Z | `verify FAIL round 1: tests, format` | `implement Fix` |
+| 2026-12-04T08:45Z | `verify PASS round 4` | `review` |
