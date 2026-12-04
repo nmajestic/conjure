@@ -21,10 +21,22 @@ pub enum PreviewBackdrop {
 
 impl PreviewBackdrop {
     pub fn as_str(self) -> &'static str {
-        todo!()
+        match self {
+            Self::Checker => "checker",
+            Self::Dark => "dark",
+            Self::Light => "light",
+            Self::Magenta => "magenta",
+        }
     }
-    pub fn parse(_s: &str) -> Option<Self> {
-        todo!()
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "checker" => Some(Self::Checker),
+            "dark" => Some(Self::Dark),
+            "light" => Some(Self::Light),
+            "magenta" => Some(Self::Magenta),
+            _ => None,
+        }
     }
 }
 
@@ -42,30 +54,152 @@ pub struct Thumbnail {
     pub rgba: Vec<u8>,
 }
 
+fn compose_rgba_with_opts_inner(
+    asset: &Asset,
+    card: &StyleCard,
+    zoom: u32,
+    opts: PreviewOpts,
+) -> Option<(u32, u32, u32, Vec<u8>)> {
+    if zoom == 0 || asset.width == 0 || asset.height == 0 {
+        return None;
+    }
+    let expected_len = (asset.width as usize).checked_mul(asset.height as usize)?;
+    if asset.pixels.len() < expected_len {
+        return None;
+    }
+
+    let (w, h, eff_zoom, total) = if opts.tile_3x3 {
+        let base_w = asset.width.checked_mul(3)?;
+        let base_h = asset.height.checked_mul(3)?;
+        (1..=zoom).rev().find_map(|z| {
+            let w = base_w.checked_mul(z)?;
+            let h = base_h.checked_mul(z)?;
+            let total = (w as u64).checked_mul(h as u64)?;
+            (total <= MAX_PREVIEW_PIXELS).then_some((w, h, z, total))
+        })?
+    } else {
+        let w = asset.width.checked_mul(zoom)?;
+        let h = asset.height.checked_mul(zoom)?;
+        let total = (w as u64).checked_mul(h as u64)?;
+        if total > MAX_PREVIEW_PIXELS {
+            return None;
+        }
+        (w, h, zoom, total)
+    };
+
+    let palette = palette_rgba(card);
+    let mut rgba = Vec::with_capacity((total as usize) * 4);
+    let draw_grid = opts.pixel_grid && eff_zoom >= GRID_MIN_ZOOM;
+
+    for py in 0..h {
+        let ty = (py / eff_zoom) % asset.height;
+        for px in 0..w {
+            if draw_grid && ((px > 0 && px % eff_zoom == 0) || (py > 0 && py % eff_zoom == 0)) {
+                rgba.extend_from_slice(&GRID_LINE);
+                continue;
+            }
+            let tx = (px / eff_zoom) % asset.width;
+            let index = asset.pixels[(ty as usize) * asset.width as usize + tx as usize] as usize;
+            let color = palette.get(index).copied().unwrap_or(MISSING);
+            let out = if color[3] == 0 {
+                match opts.backdrop {
+                    PreviewBackdrop::Checker => {
+                        if (px + py) % 2 == 0 {
+                            CHECKER_LIGHT
+                        } else {
+                            CHECKER_DARK
+                        }
+                    }
+                    PreviewBackdrop::Dark => BACKDROP_DARK,
+                    PreviewBackdrop::Light => BACKDROP_LIGHT,
+                    PreviewBackdrop::Magenta => BACKDROP_MAGENTA,
+                }
+            } else {
+                color
+            };
+            rgba.extend_from_slice(&out);
+        }
+    }
+
+    Some((w, h, eff_zoom, rgba))
+}
+
 pub fn compose_rgba_with_opts(
-    _asset: &Asset,
-    _card: &StyleCard,
-    _zoom: u32,
-    _opts: PreviewOpts,
+    asset: &Asset,
+    card: &StyleCard,
+    zoom: u32,
+    opts: PreviewOpts,
 ) -> Option<Vec<u8>> {
-    todo!()
+    compose_rgba_with_opts_inner(asset, card, zoom, opts).map(|(_, _, _, rgba)| rgba)
 }
 
 pub fn compose_with_opts(
-    _asset: &Asset,
-    _card: &StyleCard,
-    _zoom: u32,
-    _opts: PreviewOpts,
+    asset: &Asset,
+    card: &StyleCard,
+    zoom: u32,
+    opts: PreviewOpts,
 ) -> Option<Preview> {
-    todo!()
+    let (w, h, eff_zoom, rgba) = compose_rgba_with_opts_inner(asset, card, zoom, opts)?;
+    let palette = palette_rgba(card);
+    let pixels = rune::Pixels::new();
+    pixels.set(w, h, rgba);
+    Some(Preview {
+        pixels,
+        w,
+        h,
+        zoom: eff_zoom,
+        palette,
+    })
 }
 
-pub fn compose_thumbnail_rgba(_asset: &Asset, _card: &StyleCard) -> Option<(u32, u32, Vec<u8>)> {
-    todo!()
+pub fn compose_thumbnail_rgba(asset: &Asset, card: &StyleCard) -> Option<(u32, u32, Vec<u8>)> {
+    if asset.width == 0 || asset.height == 0 {
+        return None;
+    }
+    let expected_len = (asset.width as usize).checked_mul(asset.height as usize)?;
+    if asset.pixels.len() < expected_len {
+        return None;
+    }
+
+    let (tw, th) = if asset.width <= THUMB_MAX_DIM && asset.height <= THUMB_MAX_DIM {
+        (asset.width, asset.height)
+    } else if asset.width >= asset.height {
+        let th = ((asset.height as u64 * THUMB_MAX_DIM as u64) / asset.width as u64).max(1) as u32;
+        (THUMB_MAX_DIM, th)
+    } else {
+        let tw = ((asset.width as u64 * THUMB_MAX_DIM as u64) / asset.height as u64).max(1) as u32;
+        (tw, THUMB_MAX_DIM)
+    };
+
+    let palette = palette_rgba(card);
+    let mut rgba = Vec::with_capacity((tw as usize) * (th as usize) * 4);
+    for py in 0..th {
+        let sy = (py as u64 * asset.height as u64 / th as u64).min(asset.height as u64 - 1) as usize;
+        for px in 0..tw {
+            let sx = (px as u64 * asset.width as u64 / tw as u64).min(asset.width as u64 - 1) as usize;
+            let index = asset.pixels[sy * asset.width as usize + sx] as usize;
+            let color = palette.get(index).copied().unwrap_or(MISSING);
+            let out = if color[3] == 0 {
+                if (px + py) % 2 == 0 {
+                    CHECKER_LIGHT
+                } else {
+                    CHECKER_DARK
+                }
+            } else {
+                color
+            };
+            rgba.extend_from_slice(&out);
+        }
+    }
+
+    Some((tw, th, rgba))
 }
 
-pub fn compose_thumbnail(_asset: &Asset, _card: &StyleCard) -> Option<Thumbnail> {
-    todo!()
+pub fn compose_thumbnail(asset: &Asset, card: &StyleCard) -> Option<Thumbnail> {
+    let (w, h, rgba) = compose_thumbnail_rgba(asset, card)?;
+    let pixels = rune::Pixels::new();
+    pixels.set(w, h, rgba.clone());
+    Some(Thumbnail { pixels, w, h, rgba })
 }
 
 /// Hard cap on composed preview pixels (1 << 24 = 16,777,216 px = 64 MiB RGBA).
@@ -83,49 +217,11 @@ pub struct Preview {
 }
 
 pub fn compose(asset: &Asset, card: &StyleCard, zoom: u32) -> Option<Preview> {
-    let w = asset.width.checked_mul(zoom)?;
-    let h = asset.height.checked_mul(zoom)?;
-    let rgba = compose_rgba(asset, card, zoom)?;
-    let palette = palette_rgba(card);
-    let pixels = rune::Pixels::new();
-    pixels.set(w, h, rgba);
-    Some(Preview {
-        pixels,
-        w,
-        h,
-        zoom,
-        palette,
-    })
+    compose_with_opts(asset, card, zoom, PreviewOpts::default())
 }
 
 pub fn compose_rgba(asset: &Asset, card: &StyleCard, zoom: u32) -> Option<Vec<u8>> {
-    let w = asset.width.checked_mul(zoom)?;
-    let h = asset.height.checked_mul(zoom)?;
-    let total = (w as u64).checked_mul(h as u64)?;
-    if total > MAX_PREVIEW_PIXELS {
-        return None;
-    }
-    let palette = palette_rgba(card);
-    let mut rgba = Vec::with_capacity((total as usize) * 4);
-    for py in 0..h {
-        let y = py / zoom;
-        for px in 0..w {
-            let x = px / zoom;
-            let index = asset.pixels[(y as usize) * asset.width as usize + x as usize] as usize;
-            let color = palette.get(index).copied().unwrap_or(MISSING);
-            let out = if color[3] == 0 {
-                if (px + py) % 2 == 0 {
-                    CHECKER_LIGHT
-                } else {
-                    CHECKER_DARK
-                }
-            } else {
-                color
-            };
-            rgba.extend_from_slice(&out);
-        }
-    }
-    Some(rgba)
+    compose_rgba_with_opts(asset, card, zoom, PreviewOpts::default())
 }
 
 pub fn palette_rgba(card: &StyleCard) -> Vec<[u8; 4]> {
