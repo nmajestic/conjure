@@ -3,16 +3,16 @@
 - **Run:** 0017-engine-exports-extrusion-and-pivots
 - **Branch:** feat/engine-exports-extrusion-and-pivots
 - **Scale:** L
-- **State:** WAITING
-- **Waiting on:** plan approval
+- **State:** RUNNING
+- **Waiting on:** —
 - **PR:** —
 
 ## Stages
 | Stage | State | Last receipt |
 |---|---|---|
 | spec | DONE | `spec DONE feat/engine-exports-extrusion-and-pivots scale=L` |
-| plan | WAITING | |
-| write-tests | PENDING | |
+| plan | DONE | `plan DONE 7 tasks 4 waves scale=L` |
+| write-tests | IN_PROGRESS | |
 | implement | PENDING | |
 | verify | PENDING | |
 | review | PENDING | |
@@ -30,3 +30,4 @@
 | Time | Receipt | Next |
 |---|---|---|
 | 2026-12-04 | `spec DONE feat/engine-exports-extrusion-and-pivots scale=L` | `plan` |
+| 2026-12-04 | `plan DONE 7 tasks 4 waves scale=L` | `write-tests` |
