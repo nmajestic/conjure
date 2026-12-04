@@ -603,14 +603,29 @@ impl ConjureMcp {
             layout,
             scale: p.scale.unwrap_or(1),
         };
-        let png = match conjure_export::export_png(&card, &assets, &opts) {
+        let resolved_swap = match p.palette_swap.as_deref() {
+            Some(spec) => match store.resolve_palette_swap(&card, spec, &self.root) {
+                Ok(resolved) => Some(resolved),
+                Err(e) => return tool_error(&e.to_string()),
+            },
+            None => None,
+        };
+        let swap_ref = resolved_swap
+            .as_ref()
+            .map(|r| conjure_export::PaletteSwapRef {
+                name: &r.name,
+                palette: &r.palette,
+            });
+        let png = match conjure_export::export_png_with_palette(&card, &assets, &opts, swap_ref) {
             Ok(png) => png,
             Err(e) => return tool_error(&e.to_string()),
         };
         if let Err(e) = results::png_size_check(png.len()) {
             return tool_error(&e);
         }
-        let mut manifest = match conjure_export::export_manifest(&card, &assets, &names, &opts) {
+        let mut manifest = match conjure_export::export_manifest_with_palette(
+            &card, &assets, &names, &opts, swap_ref,
+        ) {
             Ok(manifest) => manifest,
             Err(e) => return tool_error(&e.to_string()),
         };
