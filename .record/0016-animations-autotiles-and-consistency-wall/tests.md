@@ -39,3 +39,8 @@ n/a
 ## Approved test changes
 | Date | Test | Change | Why | Commit |
 |---|---|---|---|---|
+| 2026-12-04 | `animation_and_autotile.rs` | `(1 * w + 1)` -> `(w + 1)` | `clippy::identity_op` | `def568e` |
+| 2026-12-04 | `animation_store.rs` | `std::slice::from_ref(...)` | `clippy::cloned_ref_to_slice_refs` | `def568e` |
+| 2026-12-04 | `animation_player_and_wall.rs` | `seed_animation` takes `Dimensions` | `clippy::too_many_arguments` | `def568e` |
+| 2026-12-04 | `pack_and_animation.rs` | Distinct 2x2 grids + 3-item `--keep-going` mock | Content-addressed dedup & HTTP 500 no-retry | `def568e` |
+| 2026-12-04 | `animation_parity.rs` | Distinct `hero-static` pixels | Avoid hash collision with `hero-idle#0` | `def568e` |
