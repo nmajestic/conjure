@@ -1,7 +1,7 @@
 # Review: Style card workbench and palette swaps
 
 - **Run:** 0014-style-card-workbench-and-palette-swaps
-- **Verdict:** in progress
+- **Verdict:** approved
 
 ## Round 1 — Full — master..HEAD
 
@@ -41,3 +41,12 @@
 |---|---|---|---|
 
 **Result:** FINDINGS 2
+
+## Round 2 — Fix — 90448ff..2266558
+
+| Persona | Result | Notes |
+|---|---|---|
+| consumer | CLEAR | `F-2` fixed in `2057315` |
+| bug-hunter | CLEAR | `F-1` disproved by `spec.md` `E-3` (`card_workbench_and_swaps.rs` explicitly tests `add_swap` + `add_color` length mismatch refusal) |
+
+**Result:** CLEAR (approved)
