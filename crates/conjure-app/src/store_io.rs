@@ -116,17 +116,83 @@ pub fn tick_animation(state: &mut AppState, dt: f64) -> bool {
         false
     }
 }
-pub fn toggle_wall_mode(_state: &mut AppState) {
-    todo!()
+pub fn toggle_wall_mode(state: &mut AppState) {
+    set_wall_mode(state, !state.wall_mode);
 }
-pub fn set_wall_mode(_state: &mut AppState, _on: bool) {
-    todo!()
+
+pub fn set_wall_mode(state: &mut AppState, on: bool) {
+    state.wall_mode = on;
+    if on {
+        rebuild_wall_tiles(state);
+    } else {
+        state.wall_tiles.clear();
+    }
 }
-pub fn rebuild_wall_tiles(_state: &mut AppState) {
-    todo!()
+
+pub fn rebuild_wall_tiles(state: &mut AppState) {
+    let visible: Vec<(String, String, String, String)> = state
+        .visible_assets()
+        .into_iter()
+        .map(|row| {
+            (
+                row.hash.clone(),
+                row.name.clone(),
+                row.kind.clone(),
+                row.card_hash.clone(),
+            )
+        })
+        .collect();
+    if visible.is_empty() {
+        state.wall_tiles.clear();
+        return;
+    }
+    let store = match open_store(state) {
+        Ok(store) => store,
+        Err(e) => {
+            state.notice = Some(e.to_string());
+            state.wall_tiles.clear();
+            return;
+        }
+    };
+    let mut tiles = Vec::with_capacity(visible.len());
+    for (hash, name, kind, card_hash) in visible {
+        let Ok(asset) = store.load_asset(&hash) else {
+            continue;
+        };
+        let Ok(card) = store.load_card(&card_hash) else {
+            continue;
+        };
+        let palette = resolve_active_palette(state, &card);
+        let (w, h, rgba) = pixels::compose_rgba_with_palette(
+            &asset,
+            palette,
+            state.zoom,
+            state.backdrop,
+            state.pixel_grid,
+            false,
+        );
+        if w > 0 && h > 0 && !rgba.is_empty() {
+            let pixels = rune::Pixels::new();
+            pixels.set(w, h, rgba.clone());
+            tiles.push(crate::state::WallTile {
+                hash,
+                name,
+                kind,
+                w,
+                h,
+                zoom: state.zoom,
+                pixels,
+                rgba,
+            });
+        }
+    }
+    state.wall_tiles = tiles;
 }
-pub fn select_from_wall(_state: &mut AppState, _hash: &str, _name: &str) {
-    todo!()
+
+pub fn select_from_wall(state: &mut AppState, hash: &str, name: &str) {
+    state.wall_mode = false;
+    state.wall_tiles.clear();
+    select(state, hash, name);
 }
 
 fn load_library(
@@ -210,6 +276,9 @@ pub fn refresh(state: &mut AppState) {
     state.cards = cards;
     state.assets = assets;
     state.screen = Screen::Browse;
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
 }
 
 pub fn initialize(state: &mut AppState) {
@@ -538,6 +607,9 @@ pub fn zoom(state: &mut AppState, delta: i32) {
         state.zoom
     };
     recompose_preview(state);
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
     persist_session(state);
 }
 
@@ -947,29 +1019,44 @@ pub fn recompose_preview(state: &mut AppState) {
 pub fn set_zoom(state: &mut AppState, zoom: u32) {
     state.zoom = zoom.clamp(1, 8);
     recompose_preview(state);
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
     persist_session(state);
 }
 
 pub fn set_backdrop(state: &mut AppState, backdrop: crate::pixels::PreviewBackdrop) {
     state.backdrop = backdrop;
     recompose_preview(state);
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
     persist_session(state);
 }
 
 pub fn toggle_pixel_grid(state: &mut AppState) {
     state.pixel_grid = !state.pixel_grid;
     recompose_preview(state);
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
     persist_session(state);
 }
 
 pub fn toggle_tile_3x3(state: &mut AppState) {
     state.tile_3x3 = !state.tile_3x3;
     recompose_preview(state);
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
     persist_session(state);
 }
 
 pub fn set_tag_filter(state: &mut AppState, tag: Option<String>) {
     state.tag_filter = tag;
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
 }
 
 pub fn add_tag_to_selected(state: &mut AppState, tag: &str) {
@@ -1232,6 +1319,9 @@ pub fn save_edited_card(state: &mut AppState) {
     state.card_editor = None;
     state.notice = None;
     recompose_preview(state);
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
     persist_session(state);
 }
 
@@ -1274,6 +1364,9 @@ pub fn import_swap_into_editor(state: &mut AppState, path: &std::path::Path) {
 pub fn set_active_swap(state: &mut AppState, swap: Option<crate::state::ActivePaletteSwap>) {
     state.active_swap = swap;
     recompose_preview(state);
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
 }
 
 pub fn compatible_swap_cards<'a>(

@@ -271,6 +271,18 @@ fn browse(s: &AppState, t: Theme) -> El {
             .font(type_::MONO_CAPTION)
             .color(t.text_secondary),
         )
+        .child(button(
+            "wall-toggle".to_string(),
+            if s.wall_mode {
+                "Exit Wall".to_string()
+            } else {
+                "Wall".to_string()
+            },
+            s.wall_mode,
+            s.wall_mode,
+            t,
+            |s: &mut AppState| crate::store_io::toggle_wall_mode(s),
+        ))
         .child(open_project_button(t));
 
     let mut workbench = col()
@@ -291,9 +303,13 @@ fn browse(s: &AppState, t: Theme) -> El {
                 .radius(radius::MD)
                 .fill(t.card)
                 .border(1.0, t.card_border)
-                .child(preview_pane(s, t)),
+                .child(if s.wall_mode {
+                    consistency_wall_pane(s, t)
+                } else {
+                    preview_pane(s, t)
+                }),
         );
-    if !s.selection.is_empty() {
+    if !s.wall_mode && !s.selection.is_empty() {
         workbench = workbench.child(
             col()
                 .padding(12.0)
@@ -471,6 +487,9 @@ fn library_panel(s: &AppState, t: Theme) -> El {
                 .on_edit(|s: &mut AppState| &mut s.search_edit)
                 .on_input_change(|s: &mut AppState, _| {
                     s.search_query = s.search_edit.text.clone();
+                    if s.wall_mode {
+                        crate::store_io::rebuild_wall_tiles(s);
+                    }
                 }),
         );
         let all_tags = s.all_tags();
@@ -969,6 +988,51 @@ fn preview_pane(s: &AppState, t: Theme) -> El {
         .child(tags_bar)
         .child(refine_bar(s, true, t));
     pane
+}
+
+fn consistency_wall_pane(s: &AppState, t: Theme) -> El {
+    let mut pane = col().key("consistency-wall").gap(10.0).w_full();
+    pane = pane
+        .child(preview_toolbar(s, t))
+        .child(preview_swap_bar(s, t));
+    if s.wall_tiles.is_empty() {
+        pane = pane.child(
+            text("No matching assets for the consistency wall.")
+                .key("wall-empty")
+                .font(type_::BODY)
+                .color(t.text_secondary),
+        );
+        return pane;
+    }
+    let mut grid = row().gap(10.0).wrap();
+    for tile in &s.wall_tiles {
+        let suffix = &tile.hash[..tile.hash.len().min(8)];
+        let hash = tile.hash.clone();
+        let name = tile.name.clone();
+        let tile_el = col()
+            .key(format!("wall-tile-{suffix}"))
+            .padding(6.0)
+            .radius(radius::SM)
+            .border(1.0, t.card_border)
+            .gap(4.0)
+            .items_center()
+            .on_press(move |s: &mut AppState| {
+                crate::store_io::select_from_wall(s, &hash, &name);
+            })
+            .child(
+                el()
+                    .size(tile.w as f32, tile.h as f32)
+                    .pixels_fit(&tile.pixels, SurfaceFit::Fit)
+                    .image_filter(ImageFilter::Nearest),
+            )
+            .child(
+                text(tile.name.clone())
+                    .font(type_::MONO_CAPTION)
+                    .color(t.text_secondary),
+            );
+        grid = grid.child(tile_el);
+    }
+    pane.child(grid)
 }
 
 fn preview_swap_bar(s: &AppState, t: Theme) -> El {
