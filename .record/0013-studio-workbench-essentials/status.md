@@ -3,7 +3,7 @@
 - **Run:** 0013-studio-workbench-essentials
 - **Branch:** feat/studio-workbench-essentials
 - **Scale:** L
-- **State:** RUNNING
+- **State:** DONE
 - **Waiting on:** —
 - **PR:** —
 
@@ -16,7 +16,7 @@
 | implement | DONE | `implement DONE 8 commits + 4 fixes` |
 | verify | DONE | `verify PASS round 4` |
 | review | DONE | `review PASS round 3` |
-| open-pr | IN_PROGRESS | — |
+| open-pr | DONE | `open-pr DONE` |
 
 ## Counters
 | Counter | Value |
