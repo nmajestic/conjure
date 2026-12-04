@@ -131,10 +131,9 @@ impl CardEditorState {
     }
 
     pub fn from_fork(card: &conjure_core::StyleCard) -> Self {
-        let mut editor = Self::from_card(card, None, false);
+        let copy = card.fork_copy();
+        let mut editor = Self::from_card(&copy, None, false);
         editor.is_fork = true;
-        editor.set_name(format!("{} (fork)", card.name));
-        editor.set_id(format!("{}-fork", card.id));
         editor
     }
 
@@ -207,11 +206,19 @@ impl CardEditorState {
             return Err("palette already has 32 colors".to_string());
         }
         let name = format!("color_{}", self.palette.len());
-        let hex = "#888888".to_string();
+        let mut val: u32 = 0x888888;
+        let hex = loop {
+            let candidate = format!("#{:06x}", val & 0x00ff_ffff);
+            if !self
+                .palette
+                .iter()
+                .any(|c| c.hex.eq_ignore_ascii_case(&candidate))
+            {
+                break candidate;
+            }
+            val = val.wrapping_add(0x112233);
+        };
         self.palette.push(PaletteSlotDraft::new(&name, &hex));
-        for swap in &mut self.swaps {
-            swap.palette.push(PaletteSlotDraft::new(&name, &hex));
-        }
         Ok(())
     }
 

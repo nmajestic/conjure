@@ -878,6 +878,11 @@ fn preview_pane(s: &AppState, t: Theme) -> El {
         .child(preview_swap_bar(s, t))
         .child(tags_bar)
         .child(refine_bar(s, true, t));
+    if let Some(selected_hash) = s.selected_card.as_ref()
+        && let Some(row) = s.cards.iter().find(|c| &c.hash == selected_hash)
+    {
+        pane = card_inspector(pane, s, &row.card, Some(&row.hash), t);
+    }
     pane
 }
 
@@ -894,7 +899,13 @@ fn preview_swap_bar(s: &AppState, t: Theme) -> El {
             t,
             |s: &mut AppState| crate::store_io::set_active_swap(s, None),
         ));
-    if let Some(card_hash) = s.selected_card.as_deref() {
+    let active_card_hash = s
+        .selection
+        .last()
+        .and_then(|(h, n)| s.assets.iter().find(|a| &a.hash == h && &a.name == n))
+        .and_then(|a| (!a.card_hash.is_empty()).then_some(a.card_hash.as_str()))
+        .or(s.selected_card.as_deref());
+    if let Some(card_hash) = active_card_hash {
         if let Some(card_row) = s.cards.iter().find(|c| c.hash == card_hash) {
             for swap_name in card_row.card.swaps.keys() {
                 let active = matches!(
@@ -1141,6 +1152,9 @@ fn card_inspector(
     saved_hash: Option<&str>,
     t: Theme,
 ) -> El {
+    if let Some(editor) = &s.card_editor {
+        return pane.child(card_editor_panel(editor, t));
+    }
     let status = match saved_hash {
         Some(h) => format!("saved · {}", hash8(h)),
         None => "unsaved preview".to_string(),
@@ -1314,9 +1328,6 @@ fn card_inspector(
                 .color(t.text_secondary),
         );
     }
-    if let Some(editor) = &s.card_editor {
-        inspector = inspector.child(card_editor_panel(editor, t));
-    }
     pane.child(inspector)
 }
 
@@ -1327,6 +1338,26 @@ fn card_editor_panel(editor: &crate::card_editor::CardEditorState, t: Theme) -> 
         .px(10.0)
         .py(10.0)
         .radius(radius::SM)
+        .child(
+            row()
+                .gap(8.0)
+                .child(button(
+                    "card-edit-save".to_string(),
+                    "save card".to_string(),
+                    true,
+                    false,
+                    t,
+                    |s: &mut AppState| crate::store_io::save_edited_card(s),
+                ))
+                .child(button(
+                    "card-edit-cancel".to_string(),
+                    "cancel".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| crate::store_io::cancel_edit_card(s),
+                )),
+        )
         .child(
             text_input(&editor.name_edit, type_::MONO_CAPTION)
                 .key("card-edit-name")
@@ -1749,26 +1780,7 @@ fn card_editor_panel(editor: &crate::card_editor::CardEditorState, t: Theme) -> 
         panel = panel.child(sw_col);
     }
 
-    panel.child(
-        row()
-            .gap(8.0)
-            .child(button(
-                "card-edit-save".to_string(),
-                "save card".to_string(),
-                true,
-                false,
-                t,
-                |s: &mut AppState| crate::store_io::save_edited_card(s),
-            ))
-            .child(button(
-                "card-edit-cancel".to_string(),
-                "cancel".to_string(),
-                false,
-                false,
-                t,
-                |s: &mut AppState| crate::store_io::cancel_edit_card(s),
-            )),
-    )
+    panel
 }
 
 /// Provider, model, style card, name and shape: everything a generation needs.
