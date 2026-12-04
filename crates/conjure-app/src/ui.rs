@@ -14,8 +14,17 @@ use rune::{
 use crate::r#gen::GenCommand;
 use crate::state::{AppState, RunState, Screen};
 
-pub fn poll(_s: &mut AppState, _now: f64, _tx: &mut rune::Tx) -> bool {
-    false
+pub fn poll(s: &mut AppState, now: f64, tx: &mut rune::Tx) -> bool {
+    if !s.player.playing || !s.player.can_play() {
+        s.player.last_clock = None;
+        return false;
+    }
+    let prev = s.player.last_clock.unwrap_or(0.0);
+    let dt = (now - prev).clamp(0.0, 0.5);
+    s.player.last_clock = Some(now);
+    let changed = crate::store_io::tick_animation(s, dt);
+    tx.wake_after(std::time::Duration::from_millis(16));
+    changed
 }
 
 /// The dark theme every screen draws on.
@@ -599,9 +608,82 @@ fn library_panel(s: &AppState, t: Theme) -> El {
     panel
 }
 
+fn anim_player_toolbar(s: &AppState, t: Theme) -> El {
+    let play_label = if s.player.playing { "pause" } else { "play" };
+    let mode_label = match s.player.mode {
+        crate::state::PlaybackMode::Loop => "loop",
+        crate::state::PlaybackMode::PingPong => "ping-pong",
+    };
+    let frame_label = format!(
+        "frame {}/{}",
+        s.player.frame_index + 1,
+        s.player.frames.len()
+    );
+    let mut r = row()
+        .key("anim-player")
+        .gap(4.0)
+        .items_center()
+        .child(button(
+            "anim-play-toggle".to_string(),
+            play_label.to_string(),
+            s.player.playing,
+            s.player.playing,
+            t,
+            crate::store_io::toggle_anim_play,
+        ))
+        .child(button(
+            "anim-step-prev".to_string(),
+            "<".to_string(),
+            false,
+            false,
+            t,
+            crate::store_io::step_anim_prev,
+        ))
+        .child(button(
+            "anim-step-next".to_string(),
+            ">".to_string(),
+            false,
+            false,
+            t,
+            crate::store_io::step_anim_next,
+        ))
+        .child(
+            text(frame_label)
+                .key("anim-frame-label")
+                .font(type_::MONO_CAPTION)
+                .color(t.text_secondary),
+        );
+    for fps in [4u32, 8, 12, 16, 24] {
+        r = r.child(button(
+            format!("anim-fps-{fps}"),
+            format!("{fps}fps"),
+            s.player.fps == fps,
+            s.player.fps == fps,
+            t,
+            move |s: &mut AppState| crate::store_io::set_anim_fps(s, fps),
+        ));
+    }
+    r.child(button(
+        "anim-mode-toggle".to_string(),
+        mode_label.to_string(),
+        s.player.mode == crate::state::PlaybackMode::PingPong,
+        s.player.mode == crate::state::PlaybackMode::PingPong,
+        t,
+        crate::store_io::toggle_anim_mode,
+    ))
+    .child(button(
+        "anim-onion-toggle".to_string(),
+        "onion".to_string(),
+        s.player.onion_skin,
+        s.player.onion_skin,
+        t,
+        crate::store_io::toggle_anim_onion_skin,
+    ))
+}
+
 fn preview_toolbar(s: &AppState, t: Theme) -> El {
     use crate::pixels::PreviewBackdrop;
-    col()
+    let mut c = col()
         .key("preview-toolbar")
         .gap(4.0)
         .child(
@@ -677,7 +759,11 @@ fn preview_toolbar(s: &AppState, t: Theme) -> El {
                     t,
                     |s: &mut AppState| crate::store_io::set_backdrop(s, PreviewBackdrop::Magenta),
                 )),
-        )
+        );
+    if s.player.can_play() {
+        c = c.child(anim_player_toolbar(s, t));
+    }
+    c
 }
 
 /// The selected asset's pixels, metadata, palette and zoom controls, or the Style Card Inspector.
@@ -2320,18 +2406,96 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                 .font(type_::MONO_CAPTION)
                 .color(t.text_secondary),
         )
-        .child(button(
-            "gen-kind".to_string(),
-            if g.is_sprite {
-                "sprite".to_string()
-            } else {
-                "tileset".to_string()
-            },
-            false,
-            g.is_sprite,
-            t,
-            |s: &mut AppState| s.r#gen.is_sprite = !s.r#gen.is_sprite,
-        ))
+        .child(
+            row()
+                .gap(6.0)
+                .child(button(
+                    "gen-kind".to_string(),
+                    if g.is_sprite {
+                        "sprite".to_string()
+                    } else {
+                        "tileset".to_string()
+                    },
+                    false,
+                    g.is_sprite && g.effective_asset_kind() != crate::state::GenAssetKind::Animation,
+                    t,
+                    |s: &mut AppState| {
+                        let next = if s.r#gen.is_sprite {
+                            crate::state::GenAssetKind::Tileset
+                        } else {
+                            crate::state::GenAssetKind::Sprite
+                        };
+                        s.r#gen.set_asset_kind(next);
+                    },
+                ))
+                .child(button(
+                    "gen-kind-animation".to_string(),
+                    "animation".to_string(),
+                    g.effective_asset_kind() == crate::state::GenAssetKind::Animation,
+                    g.effective_asset_kind() == crate::state::GenAssetKind::Animation,
+                    t,
+                    |s: &mut AppState| {
+                        s.r#gen.set_asset_kind(crate::state::GenAssetKind::Animation);
+                    },
+                )),
+        )
+        .child(if g.effective_asset_kind() == crate::state::GenAssetKind::Animation {
+            row()
+                .gap(6.0)
+                .items_center()
+                .child(text(format!("{}f", g.anim_frames)).font(type_::MONO_CAPTION).color(t.text_secondary))
+                .child(button(
+                    "gen-anim-frames-dec".to_string(),
+                    "-".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| {
+                        s.r#gen.anim_frames = s.r#gen.anim_frames.saturating_sub(1).max(2);
+                    },
+                ))
+                .child(button(
+                    "gen-anim-frames-inc".to_string(),
+                    "+".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| {
+                        s.r#gen.anim_frames = (s.r#gen.anim_frames + 1).min(32);
+                    },
+                ))
+                .child(text(format!("{}fps", g.anim_fps)).font(type_::MONO_CAPTION).color(t.text_secondary))
+                .child(button(
+                    "gen-anim-fps-dec".to_string(),
+                    "-".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| {
+                        s.r#gen.anim_fps = s.r#gen.anim_fps.saturating_sub(1).max(1);
+                    },
+                ))
+                .child(button(
+                    "gen-anim-fps-inc".to_string(),
+                    "+".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| {
+                        s.r#gen.anim_fps = (s.r#gen.anim_fps + 1).min(60);
+                    },
+                ))
+                .child(button(
+                    "gen-anim-looping".to_string(),
+                    if g.anim_looping { "loop" } else { "once" }.to_string(),
+                    g.anim_looping,
+                    g.anim_looping,
+                    t,
+                    |s: &mut AppState| s.r#gen.anim_looping = !s.r#gen.anim_looping,
+                ))
+        } else {
+            row()
+        })
         .child(
             text("Size presets")
                 .font(type_::MONO_CAPTION)

@@ -93,25 +93,84 @@ pub struct AnimPlayer {
 
 impl AnimPlayer {
     pub fn can_play(&self) -> bool {
-        todo!()
+        self.frames.len() >= 2
     }
     pub fn prev_frame_index(&self) -> Option<usize> {
-        todo!()
+        if !self.can_play() {
+            return None;
+        }
+        if self.frame_index == 0 {
+            Some(self.frames.len() - 1)
+        } else {
+            Some(self.frame_index - 1)
+        }
     }
     pub fn step_next(&mut self) {
-        todo!()
+        if !self.can_play() {
+            return;
+        }
+        self.frame_index = (self.frame_index + 1) % self.frames.len();
     }
     pub fn step_prev(&mut self) {
-        todo!()
+        if !self.can_play() {
+            return;
+        }
+        self.frame_index = if self.frame_index == 0 {
+            self.frames.len() - 1
+        } else {
+            self.frame_index - 1
+        };
     }
-    pub fn tick(&mut self, _dt: f64) -> bool {
-        todo!()
+    pub fn tick(&mut self, dt: f64) -> bool {
+        if !self.playing || !self.can_play() || dt <= 0.0 {
+            return false;
+        }
+        let fps = self.fps.max(1) as f64;
+        let frame_dur = 1.0 / fps;
+        self.accum_secs += dt;
+        if self.accum_secs < frame_dur {
+            return false;
+        }
+        let mut advanced = false;
+        while self.accum_secs >= frame_dur {
+            self.accum_secs -= frame_dur;
+            advanced = true;
+            match self.mode {
+                PlaybackMode::Loop => {
+                    self.frame_index = (self.frame_index + 1) % self.frames.len();
+                }
+                PlaybackMode::PingPong => {
+                    if self.direction_forward {
+                        if self.frame_index + 1 < self.frames.len() {
+                            self.frame_index += 1;
+                        } else {
+                            self.direction_forward = false;
+                            if self.frame_index > 0 {
+                                self.frame_index -= 1;
+                            }
+                        }
+                    } else if self.frame_index > 0 {
+                        self.frame_index -= 1;
+                    } else {
+                        self.direction_forward = true;
+                        if self.frame_index + 1 < self.frames.len() {
+                            self.frame_index += 1;
+                        }
+                    }
+                }
+            }
+        }
+        advanced
     }
     pub fn reset_playback(&mut self) {
-        todo!()
+        self.playing = false;
+        self.frame_index = 0;
+        self.direction_forward = true;
+        self.accum_secs = 0.0;
+        self.last_clock = None;
     }
     pub fn clear(&mut self) {
-        todo!()
+        *self = Self::default();
     }
 }
 
@@ -281,12 +340,19 @@ pub struct AppState {
 }
 
 impl GenPanel {
-    pub fn set_asset_kind(&mut self, _kind: GenAssetKind) {
-        todo!()
+    pub fn set_asset_kind(&mut self, kind: GenAssetKind) {
+        self.asset_kind = kind;
+        self.is_sprite = kind == GenAssetKind::Sprite;
     }
 
     pub fn effective_asset_kind(&self) -> GenAssetKind {
-        todo!()
+        if self.asset_kind == GenAssetKind::Animation {
+            GenAssetKind::Animation
+        } else if self.is_sprite {
+            GenAssetKind::Sprite
+        } else {
+            GenAssetKind::Tileset
+        }
     }
 }
 

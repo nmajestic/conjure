@@ -151,14 +151,29 @@ pub fn offline_seed(request: &AssetRequest) -> u64 {
             feed(&size.h.to_le_bytes());
         }
         conjure_core::AssetKind::Tileset {
-            tile_size, count, ..
+            tile_size,
+            count,
+            autotile,
         } => {
             feed(b"tileset");
             feed(&tile_size.w.to_le_bytes());
             feed(&tile_size.h.to_le_bytes());
             feed(&(count as u64).to_le_bytes());
+            feed(&[u8::from(autotile.is_some())]);
         }
-        conjure_core::AssetKind::Animation { .. } => todo!(),
+        conjure_core::AssetKind::Animation {
+            size,
+            frames,
+            fps,
+            looping,
+        } => {
+            feed(b"animation");
+            feed(&size.w.to_le_bytes());
+            feed(&size.h.to_le_bytes());
+            feed(&(frames as u64).to_le_bytes());
+            feed(&fps.to_le_bytes());
+            feed(&[u8::from(looping)]);
+        }
     }
     hash
 }
@@ -181,6 +196,22 @@ pub fn stage_pending_assets(state: &mut AppState, generated: Generated) {
         composed
     });
     state.r#gen.pending_preview = preview;
+    state.player.clear();
+    if let conjure_core::AssetKind::Animation { fps, looping, .. } = generated.request.kind {
+        if generated.assets.len() >= 2 {
+            state.player.frames = generated.assets.clone();
+            state.player.frame_names = (0..generated.assets.len())
+                .map(|i| format!("{}#{i}", generated.request.name))
+                .collect();
+            state.player.fps = fps.max(1);
+            state.player.mode = if looping {
+                crate::state::PlaybackMode::Loop
+            } else {
+                crate::state::PlaybackMode::Loop
+            };
+            state.player.direction_forward = true;
+        }
+    }
     state.r#gen.pending = Some(generated);
 }
 

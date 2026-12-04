@@ -20,27 +20,126 @@ pub enum PreviewBackdrop {
 }
 
 pub fn compose_rgba_with_onion_skin(
-    _asset: &Asset,
-    _prev_frame: Option<&Asset>,
-    _palette: &[conjure_core::PaletteColor],
-    _zoom: u32,
-    _backdrop: PreviewBackdrop,
-    _pixel_grid: bool,
-    _tile_3x3: bool,
+    asset: &Asset,
+    prev_frame: Option<&Asset>,
+    palette: &[conjure_core::PaletteColor],
+    zoom: u32,
+    backdrop: PreviewBackdrop,
+    pixel_grid: bool,
+    tile_3x3: bool,
 ) -> Option<(u32, u32, u32, Vec<u8>)> {
-    todo!()
+    if zoom == 0 || asset.width == 0 || asset.height == 0 {
+        return None;
+    }
+    let expected_len = (asset.width as usize).checked_mul(asset.height as usize)?;
+    if asset.pixels.len() < expected_len {
+        return None;
+    }
+    let pal = palette_entries_rgba(palette);
+    let prev = prev_frame.filter(|pf| {
+        pf.width == asset.width && pf.height == asset.height && pf.pixels.len() >= expected_len
+    });
+
+    let (w, h, eff_zoom, total) = if tile_3x3 {
+        let base_w = asset.width.checked_mul(3)?;
+        let base_h = asset.height.checked_mul(3)?;
+        (1..=zoom).rev().find_map(|z| {
+            let w = base_w.checked_mul(z)?;
+            let h = base_h.checked_mul(z)?;
+            let total = (w as u64).checked_mul(h as u64)?;
+            (total <= MAX_PREVIEW_PIXELS).then_some((w, h, z, total))
+        })?
+    } else {
+        let w = asset.width.checked_mul(zoom)?;
+        let h = asset.height.checked_mul(zoom)?;
+        let total = (w as u64).checked_mul(h as u64)?;
+        if total > MAX_PREVIEW_PIXELS {
+            return None;
+        }
+        (w, h, zoom, total)
+    };
+
+    let mut rgba = Vec::with_capacity((total as usize) * 4);
+    let draw_grid = pixel_grid && eff_zoom >= GRID_MIN_ZOOM;
+
+    for py in 0..h {
+        let ty = (py / eff_zoom) % asset.height;
+        for px in 0..w {
+            if draw_grid && ((px > 0 && px % eff_zoom == 0) || (py > 0 && py % eff_zoom == 0)) {
+                rgba.extend_from_slice(&GRID_LINE);
+                continue;
+            }
+            let tx = (px / eff_zoom) % asset.width;
+            let pidx = (ty as usize) * asset.width as usize + tx as usize;
+            let index = asset.pixels[pidx] as usize;
+            let color = pal.get(index).copied().unwrap_or(MISSING);
+            let out = if color[3] == 0 {
+                let bg = match backdrop {
+                    PreviewBackdrop::Checker => {
+                        if (px + py) % 2 == 0 {
+                            CHECKER_LIGHT
+                        } else {
+                            CHECKER_DARK
+                        }
+                    }
+                    PreviewBackdrop::Dark => BACKDROP_DARK,
+                    PreviewBackdrop::Light => BACKDROP_LIGHT,
+                    PreviewBackdrop::Magenta => BACKDROP_MAGENTA,
+                };
+                if let Some(pf) = prev {
+                    let prev_idx = pf.pixels[pidx] as usize;
+                    let prev_color = pal.get(prev_idx).copied().unwrap_or(MISSING);
+                    if prev_color[3] > 0 {
+                        [
+                            ((prev_color[0] as u32 * 35 + bg[0] as u32 * 65) / 100) as u8,
+                            ((prev_color[1] as u32 * 35 + bg[1] as u32 * 65) / 100) as u8,
+                            ((prev_color[2] as u32 * 35 + bg[2] as u32 * 65) / 100) as u8,
+                            255,
+                        ]
+                    } else {
+                        bg
+                    }
+                } else {
+                    bg
+                }
+            } else {
+                color
+            };
+            rgba.extend_from_slice(&out);
+        }
+    }
+
+    Some((w, h, eff_zoom, rgba))
 }
 
 pub fn compose_with_onion_skin(
-    _asset: &Asset,
-    _prev_frame: Option<&Asset>,
-    _palette: &[conjure_core::PaletteColor],
-    _zoom: u32,
-    _backdrop: PreviewBackdrop,
-    _pixel_grid: bool,
-    _tile_3x3: bool,
+    asset: &Asset,
+    prev_frame: Option<&Asset>,
+    palette: &[conjure_core::PaletteColor],
+    zoom: u32,
+    backdrop: PreviewBackdrop,
+    pixel_grid: bool,
+    tile_3x3: bool,
 ) -> Option<Preview> {
-    todo!()
+    let (w, h, eff_zoom, rgba) = compose_rgba_with_onion_skin(
+        asset,
+        prev_frame,
+        palette,
+        zoom,
+        backdrop,
+        pixel_grid,
+        tile_3x3,
+    )?;
+    let pal = palette_entries_rgba(palette);
+    let pixels = rune::Pixels::new();
+    pixels.set(w, h, rgba);
+    Some(Preview {
+        pixels,
+        w,
+        h,
+        zoom: eff_zoom,
+        palette: pal,
+    })
 }
 
 impl PreviewBackdrop {
