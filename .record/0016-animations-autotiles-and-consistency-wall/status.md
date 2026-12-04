@@ -12,8 +12,8 @@
 |---|---|---|
 | spec | DONE | `spec DONE 0016` |
 | plan | DONE | `plan DONE 0016` |
-| write-tests | IN_PROGRESS | |
-| implement | PENDING | |
+| write-tests | DONE | `write-tests DONE 14 tests 4f7dc28` |
+| implement | IN_PROGRESS | |
 | verify | PENDING | |
 | review | PENDING | |
 | open-pr | PENDING | |
@@ -31,3 +31,4 @@
 |---|---|---|
 | 2026-12-04 | `spec DONE 0016` | `plan` |
 | 2026-12-04 | `plan DONE 0016` | `write-tests` |
+| 2026-12-04 | `write-tests DONE 14 tests 4f7dc28` | `implement` |
