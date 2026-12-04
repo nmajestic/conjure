@@ -12,9 +12,9 @@
 |---|---|---|
 | spec | DONE | `spec DONE fix/fix-headless-gpu-init-timing scale=S` |
 | plan | DONE | `plan DONE 1 tasks 1 waves scale=S` |
-| write-tests | IN_PROGRESS | — |
-| implement | PENDING | — |
-| verify | PENDING | — |
+| write-tests | DONE | `write-tests DONE 2 tests 3e3aa01` |
+| implement | DONE | `implement DONE 1 commit` |
+| verify | IN_PROGRESS | — |
 | review | PENDING | — |
 | open-pr | PENDING | — |
 
@@ -31,3 +31,5 @@
 |---|---|---|
 | 2026-12-04T10:46Z | `spec DONE fix/fix-headless-gpu-init-timing scale=S` | `plan` |
 | 2026-12-04T10:49Z | `plan DONE 1 tasks 1 waves scale=S` | `write-tests` |
+| 2026-12-04T10:50Z | `write-tests DONE 2 tests 3e3aa01` | `implement` |
+| 2026-12-04T10:51Z | `implement DONE 1 commit` | `verify` |
