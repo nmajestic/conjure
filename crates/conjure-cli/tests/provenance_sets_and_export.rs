@@ -97,6 +97,7 @@ fn make_card(id: &str, seed_byte: u8) -> StyleCard {
             theme: "fantasy".to_string(),
             notes: None,
         },
+        swaps: Default::default(),
     }
 }
 

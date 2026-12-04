@@ -845,6 +845,7 @@ mod tests {
                     theme: "pixel".to_string(),
                     notes: None,
                 },
+                swaps: Default::default(),
             },
         }
     }
@@ -872,6 +873,7 @@ mod tests {
                 theme: "pixel".to_string(),
                 notes: None,
             },
+            swaps: Default::default(),
         }
     }
 
@@ -1448,6 +1450,7 @@ mod tests {
                 layout: None,
                 columns: None,
                 scale: None,
+                palette_swap: None,
             }))
             .await
             .unwrap();
@@ -1481,6 +1484,7 @@ mod tests {
                 layout: Some("grid".to_string()),
                 columns: None,
                 scale: None,
+                palette_swap: None,
             }))
             .await
             .unwrap();
@@ -1498,6 +1502,7 @@ mod tests {
                 layout: Some("diag".to_string()),
                 columns: Some(2),
                 scale: None,
+                palette_swap: None,
             }))
             .await
             .unwrap();
@@ -1545,6 +1550,7 @@ mod tests {
                     layout: None,
                     columns: None,
                     scale: None,
+                    palette_swap: None,
                 }))
                 .await
                 .unwrap();

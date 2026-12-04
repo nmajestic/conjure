@@ -171,6 +171,7 @@ fn demo_card() -> StyleCard {
             theme: "pixel".into(),
             notes: None,
         },
+        swaps: Default::default(),
     }
 }
 

@@ -1,3 +1,4 @@
+pub mod card_editor;
 pub mod r#gen;
 pub mod pixels;
 pub mod session;

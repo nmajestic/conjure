@@ -54,6 +54,8 @@ pub struct StyleCard {
     pub palette: Vec<PaletteColor>,
     pub grid: Grid,
     pub style: Style,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub swaps: std::collections::BTreeMap<String, Vec<PaletteColor>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -122,6 +124,14 @@ impl Dimensions {
 impl StyleCard {
     pub const MIN_PALETTE: usize = 2;
     pub const MAX_PALETTE: usize = 32;
+
+    pub fn with_palette(&self, _palette: Vec<PaletteColor>) -> StyleCard {
+        todo!()
+    }
+
+    pub fn fork_copy(&self) -> StyleCard {
+        todo!()
+    }
 
     pub fn validate(&self) -> Result<(), String> {
         if self.id.trim().is_empty() {
@@ -205,6 +215,7 @@ mod tests {
                 theme: "pixel".to_string(),
                 notes: None,
             },
+            swaps: Default::default(),
         }
     }
 

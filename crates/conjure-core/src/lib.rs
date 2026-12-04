@@ -3,6 +3,7 @@ pub mod card_gen;
 pub mod compact;
 pub mod draw;
 pub mod generate;
+pub mod palette;
 pub mod repair;
 pub mod spec;
 pub mod starter;
@@ -17,6 +18,10 @@ pub use compact::{
 };
 pub use draw::{DrawCanvas, DrawOp};
 pub use generate::generate;
+pub use palette::{
+    PaletteFormat, detect_palette_format, max_palette_index, parse_palette,
+    parse_palette_with_filename, validate_palette_entries, validate_palette_for_assets,
+};
 pub use repair::repair;
 pub use spec::{AssetKind, AssetRequest, normalize_prompt, slugify_asset_name};
 pub use starter::{starter_card, starter_cards};

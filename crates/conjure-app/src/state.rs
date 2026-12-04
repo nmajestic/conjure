@@ -166,6 +166,18 @@ pub struct ExportPanel {
     pub message: Option<String>,
 }
 
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ActivePaletteSwap {
+    CardSwap {
+        card_hash: String,
+        swap_name: String,
+    },
+    OtherCard {
+        card_hash: String,
+        card_name: String,
+    },
+}
+
 pub struct AppState {
     pub root: PathBuf,
     pub screen: Screen,
@@ -187,6 +199,9 @@ pub struct AppState {
     pub export: ExportPanel,
     pub r#gen: GenPanel,
     pub gen_tx: Option<std::sync::mpsc::Sender<GenCommand>>,
+    pub card_editor: Option<crate::card_editor::CardEditorState>,
+    pub active_swap: Option<ActivePaletteSwap>,
+    pub preview_max_index: Option<u8>,
 }
 
 impl AppState {
@@ -263,6 +278,9 @@ impl AppState {
                 pending_provenance: None,
             },
             gen_tx: None,
+            card_editor: None,
+            active_swap: None,
+            preview_max_index: None,
         };
         if conjure_store::locate(root).is_ok() {
             state.screen = Screen::Browse;

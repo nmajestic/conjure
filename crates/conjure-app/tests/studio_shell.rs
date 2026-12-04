@@ -65,6 +65,7 @@ fn card(id: &str, name: &str, fg_hex: &str) -> StyleCard {
             theme: "pixel".into(),
             notes: None,
         },
+        swaps: Default::default(),
     }
 }
 

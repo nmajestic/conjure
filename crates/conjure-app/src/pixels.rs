@@ -228,6 +228,32 @@ pub fn palette_rgba(card: &StyleCard) -> Vec<[u8; 4]> {
         .collect()
 }
 
+pub fn palette_entries_rgba(_palette: &[conjure_core::PaletteColor]) -> Vec<[u8; 4]> {
+    todo!()
+}
+
+pub fn compose_rgba_with_palette(
+    _asset: &Asset,
+    _palette: &[conjure_core::PaletteColor],
+    _zoom: u32,
+    _backdrop: PreviewBackdrop,
+    _pixel_grid: bool,
+    _tile_3x3: bool,
+) -> (u32, u32, Vec<u8>) {
+    todo!()
+}
+
+pub fn compose_with_palette(
+    _asset: &Asset,
+    _palette: &[conjure_core::PaletteColor],
+    _zoom: u32,
+    _backdrop: PreviewBackdrop,
+    _pixel_grid: bool,
+    _tile_3x3: bool,
+) -> Option<Preview> {
+    todo!()
+}
+
 #[cfg(test)]
 mod tests {
     use conjure_core::style::{Dimensions, Grid, Outline, PaletteColor, Shading, Style};
@@ -266,6 +292,7 @@ mod tests {
                 theme: "test".into(),
                 notes: None,
             },
+            swaps: Default::default(),
         }
     }
 

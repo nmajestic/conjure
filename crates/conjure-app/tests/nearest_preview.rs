@@ -108,6 +108,7 @@ fn seed_sprite_store(root: &Path, width: u32, height: u32, pixels: Vec<u8>) -> S
             theme: "test".into(),
             notes: None,
         },
+        swaps: Default::default(),
     };
     let request = AssetRequest {
         name: "test-sprite".into(),

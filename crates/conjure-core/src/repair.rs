@@ -99,6 +99,7 @@ mod tests {
                 theme: "pixel".to_string(),
                 notes: None,
             },
+            swaps: Default::default(),
         }
     }
 

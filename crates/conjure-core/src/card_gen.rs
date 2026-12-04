@@ -51,6 +51,7 @@ pub fn generate_card(request: &StyleCardRequest) -> Result<StyleCard, String> {
             theme: trimmed.to_string(),
             notes: Some(trimmed.to_string()),
         },
+        swaps: Default::default(),
     };
 
     card.validate()?;

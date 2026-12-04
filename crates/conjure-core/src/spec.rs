@@ -116,6 +116,7 @@ mod tests {
                 theme: "test".into(),
                 notes: None,
             },
+            swaps: Default::default(),
         }
     }
 

@@ -45,6 +45,7 @@ fn custom_card(palette: Vec<PaletteColor>, outline: Outline, outline_color: &str
             theme: "test".to_string(),
             notes: None,
         },
+        swaps: Default::default(),
     }
 }
 

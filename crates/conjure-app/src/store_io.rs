@@ -802,6 +802,42 @@ pub fn apply_session(state: &mut AppState) {
     }
 }
 
+pub fn start_edit_card(_state: &mut AppState) {
+    todo!()
+}
+
+pub fn start_fork_card(_state: &mut AppState) {
+    todo!()
+}
+
+pub fn cancel_edit_card(_state: &mut AppState) {
+    todo!()
+}
+
+pub fn save_edited_card(_state: &mut AppState) {
+    todo!()
+}
+
+pub fn import_palette_into_editor(_state: &mut AppState, _path: &std::path::Path) {
+    todo!()
+}
+
+pub fn import_swap_into_editor(_state: &mut AppState, _path: &std::path::Path) {
+    todo!()
+}
+
+pub fn set_active_swap(_state: &mut AppState, _swap: Option<crate::state::ActivePaletteSwap>) {
+    todo!()
+}
+
+pub fn compatible_swap_cards<'a>(
+    _state: &'a AppState,
+    _asset_card_hash: &str,
+    _max_index: Option<u8>,
+) -> Vec<&'a crate::state::CardRow> {
+    todo!()
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -867,6 +903,7 @@ mod tests {
                 theme: "pixel".into(),
                 notes: None,
             },
+            swaps: Default::default(),
         }
     }
 

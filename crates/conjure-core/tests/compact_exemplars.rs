@@ -26,6 +26,7 @@ fn test_style_card() -> StyleCard {
             theme: "fantasy".to_string(),
             notes: None,
         },
+        swaps: Default::default(),
     }
 }
 

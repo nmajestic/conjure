@@ -280,7 +280,33 @@ pub fn export_manifest(
         },
         image,
         frames,
+        palette_swap: None,
     })
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct PaletteSwapRef<'a> {
+    pub name: &'a str,
+    pub palette: &'a [conjure_core::PaletteColor],
+}
+
+pub fn export_png_with_palette(
+    _card: &StyleCard,
+    _assets: &[Asset],
+    _opts: &ExportOpts,
+    _swap: Option<PaletteSwapRef<'_>>,
+) -> Result<Vec<u8>, ExportError> {
+    todo!()
+}
+
+pub fn export_manifest_with_palette(
+    _card: &StyleCard,
+    _assets: &[Asset],
+    _names: &[String],
+    _opts: &ExportOpts,
+    _swap: Option<PaletteSwapRef<'_>>,
+) -> Result<Manifest, ExportError> {
+    todo!()
 }
 
 #[cfg(test)]
@@ -307,6 +333,7 @@ mod tests {
                 theme: "pixel".to_string(),
                 notes: None,
             },
+            swaps: Default::default(),
         }
     }
 

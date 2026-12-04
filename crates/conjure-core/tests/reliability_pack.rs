@@ -26,6 +26,7 @@ fn style_card_with_palette(palette_len: usize) -> StyleCard {
             theme: "fantasy".to_string(),
             notes: None,
         },
+        swaps: Default::default(),
     }
 }
 
