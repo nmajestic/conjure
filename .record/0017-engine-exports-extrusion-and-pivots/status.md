@@ -16,7 +16,7 @@
 | implement | DONE | `implement DONE 9 commits` |
 | verify | DONE | `verify PASS round 2` |
 | review | DONE | `review PASS round 3` |
-| open-pr | IN_PROGRESS | |
+| open-pr | DONE | `open-pr DONE` |
 
 ## Counters
 | Counter | Value |
