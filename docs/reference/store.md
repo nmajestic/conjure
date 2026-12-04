@@ -98,6 +98,12 @@ CREATE TABLE set_members(
   position INTEGER NOT NULL,
   PRIMARY KEY(set_name, asset_hash)
 );
+
+CREATE TABLE asset_pivots(
+  asset_hash TEXT PRIMARY KEY REFERENCES assets(hash) ON DELETE CASCADE,
+  x INTEGER NOT NULL,
+  y INTEGER NOT NULL
+);
 ```
 
 `saved_at` is Unix seconds and is metadata only.
@@ -166,7 +172,8 @@ kept.
 | `conjure save <request.json> <assets.json> [--provenance <file.json>] [--prompt <text>] [--model <id>] [--provider <name>] [--repairs-used <n>] [--parent-hash <hash-or-prefix>] [--spec <file.json>]` | Verifies, then saves the card, assets, and optional provenance (auto-creating a set for multi-asset saves) | `{"card_hash", "asset_hashes"}` JSON; on failed verification, the `ValidationReport` JSON and exit code 1 |
 | `conjure save-card <card.json>` | Validates, then saves the style card | `{"card_hash"}` JSON |
 | `conjure ls [--tag <tag>] [--set <name>]` | Lists cards and assets, optionally filtered by tag and/or set, in natural numeric order (or set order when `--set` is given) | text listing with short hashes |
-| `conjure show <hash-or-prefix> [--meta]` | Prints one card or asset, or its `AssetMeta` (metadata, tags, sets, provenance, and `AnimationMeta` `animation` when present) with `--meta` | its JSON |
+| `conjure show <hash-or-prefix> [--meta]` | Prints one card or asset, or its `AssetMeta` (metadata, tags, sets, provenance, `AnimationMeta` `animation`, and optional `pivot` `{"x", "y"}` when present) with `--meta` | its JSON |
+| `conjure pivot <hash-or-prefix> (<x,y>\|top-left\|center\|bottom-center\|--clear)` | Sets or clears an asset's pivot point | nothing |
 | `conjure tag <hash-or-prefix> <tag>` | Adds a tag to an asset | nothing |
 | `conjure untag <hash-or-prefix> <tag>` | Removes a tag from an asset | nothing |
 | `conjure rename <hash-or-prefix> <new-name>` | Renames an asset (without changing its hash) | nothing |

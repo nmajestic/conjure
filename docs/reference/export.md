@@ -14,6 +14,10 @@ JSON manifest describing it. The same inputs always produce the same bytes.
     size.
 - **Scale** 1 to 16 (default 1). Each pixel becomes a scale × scale block, with
   no smoothing.
+- **Extrude** 0 to 4 (default 0). Repeats each frame's edge pixels outward by
+  `extrude` unscaled pixels to prevent texture-bleed artifacts.
+- **Padding** 0 to 16 (default 0). Adds `padding` unscaled transparent pixels
+  between adjacent frames in the sheet.
 - **Size cap:** a sheet over 2²⁶ pixels (67,108,864) after scaling is refused.
   Nothing is written when any rule fails.
 
@@ -62,23 +66,40 @@ Written next to the PNG. `manifest_version` is 1.
   `export_manifest_with_options` or `conjure export` / `conjure_export`), and
   is omitted otherwise.
 - `image.columns` appears only for `grid`.
+- `image.extrude` and `image.padding` appear when non-zero and are omitted when `0`.
 - `image.file` is the first asset's name up to any `#`, plus `.png`.
 - **Frame positions and sizes are in unscaled pixels.** Multiply by `scale` to
   get PNG coordinates.
 - Frame `name` matches the store: the request name for a sprite, `<name>#<i>`
   for a tile or animation frame (`<name>#0..N-1`).
-- `origin` is always `{0, 0}`. It exists so a pivot can be added later without
-  changing the format.
+- `origin` is the asset's per-asset pivot (`{ "x": <i32>, "y": <i32> }`),
+  defaulting to `{ "x": 0, "y": 0 }` when no pivot is set.
+
+## Engine formats
+
+`--format` selects the exported sidecar files written alongside `<file>.png`:
+
+- `conjure` (default): writes `<file>.json` (the Conjure manifest above).
+- `godot`: writes `<file>.png.import` (Godot 4 `CompressedTexture2D` import
+  file with nearest-neighbor filtering) and `<file>.tres` (`SpriteFrames`
+  resource referencing the sheet).
+- `aseprite`: writes `<file>.json` in Aseprite JSON-array format (`frames` array
+  with `filename`, `frame`, `sourceSize`, `spriteSourceSize`, and `duration`,
+  plus `meta` with `size`, `scale`, and `frameTags`).
+- `unity`: writes `<file>.png.meta` (Unity `TextureImporter` sprite-sheet
+  metadata with `filterMode: 0` point filtering and per-frame `SpriteMetaData`
+  rects and normalized pivots).
 
 ## Commands
 
 ```
-conjure export [<hash-or-prefix>...] [--tag <tag>] [--set <set-name>] [--layout strip_horizontal|grid] [--columns <n>] [--scale <1-16>] [--palette-swap <name-or-card-prefix-or-file>] --out <dir>
+conjure export [<hash-or-prefix>...] [--tag <tag>] [--set <set-name>] [--layout strip_horizontal|grid] [--columns <n>] [--scale <1-16>] [--extrude <0-4>] [--padding <0-16>] [--format conjure|godot|aseprite|unity] [--palette-swap <name-or-card-prefix-or-file>] --out <dir>
 ```
 
-Exports saved assets (defaults: horizontal strip, scale 1), creates `<dir>` if
-needed, writes `<file>.png` and `<file>.json`, and prints both paths. Flags
-can appear in any order relative to positional hashes.
+Exports saved assets (defaults: horizontal strip, scale 1, extrude 0, padding 0,
+format `conjure`), creates `<dir>` if needed, writes `<file>.png` and the
+format's sidecar file(s), and prints their paths. Flags can appear in any order
+relative to positional hashes.
 
 - **Palette swaps:** `--palette-swap <name-or-card-prefix-or-file>` swaps the
   exported `PLTE` colors using a named swap on the asset's `StyleCard`, another
