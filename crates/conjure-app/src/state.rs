@@ -267,36 +267,115 @@ impl AppState {
         if conjure_store::locate(root).is_ok() {
             state.screen = Screen::Browse;
             crate::store_io::refresh(&mut state);
+            crate::store_io::apply_session(&mut state);
         }
         state
     }
 
     pub fn preview_opts(&self) -> crate::pixels::PreviewOpts {
-        todo!()
+        crate::pixels::PreviewOpts {
+            backdrop: self.backdrop,
+            pixel_grid: self.pixel_grid,
+            tile_3x3: self.tile_3x3,
+        }
     }
 
-    pub fn set_search_query(&mut self, _q: &str) {
-        todo!()
+    pub fn set_search_query(&mut self, q: impl Into<String>) {
+        self.search_query = q.into();
+        self.search_edit = rune::TextEdit::new(&self.search_query);
     }
 
-    pub fn set_new_tag(&mut self, _t: &str) {
-        todo!()
+    pub fn set_new_tag(&mut self, t: impl Into<String>) {
+        self.new_tag = t.into();
+        self.new_tag_edit = rune::TextEdit::new(&self.new_tag);
     }
 
     pub fn visible_assets(&self) -> Vec<&AssetRow> {
-        todo!()
+        let q = self.search_query.trim().to_ascii_lowercase();
+        self.assets
+            .iter()
+            .filter(|a| {
+                if let Some(card) = &self.selected_card {
+                    if &a.card_hash != card {
+                        return false;
+                    }
+                }
+                if let Some(tag) = &self.tag_filter {
+                    if !a.tags.iter().any(|t| t == tag) {
+                        return false;
+                    }
+                }
+                if !q.is_empty() {
+                    let name_match = a.name.to_ascii_lowercase().contains(&q);
+                    let tag_match = a.tags.iter().any(|t| t.to_ascii_lowercase().contains(&q));
+                    if !name_match && !tag_match {
+                        return false;
+                    }
+                }
+                true
+            })
+            .collect()
     }
 
     pub fn all_tags(&self) -> Vec<String> {
-        todo!()
+        let mut set = std::collections::BTreeSet::new();
+        for a in &self.assets {
+            for t in &a.tags {
+                set.insert(t.clone());
+            }
+        }
+        let mut tags: Vec<String> = set.into_iter().collect();
+        tags.sort_by(|a, b| conjure_store::natural_cmp(a, b));
+        tags
     }
 
     pub fn to_session(&self) -> crate::session::StudioSession {
-        todo!()
+        crate::session::StudioSession {
+            provider: self.r#gen.provider.as_str().to_string(),
+            base_url: self.r#gen.base_url.clone(),
+            model: self.r#gen.model.clone(),
+            selected_card: self.selected_card.clone(),
+            zoom: self.zoom,
+            backdrop: self.backdrop.as_str().to_string(),
+            pixel_grid: self.pixel_grid,
+            tile_3x3: self.tile_3x3,
+            export_grid: self.export.grid,
+            export_columns: self.export.columns,
+            export_scale: self.export.scale,
+            check_quality: self.r#gen.check_quality,
+            critique: self.r#gen.critique,
+        }
     }
 
-    pub fn apply_loaded_session(&mut self, _session: &crate::session::StudioSession) {
-        todo!()
+    pub fn apply_loaded_session(&mut self, session: &crate::session::StudioSession) {
+        self.r#gen.provider = match session.provider.as_str() {
+            "opencode" => Provider::OpenCode,
+            "offline" => Provider::Offline,
+            _ => Provider::Http,
+        };
+        self.r#gen.set_base_url(&session.base_url);
+        self.r#gen.model = session.model.clone();
+        if let Some(card_hash) = &session.selected_card {
+            if let Some(card_row) = self.cards.iter().find(|c| &c.hash == card_hash) {
+                self.selected_card = Some(card_hash.clone());
+                self.r#gen.card_hash = Some(card_hash.clone());
+                self.r#gen.sync_dims_from_card(&card_row.card);
+            } else {
+                self.selected_card = None;
+            }
+        } else {
+            self.selected_card = None;
+        }
+        self.zoom = session.zoom.clamp(1, 8);
+        self.backdrop =
+            crate::pixels::PreviewBackdrop::parse(&session.backdrop).unwrap_or_default();
+        self.pixel_grid = session.pixel_grid;
+        self.tile_3x3 = session.tile_3x3;
+        self.export.grid = session.export_grid;
+        self.export.columns = session.export_columns.max(1);
+        self.export.scale = session.export_scale.max(1);
+        self.r#gen.check_quality = session.check_quality;
+        self.r#gen.critique = session.critique;
     }
 }
 

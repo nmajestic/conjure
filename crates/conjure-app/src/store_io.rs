@@ -26,15 +26,26 @@ fn load_library(store: &Store) -> Result<(Vec<CardRow>, Vec<AssetRow>), StoreErr
         .collect::<Result<Vec<_>, StoreError>>()?;
     let asset_rows = assets
         .into_iter()
-        .map(|asset| AssetRow {
-            hash: asset.hash,
-            name: asset.name,
-            kind: asset.kind,
-            w: asset.width,
-            h: asset.height,
-            tags: asset.tags,
-            card_hash: asset.style_card_hash,
-            thumbnail: None,
+        .map(|asset| {
+            let thumbnail = card_rows
+                .iter()
+                .find(|c| c.hash == asset.style_card_hash)
+                .and_then(|card_row| {
+                    store
+                        .load_asset(&asset.hash)
+                        .ok()
+                        .and_then(|loaded| pixels::compose_thumbnail(&loaded, &card_row.card))
+                });
+            AssetRow {
+                hash: asset.hash,
+                name: asset.name,
+                kind: asset.kind,
+                w: asset.width,
+                h: asset.height,
+                tags: asset.tags,
+                card_hash: asset.style_card_hash,
+                thumbnail,
+            }
         })
         .collect();
     Ok((card_rows, asset_rows))
@@ -140,6 +151,13 @@ pub fn open_project(state: &mut AppState, dir: &Path) {
     state.r#gen.pending = None;
     state.r#gen.pending_card = None;
     state.r#gen.set_refine_prompt("");
+    state.set_search_query("");
+    state.tag_filter = None;
+    state.set_new_tag("");
+    state.r#gen.event_timings_ms.clear();
+    state.r#gen.last_elapsed_ms = None;
+    state.r#gen.pending_provenance = None;
+    apply_session(state);
 }
 
 pub fn eligible_exemplars<'a>(state: &'a AppState, card_hash: &str) -> Vec<&'a AssetRow> {
@@ -208,13 +226,14 @@ pub fn select(state: &mut AppState, hash: &str, name: &str) {
             return;
         }
     };
+    let card_changed = state.selected_card.as_deref() != Some(card_hash.as_str());
     state.selection = vec![(hash.to_string(), name.to_string())];
     state.selected_card = Some(card_hash.clone());
     if state.r#gen.card_hash.as_deref() != Some(card_hash.as_str()) {
         state.r#gen.sync_dims_from_card(&card);
     }
     state.r#gen.card_hash = Some(card_hash);
-    match pixels::compose(&asset, &card, state.zoom) {
+    match pixels::compose_with_opts(&asset, &card, state.zoom, state.preview_opts()) {
         Some(preview) => state.preview = Some(preview),
         None => {
             state.preview = None;
@@ -223,6 +242,9 @@ pub fn select(state: &mut AppState, hash: &str, name: &str) {
                 asset.width, asset.height, state.zoom
             ));
         }
+    }
+    if card_changed {
+        persist_session(state);
     }
 }
 
@@ -235,6 +257,7 @@ pub fn select_card(state: &mut AppState, card_hash: &str) {
     state.selection.clear();
     state.preview = None;
     state.r#gen.pending_preview = None;
+    persist_session(state);
 }
 
 pub fn select_gen_card(state: &mut AppState, card_hash: &str) {
@@ -245,13 +268,14 @@ pub fn select_gen_card(state: &mut AppState, card_hash: &str) {
 }
 
 pub fn select_pending_tile(state: &mut AppState, index: usize) {
+    let opts = state.preview_opts();
     let composed = if let Some(pending) = &state.r#gen.pending
         && let Some(asset) = pending.assets.get(index)
     {
         Some((
             asset.width,
             asset.height,
-            pixels::compose(asset, &pending.request.style_card, state.zoom),
+            pixels::compose_with_opts(asset, &pending.request.style_card, state.zoom, opts),
         ))
     } else {
         None
@@ -285,64 +309,24 @@ pub fn discard_generated(state: &mut AppState) {
 }
 
 pub fn zoom(state: &mut AppState, delta: i32) {
-    let position = ZOOM_STEPS
-        .iter()
-        .position(|&z| z == state.zoom)
-        .unwrap_or(0);
-    let next = (position as i32 + delta).clamp(0, ZOOM_STEPS.len() as i32 - 1) as usize;
-    state.zoom = ZOOM_STEPS[next];
-    let Some((hash, _name)) = state.selection.last().cloned() else {
-        if let Some(pending) = &state.r#gen.pending
-            && state.r#gen.pending_preview.is_some()
-            && let Some(asset) = pending.assets.get(state.r#gen.pending_tile)
-        {
-            match pixels::compose(asset, &pending.request.style_card, state.zoom) {
-                Some(preview) => state.r#gen.pending_preview = Some(preview),
-                None => {
-                    state.notice = Some(format!(
-                        "preview too large: {}x{} at zoom {} exceeds the viewer cap",
-                        asset.width, asset.height, state.zoom
-                    ));
-                }
-            }
-        }
-        return;
+    state.zoom = if delta > 0 {
+        ZOOM_STEPS
+            .iter()
+            .copied()
+            .find(|&z| z > state.zoom)
+            .unwrap_or(ZOOM_STEPS[ZOOM_STEPS.len() - 1])
+    } else if delta < 0 {
+        ZOOM_STEPS
+            .iter()
+            .copied()
+            .rev()
+            .find(|&z| z < state.zoom)
+            .unwrap_or(ZOOM_STEPS[0])
+    } else {
+        state.zoom
     };
-    let Some(row) = state.assets.iter().find(|row| row.hash == hash) else {
-        return;
-    };
-    let card_hash = row.card_hash.clone();
-    let store = match open_store(state) {
-        Ok(store) => store,
-        Err(e) => {
-            state.notice = Some(e.to_string());
-            return;
-        }
-    };
-    let asset = match store.load_asset(&hash) {
-        Ok(asset) => asset,
-        Err(e) => {
-            state.notice = Some(e.to_string());
-            return;
-        }
-    };
-    let card = match store.load_card(&card_hash) {
-        Ok(card) => card,
-        Err(e) => {
-            state.notice = Some(e.to_string());
-            return;
-        }
-    };
-    match pixels::compose(&asset, &card, state.zoom) {
-        Some(preview) => state.preview = Some(preview),
-        // Keep the last composable preview on screen instead of blanking it.
-        None => {
-            state.notice = Some(format!(
-                "preview too large: {}x{} at zoom {} exceeds the viewer cap",
-                asset.width, asset.height, state.zoom
-            ))
-        }
-    }
+    recompose_preview(state);
+    persist_session(state);
 }
 
 pub fn save_pending_card(state: &mut AppState) {
@@ -386,15 +370,38 @@ pub fn save_generated(state: &mut AppState) {
     let Some(pending) = state.r#gen.pending.take() else {
         return;
     };
+    let saved_prov = state.r#gen.pending_provenance.take();
     let store = match open_store(state) {
         Ok(store) => store,
         Err(e) => {
             state.r#gen.pending = Some(pending);
+            state.r#gen.pending_provenance = saved_prov;
             state.r#gen.note = Some(format!("error: {e}"));
             return;
         }
     };
-    match store.save_assets(&pending.request, &pending.assets) {
+    let mut prov = saved_prov.clone().unwrap_or_else(|| conjure_store::Provenance {
+        prompt: pending.request.prompt.clone(),
+        model: if state.r#gen.model.trim().is_empty() {
+            None
+        } else {
+            Some(state.r#gen.model.clone())
+        },
+        provider: Some(state.r#gen.provider_name().to_string()),
+        repairs_used: None,
+        parent_hash: None,
+        spec_json: None,
+    });
+    if prov.prompt.is_none() {
+        prov.prompt = pending.request.prompt.clone();
+    }
+    if prov.provider.is_none() {
+        prov.provider = Some(state.r#gen.provider_name().to_string());
+    }
+    if pending.used_fallback {
+        prov.spec_json = None;
+    }
+    match store.save_assets_with_provenance(&pending.request, &pending.assets, &prov) {
         Err(StoreError::Verify(Verification(report))) => {
             let first = report
                 .errors
@@ -403,10 +410,12 @@ pub fn save_generated(state: &mut AppState) {
                 .unwrap_or("no diagnostics");
             state.r#gen.note = Some(format!("verification failed: {first}"));
             state.r#gen.pending = Some(pending);
+            state.r#gen.pending_provenance = saved_prov;
         }
         Err(e) => {
             state.r#gen.note = Some(format!("error: {e}"));
             state.r#gen.pending = Some(pending);
+            state.r#gen.pending_provenance = saved_prov;
         }
         Ok(ids) => {
             state.r#gen.pending_preview = None;
@@ -546,64 +555,228 @@ fn open_store(state: &AppState) -> Result<Store, StoreError> {
     Store::open(&root)
 }
 
-pub fn toggle_select(_state: &mut AppState, _hash: &str) {
-    todo!()
+pub fn toggle_select(state: &mut AppState, hash: &str, name: &str) {
+    if let Some(pos) = state
+        .selection
+        .iter()
+        .position(|(h, n)| h == hash && n == name)
+    {
+        state.selection.remove(pos);
+    } else {
+        state.selection.push((hash.to_string(), name.to_string()));
+    }
+    if state.selection.is_empty() {
+        state.preview = None;
+    } else {
+        recompose_preview(state);
+    }
 }
 
-pub fn select_all_visible(_state: &mut AppState) {
-    todo!()
+pub fn select_all_visible(state: &mut AppState) {
+    state.selection = state
+        .visible_assets()
+        .into_iter()
+        .map(|a| (a.hash.clone(), a.name.clone()))
+        .collect();
+    if state.selection.is_empty() {
+        state.preview = None;
+    } else {
+        recompose_preview(state);
+    }
 }
 
-pub fn clear_selection(_state: &mut AppState) {
-    todo!()
+pub fn clear_selection(state: &mut AppState) {
+    state.selection.clear();
+    state.preview = None;
 }
 
-pub fn recompose_preview(_state: &mut AppState) {
-    todo!()
+pub fn recompose_preview(state: &mut AppState) {
+    let opts = state.preview_opts();
+    let Some((hash, _name)) = state.selection.last().cloned() else {
+        if let Some(pending) = &state.r#gen.pending
+            && state.r#gen.pending_preview.is_some()
+            && let Some(asset) = pending.assets.get(state.r#gen.pending_tile)
+        {
+            match pixels::compose_with_opts(asset, &pending.request.style_card, state.zoom, opts) {
+                Some(preview) => state.r#gen.pending_preview = Some(preview),
+                None => {
+                    state.notice = Some(format!(
+                        "preview too large: {}x{} at zoom {} exceeds the viewer cap",
+                        asset.width, asset.height, state.zoom
+                    ));
+                }
+            }
+        }
+        return;
+    };
+    let Some(row) = state.assets.iter().find(|row| row.hash == hash) else {
+        return;
+    };
+    let card_hash = row.card_hash.clone();
+    let store = match open_store(state) {
+        Ok(store) => store,
+        Err(e) => {
+            state.notice = Some(e.to_string());
+            return;
+        }
+    };
+    let asset = match store.load_asset(&hash) {
+        Ok(asset) => asset,
+        Err(e) => {
+            state.notice = Some(e.to_string());
+            return;
+        }
+    };
+    let card = match store.load_card(&card_hash) {
+        Ok(card) => card,
+        Err(e) => {
+            state.notice = Some(e.to_string());
+            return;
+        }
+    };
+    match pixels::compose_with_opts(&asset, &card, state.zoom, opts) {
+        Some(preview) => state.preview = Some(preview),
+        // Keep the last composable preview on screen instead of blanking it.
+        None => {
+            state.notice = Some(format!(
+                "preview too large: {}x{} at zoom {} exceeds the viewer cap",
+                asset.width, asset.height, state.zoom
+            ));
+        }
+    }
 }
 
-pub fn set_zoom(_state: &mut AppState, _zoom: u32) {
-    todo!()
+pub fn set_zoom(state: &mut AppState, zoom: u32) {
+    state.zoom = zoom.clamp(1, 8);
+    recompose_preview(state);
+    persist_session(state);
 }
 
-pub fn set_backdrop(_state: &mut AppState, _backdrop: crate::pixels::PreviewBackdrop) {
-    todo!()
+pub fn set_backdrop(state: &mut AppState, backdrop: crate::pixels::PreviewBackdrop) {
+    state.backdrop = backdrop;
+    recompose_preview(state);
+    persist_session(state);
 }
 
-pub fn toggle_pixel_grid(_state: &mut AppState) {
-    todo!()
+pub fn toggle_pixel_grid(state: &mut AppState) {
+    state.pixel_grid = !state.pixel_grid;
+    recompose_preview(state);
+    persist_session(state);
 }
 
-pub fn toggle_tile_3x3(_state: &mut AppState) {
-    todo!()
+pub fn toggle_tile_3x3(state: &mut AppState) {
+    state.tile_3x3 = !state.tile_3x3;
+    recompose_preview(state);
+    persist_session(state);
 }
 
-pub fn set_tag_filter(_state: &mut AppState, _tag: Option<String>) {
-    todo!()
+pub fn set_tag_filter(state: &mut AppState, tag: Option<String>) {
+    state.tag_filter = tag;
 }
 
-pub fn add_tag_to_selected(_state: &mut AppState, _tag: &str) {
-    todo!()
+pub fn add_tag_to_selected(state: &mut AppState, tag: &str) {
+    let trimmed = tag.trim();
+    if trimmed.is_empty() {
+        state.notice = Some("tag must not be empty".to_string());
+        return;
+    }
+    if state.selection.is_empty() {
+        return;
+    }
+    let store = match open_store(state) {
+        Ok(store) => store,
+        Err(e) => {
+            state.notice = Some(format!("error: {e}"));
+            return;
+        }
+    };
+    for (hash, _) in &state.selection {
+        if let Err(e) = store.tag(hash, trimmed) {
+            state.notice = Some(format!("error: {e}"));
+            return;
+        }
+    }
+    state.set_new_tag("");
+    refresh(state);
 }
 
-pub fn remove_tag_from_selected(_state: &mut AppState, _tag: &str) {
-    todo!()
+pub fn remove_tag_from_selected(state: &mut AppState, tag: &str) {
+    if state.selection.is_empty() {
+        return;
+    }
+    let store = match open_store(state) {
+        Ok(store) => store,
+        Err(e) => {
+            state.notice = Some(format!("error: {e}"));
+            return;
+        }
+    };
+    for (hash, _) in &state.selection {
+        if let Err(e) = store.untag(hash, tag) {
+            state.notice = Some(format!("error: {e}"));
+            return;
+        }
+    }
+    refresh(state);
+    if state.tag_filter.as_deref() == Some(tag) && !state.all_tags().iter().any(|t| t == tag) {
+        state.tag_filter = None;
+    }
 }
 
-pub fn delete_asset(_state: &mut AppState, _hash: &str) {
-    todo!()
+pub fn delete_asset(state: &mut AppState, hash: &str) {
+    let store = match open_store(state) {
+        Ok(store) => store,
+        Err(e) => {
+            state.notice = Some(format!("error: {e}"));
+            return;
+        }
+    };
+    if let Err(e) = store.delete_asset(hash) {
+        state.notice = Some(format!("error: {e}"));
+        return;
+    }
+    state.selection.retain(|(h, _)| h != hash);
+    refresh(state);
+    if state.selection.is_empty() {
+        state.preview = None;
+    } else {
+        recompose_preview(state);
+    }
 }
 
-pub fn delete_card(_state: &mut AppState, _hash: &str) {
-    todo!()
+pub fn delete_card(state: &mut AppState, hash: &str) {
+    let store = match open_store(state) {
+        Ok(store) => store,
+        Err(e) => {
+            state.notice = Some(format!("error: {e}"));
+            return;
+        }
+    };
+    if let Err(e) = store.delete_card(hash) {
+        state.notice = Some(format!("error: {e}"));
+        return;
+    }
+    if state.selected_card.as_deref() == Some(hash) {
+        state.selected_card = None;
+    }
+    if state.r#gen.card_hash.as_deref() == Some(hash) {
+        state.r#gen.card_hash = None;
+    }
+    refresh(state);
+    persist_session(state);
 }
 
-pub fn persist_session(_state: &AppState) {
-    todo!()
+pub fn persist_session(state: &AppState) {
+    if let Ok(store_root) = conjure_store::locate(&state.root) {
+        let _ = crate::session::save_session(&store_root, &state.to_session());
+    }
 }
 
-pub fn apply_session(_state: &mut AppState) {
-    todo!()
+pub fn apply_session(state: &mut AppState) {
+    if let Ok(store_root) = conjure_store::locate(&state.root) {
+        let session = crate::session::load_session(&store_root);
+        state.apply_loaded_session(&session);
+    }
 }
 
 #[cfg(test)]
