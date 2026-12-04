@@ -12,8 +12,8 @@
 |---|---|---|
 | spec | DONE | `spec DONE feat/studio-workbench-essentials scale=L` |
 | plan | DONE | `plan DONE 7 tasks 4 waves scale=L` |
-| write-tests | IN_PROGRESS | — |
-| implement | PENDING | — |
+| write-tests | DONE | `write-tests DONE 13 tests ee8df38` |
+| implement | IN_PROGRESS | — |
 | verify | PENDING | — |
 | review | PENDING | — |
 | open-pr | PENDING | — |
@@ -31,3 +31,4 @@
 |---|---|---|
 | 2026-12-03T21:33Z | `spec DONE feat/studio-workbench-essentials scale=L` | `plan` |
 | 2026-12-04T01:35Z | `plan DONE 7 tasks 4 waves scale=L` | `write-tests` |
+| 2026-12-04T01:41Z | `write-tests DONE 13 tests ee8df38` | `implement` |
