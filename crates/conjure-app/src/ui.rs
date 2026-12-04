@@ -15,12 +15,13 @@ use crate::r#gen::GenCommand;
 use crate::state::{AppState, RunState, Screen};
 
 pub fn poll(s: &mut AppState, now: f64, tx: &mut rune::Tx) -> bool {
-    let prev = s.player.last_clock.unwrap_or(now);
-    s.player.last_clock = Some(now);
     if !s.player.playing || !s.player.can_play() {
+        s.player.last_clock = None;
         return false;
     }
+    let prev = s.player.last_clock.unwrap_or(0.0);
     let dt = (now - prev).clamp(0.0, 0.5);
+    s.player.last_clock = Some(now);
     let changed = crate::store_io::tick_animation(s, dt);
     tx.wake_after(std::time::Duration::from_millis(16));
     changed
