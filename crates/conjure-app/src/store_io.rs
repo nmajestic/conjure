@@ -345,6 +345,7 @@ pub fn open_project(state: &mut AppState, dir: &Path) {
     state.assets = assets;
     state.selected_card = None;
     state.selection.clear();
+    state.selected_pivot = None;
     state.preview = None;
     state.preview_max_index = None;
     state.active_swap = None;
@@ -354,7 +355,15 @@ pub fn open_project(state: &mut AppState, dir: &Path) {
     state.card_editor = None;
     state.r#gen.pending_preview = None;
     state.r#gen.pending_tile = 0;
-    state.export.message = None;
+    state.export = crate::state::ExportPanel {
+        grid: false,
+        columns: 4,
+        scale: 1,
+        format: conjure_export::ExportFormat::Conjure,
+        extrude: 0,
+        padding: 0,
+        message: None,
+    };
     state.r#gen.card_hash = None;
     state.r#gen.state = RunState::Idle;
     state.r#gen.events.clear();
@@ -441,6 +450,7 @@ pub fn select(state: &mut AppState, hash: &str, name: &str) {
     };
     let card_changed = state.selected_card.as_deref() != Some(card_hash.as_str());
     state.selection = vec![(hash.to_string(), name.to_string())];
+    state.selected_pivot = store.get_pivot(hash).ok().flatten();
     state.selected_card = Some(card_hash.clone());
     if state.r#gen.card_hash.as_deref() != Some(card_hash.as_str()) {
         state.r#gen.sync_dims_from_card(&card);
@@ -525,6 +535,7 @@ pub fn select_card(state: &mut AppState, card_hash: &str) {
         state.r#gen.sync_dims_from_card(&row.card);
     }
     state.selection.clear();
+    state.selected_pivot = None;
     state.preview = None;
     state.preview_max_index = None;
     state.active_swap = None;
@@ -561,6 +572,7 @@ pub fn select_pending_tile(state: &mut AppState, index: usize) {
     };
     state.r#gen.pending_tile = index;
     state.selection.clear();
+    state.selected_pivot = None;
     state.preview = None;
     match preview {
         Some(preview) => state.r#gen.pending_preview = Some(preview),
@@ -744,18 +756,79 @@ fn export_failed(state: &mut AppState, e: impl std::fmt::Display) {
     state.export.message = Some(format!("error: {e}"));
 }
 
-pub fn set_selected_pivot(_state: &mut AppState, _pivot: conjure_core::Pivot) {}
+fn active_saved_selection(state: &AppState) -> Option<(String, u32, u32)> {
+    if state.r#gen.pending_preview.is_some() || state.preview.is_none() {
+        return None;
+    }
+    let (hash, _) = state.selection.last()?;
+    let row = state.assets.iter().find(|r| r.hash == *hash)?;
+    Some((hash.clone(), row.w, row.h))
+}
 
-pub fn set_selected_pivot_preset(_state: &mut AppState, _preset: conjure_core::PivotPreset) {}
+fn sync_selected_pivot_from_store(state: &mut AppState) {
+    let Some((hash, _)) = state.selection.last() else {
+        state.selected_pivot = None;
+        return;
+    };
+    state.selected_pivot = open_store(state)
+        .ok()
+        .and_then(|store| store.get_pivot(hash).ok().flatten());
+}
 
-pub fn adjust_selected_pivot(_state: &mut AppState, _dx: i32, _dy: i32) {}
+pub fn set_selected_pivot(state: &mut AppState, pivot: conjure_core::Pivot) {
+    let Some((hash, w, h)) = active_saved_selection(state) else {
+        return;
+    };
+    let clamped = conjure_core::Pivot {
+        x: pivot.x.min(w),
+        y: pivot.y.min(h),
+    };
+    let store = match open_store(state) {
+        Ok(store) => store,
+        Err(e) => {
+            state.notice = Some(e.to_string());
+            return;
+        }
+    };
+    let res = if clamped == conjure_core::Pivot::ZERO {
+        store.clear_pivot(&hash)
+    } else {
+        store.set_pivot(&hash, clamped)
+    };
+    if let Err(e) = res {
+        state.notice = Some(e.to_string());
+        return;
+    }
+    state.selected_pivot = if clamped == conjure_core::Pivot::ZERO {
+        None
+    } else {
+        Some(clamped)
+    };
+}
+
+pub fn set_selected_pivot_preset(state: &mut AppState, preset: conjure_core::PivotPreset) {
+    let Some((_, w, h)) = active_saved_selection(state) else {
+        return;
+    };
+    set_selected_pivot(state, preset.resolve(w, h));
+}
+
+pub fn adjust_selected_pivot(state: &mut AppState, dx: i32, dy: i32) {
+    let Some((_, w, h)) = active_saved_selection(state) else {
+        return;
+    };
+    let cur = state.selected_pivot.unwrap_or(conjure_core::Pivot::ZERO);
+    let x = (cur.x as i64 + dx as i64).clamp(0, w as i64) as u32;
+    let y = (cur.y as i64 + dy as i64).clamp(0, h as i64) as u32;
+    set_selected_pivot(state, conjure_core::Pivot { x, y });
+}
 
 pub fn export(state: &mut AppState, dir: &Path) {
     if state.selection.is_empty() {
         state.export.message = Some("no assets selected".to_string());
         return;
     }
-    let mut picks: Vec<(String, String, String)> = Vec::with_capacity(state.selection.len());
+    let mut picks: Vec<(String, String, String, String)> = Vec::with_capacity(state.selection.len());
     let mut missing: Option<String> = None;
     for (hash, name) in &state.selection {
         let Some(row) = state
@@ -766,14 +839,19 @@ pub fn export(state: &mut AppState, dir: &Path) {
             missing = Some(hash.clone());
             break;
         };
-        picks.push((row.hash.clone(), row.name.clone(), row.card_hash.clone()));
+        picks.push((
+            row.hash.clone(),
+            row.name.clone(),
+            row.card_hash.clone(),
+            row.kind.clone(),
+        ));
     }
     if let Some(hash) = missing {
         state.export.message = Some(format!("error: no asset {hash}"));
         return;
     }
     let card_hash = picks[0].2.clone();
-    if picks.iter().any(|(_, _, card)| *card != card_hash) {
+    if picks.iter().any(|(_, _, card, _)| *card != card_hash) {
         state.export.message = Some("export requires assets from one style card".to_string());
         return;
     }
@@ -787,7 +865,8 @@ pub fn export(state: &mut AppState, dir: &Path) {
     };
     let mut assets = Vec::with_capacity(picks.len());
     let mut names = Vec::with_capacity(picks.len());
-    for (hash, name, _) in &picks {
+    let mut pivots = Vec::with_capacity(picks.len());
+    for (hash, name, _, _) in &picks {
         match store.load_asset(hash) {
             Ok(asset) => {
                 assets.push(asset);
@@ -795,18 +874,33 @@ pub fn export(state: &mut AppState, dir: &Path) {
             }
             Err(e) => return export_failed(state, e),
         }
+        match store.get_pivot(hash) {
+            Ok(pivot) => pivots.push(pivot.unwrap_or(conjure_core::Pivot::ZERO)),
+            Err(e) => return export_failed(state, e),
+        }
     }
-    let opts = conjure_export::ExportOpts {
-        layout: if state.export.grid {
-            conjure_export::SheetLayout::Grid {
-                columns: state.export.columns,
+    let mut animation: Option<conjure_export::ManifestAnimation> = None;
+    if !picks.is_empty() && picks.iter().all(|(_, _, _, kind)| kind == "animation") {
+        let mut metas = Vec::with_capacity(picks.len());
+        for (hash, _, _, _) in &picks {
+            match store.animation_meta(hash) {
+                Ok(Some(meta)) => metas.push(meta),
+                Ok(None) => break,
+                Err(e) => return export_failed(state, e),
             }
-        } else {
-            conjure_export::SheetLayout::StripHorizontal
-        },
-        scale: state.export.scale,
-    };
-    let (png, mut manifest) = if state.active_swap.is_some() {
+        }
+        if metas.len() == picks.len()
+            && metas
+                .windows(2)
+                .all(|w| w[0].fps == w[1].fps && w[0].looping == w[1].looping)
+        {
+            animation = Some(conjure_export::ManifestAnimation {
+                fps: metas[0].fps,
+                looping: metas[0].looping,
+            });
+        }
+    }
+    let swap_palette = if state.active_swap.is_some() {
         let palette = resolve_active_palette(state, &card);
         let swap_name = match &state.active_swap {
             Some(crate::state::ActivePaletteSwap::CardSwap { swap_name, .. }) => swap_name.as_str(),
@@ -815,54 +909,54 @@ pub fn export(state: &mut AppState, dir: &Path) {
             }
             None => "",
         };
-        let swap_ref = Some(conjure_export::PaletteSwapRef {
+        Some(conjure_export::PaletteSwapRef {
             name: swap_name,
             palette,
-        });
-        let png = match conjure_export::export_png_with_palette(&card, &assets, &opts, swap_ref) {
-            Ok(png) => png,
-            Err(e) => return export_failed(state, e),
-        };
-        let manifest = match conjure_export::export_manifest_with_palette(
-            &card, &assets, &names, &opts, swap_ref,
-        ) {
-            Ok(manifest) => manifest,
-            Err(e) => return export_failed(state, e),
-        };
-        (png, manifest)
+        })
     } else {
-        let png = match conjure_export::export_png(&card, &assets, &opts) {
-            Ok(png) => png,
-            Err(e) => return export_failed(state, e),
-        };
-        let manifest = match conjure_export::export_manifest(&card, &assets, &names, &opts) {
-            Ok(manifest) => manifest,
-            Err(e) => return export_failed(state, e),
-        };
-        (png, manifest)
+        None
     };
-    manifest.style_card.hash = Some(card_hash);
-    let file = manifest.image.file.clone();
-    let Some(stem) = safe_output_stem(&file) else {
-        state.export.message = Some(format!("export output name {file:?} is unsafe"));
+    let bundle_opts = conjure_export::ExportBundleOpts {
+        layout: if state.export.grid {
+            conjure_export::SheetLayout::Grid {
+                columns: state.export.columns,
+            }
+        } else {
+            conjure_export::SheetLayout::StripHorizontal
+        },
+        scale: state.export.scale,
+        extrude: state.export.extrude,
+        padding: state.export.padding,
+        format: state.export.format,
+        swap: swap_palette,
+        animation,
+        pivots: Some(&pivots),
+        card_hash: Some(&card_hash),
+    };
+    let bundle = match conjure_export::export_bundle(&card, &assets, &names, &bundle_opts) {
+        Ok(bundle) => bundle,
+        Err(e) => return export_failed(state, e),
+    };
+    let Some(_stem) = safe_output_stem(&bundle.png_name) else {
+        state.export.message = Some(format!("export output name {:?} is unsafe", bundle.png_name));
         return;
     };
-    let png_path = dir.join(format!("{stem}.png"));
-    let json_path = dir.join(format!("{stem}.json"));
     if let Err(e) = std::fs::create_dir_all(dir) {
         return export_failed(state, e);
     }
-    if let Err(e) = std::fs::write(&png_path, &png) {
+    let png_path = dir.join(&bundle.png_name);
+    if let Err(e) = std::fs::write(&png_path, &bundle.png) {
         return export_failed(state, e);
     }
-    let json = match serde_json::to_string_pretty(&manifest) {
-        Ok(json) => json,
-        Err(e) => return export_failed(state, e),
-    };
-    if let Err(e) = std::fs::write(&json_path, json) {
-        return export_failed(state, e);
+    let mut written = vec![png_path.display().to_string()];
+    for file in &bundle.files {
+        let path = dir.join(&file.name);
+        if let Err(e) = std::fs::write(&path, &file.content) {
+            return export_failed(state, e);
+        }
+        written.push(path.display().to_string());
     }
-    state.export.message = Some(format!("{}\n{}", png_path.display(), json_path.display()));
+    state.export.message = Some(written.join("\n"));
 }
 
 fn open_store(state: &AppState) -> Result<Store, StoreError> {
@@ -881,9 +975,11 @@ pub fn toggle_select(state: &mut AppState, hash: &str, name: &str) {
         state.selection.push((hash.to_string(), name.to_string()));
     }
     if state.selection.is_empty() {
+        state.selected_pivot = None;
         state.preview = None;
         state.player.clear();
     } else {
+        sync_selected_pivot_from_store(state);
         recompose_preview(state);
         state.player.clear();
         if state.selection.len() >= 2
@@ -918,9 +1014,11 @@ pub fn select_all_visible(state: &mut AppState) {
         .map(|a| (a.hash.clone(), a.name.clone()))
         .collect();
     if state.selection.is_empty() {
+        state.selected_pivot = None;
         state.preview = None;
         state.player.clear();
     } else {
+        sync_selected_pivot_from_store(state);
         recompose_preview(state);
         state.player.clear();
         if state.selection.len() >= 2
@@ -950,6 +1048,7 @@ pub fn select_all_visible(state: &mut AppState) {
 
 pub fn clear_selection(state: &mut AppState) {
     state.selection.clear();
+    state.selected_pivot = None;
     state.preview = None;
 }
 
@@ -1124,9 +1223,11 @@ pub fn delete_asset(state: &mut AppState, hash: &str) {
     state.selection.retain(|(h, _)| h != hash);
     refresh(state);
     if state.selection.is_empty() {
+        state.selected_pivot = None;
         state.preview = None;
         state.player.clear();
     } else {
+        sync_selected_pivot_from_store(state);
         recompose_preview(state);
         state.player.clear();
         if state.selection.len() >= 2

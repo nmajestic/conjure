@@ -530,6 +530,9 @@ impl AppState {
             export_grid: self.export.grid,
             export_columns: self.export.columns,
             export_scale: self.export.scale,
+            export_format: self.export.format.as_str().to_string(),
+            export_extrude: self.export.extrude,
+            export_padding: self.export.padding,
             check_quality: self.r#gen.check_quality,
             critique: self.r#gen.critique,
         }
@@ -562,6 +565,10 @@ impl AppState {
         self.export.grid = session.export_grid;
         self.export.columns = session.export_columns.max(1);
         self.export.scale = session.export_scale.max(1);
+        self.export.format = conjure_export::ExportFormat::parse(&session.export_format)
+            .unwrap_or(conjure_export::ExportFormat::Conjure);
+        self.export.extrude = session.export_extrude.min(4);
+        self.export.padding = session.export_padding.min(16);
         self.r#gen.check_quality = session.check_quality;
         self.r#gen.critique = session.critique;
     }

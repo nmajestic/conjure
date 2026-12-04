@@ -899,6 +899,112 @@ fn preview_pane(s: &AppState, t: Theme) -> El {
         .and_then(|(h, n)| s.assets.iter().find(|a| &a.hash == h && &a.name == n))
         .map(|a| a.tags.clone())
         .unwrap_or_default();
+    if s.r#gen.pending_preview.is_none() && s.selection.last().is_some() {
+        let pivot = s.selected_pivot.unwrap_or(conjure_core::Pivot::ZERO);
+        let pivot_bar = col()
+            .key("pivot-bar")
+            .gap(4.0)
+            .child(
+                row()
+                    .gap(6.0)
+                    .items_center()
+                    .child(
+                        text(format!("pivot {},{}", pivot.x, pivot.y))
+                            .key("pivot-value")
+                            .font(type_::MONO_CAPTION)
+                            .color(t.text_secondary),
+                    )
+                    .child(button(
+                        "pivot-top-left".to_string(),
+                        "top-left".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| {
+                            crate::store_io::set_selected_pivot_preset(
+                                s,
+                                conjure_core::PivotPreset::TopLeft,
+                            );
+                        },
+                    ))
+                    .child(button(
+                        "pivot-center".to_string(),
+                        "center".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| {
+                            crate::store_io::set_selected_pivot_preset(
+                                s,
+                                conjure_core::PivotPreset::Center,
+                            );
+                        },
+                    ))
+                    .child(button(
+                        "pivot-bottom-center".to_string(),
+                        "bottom-center".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| {
+                            crate::store_io::set_selected_pivot_preset(
+                                s,
+                                conjure_core::PivotPreset::BottomCenter,
+                            );
+                        },
+                    )),
+            )
+            .child(
+                row()
+                    .gap(6.0)
+                    .items_center()
+                    .child(button(
+                        "pivot-x-down".to_string(),
+                        "x-".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| crate::store_io::adjust_selected_pivot(s, -1, 0),
+                    ))
+                    .child(
+                        text(pivot.x.to_string())
+                            .key("pivot-x-value")
+                            .font(type_::MONO_CAPTION)
+                            .color(t.text),
+                    )
+                    .child(button(
+                        "pivot-x-up".to_string(),
+                        "x+".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| crate::store_io::adjust_selected_pivot(s, 1, 0),
+                    ))
+                    .child(button(
+                        "pivot-y-down".to_string(),
+                        "y-".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| crate::store_io::adjust_selected_pivot(s, 0, -1),
+                    ))
+                    .child(
+                        text(pivot.y.to_string())
+                            .key("pivot-y-value")
+                            .font(type_::MONO_CAPTION)
+                            .color(t.text),
+                    )
+                    .child(button(
+                        "pivot-y-up".to_string(),
+                        "y+".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| crate::store_io::adjust_selected_pivot(s, 0, 1),
+                    )),
+            );
+        pane = pane.child(pivot_bar);
+    }
     pane = pane
         .child(
             el().key("preview")
@@ -1267,6 +1373,127 @@ fn export_panel(s: &AppState, t: Theme) -> El {
                     });
                 }),
         );
+    let extra_controls = row()
+        .gap(8.0)
+        .items_center()
+        .child(
+            row()
+                .key("export-format")
+                .gap(4.0)
+                .items_center()
+                .child(button(
+                    "export-format-conjure".to_string(),
+                    "conjure".to_string(),
+                    s.export.format == conjure_export::ExportFormat::Conjure,
+                    s.export.format == conjure_export::ExportFormat::Conjure,
+                    t,
+                    |s: &mut AppState| {
+                        s.export.format = conjure_export::ExportFormat::Conjure;
+                        crate::store_io::persist_session(s);
+                    },
+                ))
+                .child(button(
+                    "export-format-godot".to_string(),
+                    "godot".to_string(),
+                    s.export.format == conjure_export::ExportFormat::Godot,
+                    s.export.format == conjure_export::ExportFormat::Godot,
+                    t,
+                    |s: &mut AppState| {
+                        s.export.format = conjure_export::ExportFormat::Godot;
+                        crate::store_io::persist_session(s);
+                    },
+                ))
+                .child(button(
+                    "export-format-aseprite".to_string(),
+                    "aseprite".to_string(),
+                    s.export.format == conjure_export::ExportFormat::Aseprite,
+                    s.export.format == conjure_export::ExportFormat::Aseprite,
+                    t,
+                    |s: &mut AppState| {
+                        s.export.format = conjure_export::ExportFormat::Aseprite;
+                        crate::store_io::persist_session(s);
+                    },
+                ))
+                .child(button(
+                    "export-format-unity".to_string(),
+                    "unity".to_string(),
+                    s.export.format == conjure_export::ExportFormat::Unity,
+                    s.export.format == conjure_export::ExportFormat::Unity,
+                    t,
+                    |s: &mut AppState| {
+                        s.export.format = conjure_export::ExportFormat::Unity;
+                        crate::store_io::persist_session(s);
+                    },
+                )),
+        )
+        .child(
+            row()
+                .key("export-extrude")
+                .gap(4.0)
+                .items_center()
+                .child(button(
+                    "export-extrude-down".to_string(),
+                    "-".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| {
+                        s.export.extrude = s.export.extrude.saturating_sub(1);
+                        crate::store_io::persist_session(s);
+                    },
+                ))
+                .child(
+                    text(s.export.extrude.to_string())
+                        .key("export-extrude-value")
+                        .font(type_::LABEL)
+                        .color(t.text),
+                )
+                .child(button(
+                    "export-extrude-up".to_string(),
+                    "+".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| {
+                        s.export.extrude = (s.export.extrude + 1).min(4);
+                        crate::store_io::persist_session(s);
+                    },
+                )),
+        )
+        .child(
+            row()
+                .key("export-padding")
+                .gap(4.0)
+                .items_center()
+                .child(button(
+                    "export-padding-down".to_string(),
+                    "-".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| {
+                        s.export.padding = s.export.padding.saturating_sub(1);
+                        crate::store_io::persist_session(s);
+                    },
+                ))
+                .child(
+                    text(s.export.padding.to_string())
+                        .key("export-padding-value")
+                        .font(type_::LABEL)
+                        .color(t.text),
+                )
+                .child(button(
+                    "export-padding-up".to_string(),
+                    "+".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| {
+                        s.export.padding = (s.export.padding + 1).min(16);
+                        crate::store_io::persist_session(s);
+                    },
+                )),
+        );
     col()
         .key("export")
         .gap(8.0)
@@ -1283,6 +1510,7 @@ fn export_panel(s: &AppState, t: Theme) -> El {
                 ),
         )
         .child(controls)
+        .child(extra_controls)
         .child(
             text(s.export.message.clone().unwrap_or_default())
                 .key("export-result")

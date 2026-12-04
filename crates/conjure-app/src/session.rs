@@ -16,6 +16,9 @@ pub struct StudioSession {
     pub export_grid: bool,
     pub export_columns: u32,
     pub export_scale: u32,
+    pub export_format: String,
+    pub export_extrude: u32,
+    pub export_padding: u32,
     pub check_quality: bool,
     pub critique: bool,
 }
@@ -34,6 +37,9 @@ impl Default for StudioSession {
             export_grid: false,
             export_columns: 4,
             export_scale: 1,
+            export_format: "conjure".to_string(),
+            export_extrude: 0,
+            export_padding: 0,
             check_quality: false,
             critique: false,
         }
@@ -130,6 +136,24 @@ pub fn load_session(project_root: &Path) -> StudioSession {
         session.export_scale = es as u32;
     }
 
+    if let Some(ef) = obj.get("export_format").and_then(|v| v.as_str())
+        && matches!(ef, "conjure" | "godot" | "aseprite" | "unity")
+    {
+        session.export_format = ef.to_string();
+    }
+
+    if let Some(ee) = obj.get("export_extrude").and_then(|v| v.as_u64())
+        && (0..=4).contains(&ee)
+    {
+        session.export_extrude = ee as u32;
+    }
+
+    if let Some(ep) = obj.get("export_padding").and_then(|v| v.as_u64())
+        && (0..=16).contains(&ep)
+    {
+        session.export_padding = ep as u32;
+    }
+
     if let Some(cq) = obj.get("check_quality").and_then(|v| v.as_bool()) {
         session.check_quality = cq;
     }
@@ -165,6 +189,9 @@ pub fn save_session(project_root: &Path, session: &StudioSession) {
         "export_grid": session.export_grid,
         "export_columns": session.export_columns,
         "export_scale": session.export_scale,
+        "export_format": session.export_format,
+        "export_extrude": session.export_extrude,
+        "export_padding": session.export_padding,
         "check_quality": session.check_quality,
         "critique": session.critique,
     });
@@ -234,6 +261,9 @@ mod tests {
             export_grid: true,
             export_columns: 8,
             export_scale: 4,
+            export_format: "godot".to_string(),
+            export_extrude: 2,
+            export_padding: 4,
             check_quality: true,
             critique: true,
         };
@@ -254,6 +284,9 @@ mod tests {
         assert!(loaded.export_grid);
         assert_eq!(loaded.export_columns, 8);
         assert_eq!(loaded.export_scale, 4);
+        assert_eq!(loaded.export_format, "godot");
+        assert_eq!(loaded.export_extrude, 2);
+        assert_eq!(loaded.export_padding, 4);
         assert!(loaded.check_quality);
         assert!(loaded.critique);
 
