@@ -3,16 +3,16 @@
 - **Run:** 0013-studio-workbench-essentials
 - **Branch:** feat/studio-workbench-essentials
 - **Scale:** L
-- **State:** WAITING_USER
-- **Waiting on:** plan approval
+- **State:** RUNNING
+- **Waiting on:** —
 - **PR:** —
 
 ## Stages
 | Stage | State | Last receipt |
 |---|---|---|
 | spec | DONE | `spec DONE feat/studio-workbench-essentials scale=L` |
-| plan | IN_PROGRESS | — |
-| write-tests | PENDING | — |
+| plan | DONE | `plan DONE 7 tasks 4 waves scale=L` |
+| write-tests | IN_PROGRESS | — |
 | implement | PENDING | — |
 | verify | PENDING | — |
 | review | PENDING | — |
@@ -30,3 +30,4 @@
 | Time | Receipt | Next |
 |---|---|---|
 | 2026-12-03T21:33Z | `spec DONE feat/studio-workbench-essentials scale=L` | `plan` |
+| 2026-12-04T01:35Z | `plan DONE 7 tasks 4 waves scale=L` | `write-tests` |
