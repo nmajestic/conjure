@@ -41,5 +41,5 @@ n/a
 | Date | Test | Change | Why | Commit |
 |---|---|---|---|---|
 | 2026-12-04 | `crates/conjure-store/tests/pivot_store.rs` | Use 6-digit hex palette, distinct pixel patterns across sprite/anim_frames, and `save_assets_with_provenance` for prompt | Existing `StyleCard` / BLAKE3 / provenance contract in test fixtures | `d5233c7` |
-| 2026-12-04 | `crates/conjure-cli/tests/engine_exports_and_pivots.rs` | Use `conjure save` for animation, parse `show --meta` as JSON, remove nonexistent `--name` flag, use `../escape`/`.hidden` asset names for E-3 | Existing CLI subcommand/flag/output contract in test fixtures | `d5233c7` |
+| 2026-12-04 | `crates/conjure-cli/tests/engine_exports_and_pivots.rs` | Use `conjure save` for animation, parse `show --meta` as JSON, remove nonexistent `--name` flag, use `../escape`/`.hidden` asset names for E-3, use valid palette indices `0..=3` | Existing CLI subcommand/flag/output contract in test fixtures | `d5233c7`, `41449c2` |
 | 2026-12-04 | `crates/conjure-mcp/tests/engine_exports_and_pivots.rs` | Use `conjure_save_card`/`conjure_save` schemas, omit nonexistent `name` on `conjure_export`, use 32-color card in `e5` | Existing MCP tool parameter schemas and deflate compression in test fixtures | `d5233c7` |
