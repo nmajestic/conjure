@@ -11,8 +11,8 @@
 | Stage | State | Last receipt |
 |---|---|---|
 | spec | DONE | `spec DONE feat/style-card-workbench-and-palette-swaps scale=L` |
-| plan | IN_PROGRESS | — |
-| write-tests | PENDING | — |
+| plan | DONE | `plan DONE 7 tasks 4 waves scale=L` |
+| write-tests | IN_PROGRESS | — |
 | implement | PENDING | — |
 | verify | PENDING | — |
 | review | PENDING | — |
@@ -30,3 +30,4 @@
 | Time | Receipt | Next |
 |---|---|---|
 | 2026-12-04T03:25Z | `spec DONE feat/style-card-workbench-and-palette-swaps scale=L` | `plan` |
+| 2026-12-04T03:30Z | `plan DONE 7 tasks 4 waves scale=L` | `write-tests` |
