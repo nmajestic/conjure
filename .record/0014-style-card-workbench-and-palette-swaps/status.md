@@ -1,0 +1,32 @@
+# Status: Style card workbench, palette file import, and zero-cost palette swaps
+
+- **Run:** 0014-style-card-workbench-and-palette-swaps
+- **Branch:** feat/style-card-workbench-and-palette-swaps
+- **Scale:** L
+- **State:** IN_PROGRESS
+- **Waiting on:** —
+- **PR:** —
+
+## Stages
+| Stage | State | Last receipt |
+|---|---|---|
+| spec | DONE | `spec DONE feat/style-card-workbench-and-palette-swaps scale=L` |
+| plan | IN_PROGRESS | — |
+| write-tests | PENDING | — |
+| implement | PENDING | — |
+| verify | PENDING | — |
+| review | PENDING | — |
+| open-pr | PENDING | — |
+
+## Counters
+| Counter | Value |
+|---|---|
+| plan revisions | 0 |
+| verify rounds / consecutive fails | 0 / 0 |
+| review rounds / consecutive fails | 0 / 0 |
+| CI rounds / consecutive fails | 0 / 0 |
+
+## Log
+| Time | Receipt | Next |
+|---|---|---|
+| 2026-12-04T03:25Z | `spec DONE feat/style-card-workbench-and-palette-swaps scale=L` | `plan` |
