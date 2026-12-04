@@ -50,3 +50,17 @@
 |---|---|---|---|
 
 **Result:** FINDINGS 3
+
+## Round 2 — Fix — 0017
+
+| Persona | Result |
+|---|---|
+| consumer | CLEAR |
+| bug-hunter | CLEAR |
+
+### Previous findings
+- `F-1` (`docs/reference/mcp.md`): fixed (`6519eff`)
+- `F-2` (`crates/conjure-app/src/ui.rs`): fixed (`f975577`)
+- `F-3` (`docs/reference/store.md`): fixed (`6519eff`)
+
+**Result:** CLEAR (proceeding to Round 3 Final Full review)
