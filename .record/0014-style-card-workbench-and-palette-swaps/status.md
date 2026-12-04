@@ -15,7 +15,7 @@
 | write-tests | DONE | `write-tests DONE 13 tests 9f6daf8` |
 | implement | DONE | `implement DONE 7 tasks + 3 fixes` |
 | verify | DONE | `verify PASS round 4` |
-| review | IN_PROGRESS | — |
+| review | IN_PROGRESS | `review FINDINGS round 1: 2` |
 | open-pr | PENDING | — |
 
 ## Counters
@@ -35,3 +35,4 @@
 | 2026-12-04T05:58Z | `implement DONE 7 tasks + 3 fixes` | `verify` |
 | 2026-12-04T05:59Z | `verify FAIL round 1: tests, format` | `implement Fix` |
 | 2026-12-04T08:45Z | `verify PASS round 4` | `review` |
+| 2026-12-04T08:47Z | `review FINDINGS round 1: 2` | `implement Fix` |
