@@ -70,7 +70,8 @@ conjure repair <request.json> <assets.json>
 conjure models
 conjure agent <request.json> --base-url <url> --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <text>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
 conjure agent <request.json> --provider opencode --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <text>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
-conjure pack <pack.json> [--base-url <url>] [--provider opencode|offline] [--model <id>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>] [--save] [--out <dir>]
+conjure pack <pack.json> --base-url <url> --model <id> [--set <name>] [--keep-going] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
+conjure pack <pack.json> --provider opencode --model <id> [--set <name>] [--keep-going] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
 conjure bench --base-url <url> --model <id> [--runs <n>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>] [--json]
 conjure bench --provider opencode --model <id> [--runs <n>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>] [--json]
 conjure card-generate <prompt> --base-url <url> --model <id> [--palette-size <2-32>] [--tile-size <WxH>]

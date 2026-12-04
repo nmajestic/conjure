@@ -19,7 +19,7 @@ pub fn poll(s: &mut AppState, now: f64, tx: &mut rune::Tx) -> bool {
         s.player.last_clock = None;
         return false;
     }
-    let prev = s.player.last_clock.unwrap_or(0.0);
+    let prev = s.player.last_clock.unwrap_or(now);
     let dt = (now - prev).clamp(0.0, 0.5);
     s.player.last_clock = Some(now);
     let changed = crate::store_io::tick_animation(s, dt);
@@ -2782,22 +2782,30 @@ fn run_generate(s: &mut AppState) {
             return;
         }
     };
-    let kind = if s.r#gen.is_sprite {
-        AssetKind::Sprite {
+    let kind = match s.r#gen.effective_asset_kind() {
+        crate::state::GenAssetKind::Sprite => AssetKind::Sprite {
             size: Dimensions {
                 w: s.r#gen.sprite_w,
                 h: s.r#gen.sprite_h,
             },
-        }
-    } else {
-        AssetKind::Tileset {
+        },
+        crate::state::GenAssetKind::Tileset => AssetKind::Tileset {
             tile_size: Dimensions {
                 w: s.r#gen.tile_w,
                 h: s.r#gen.tile_h,
             },
             count: s.r#gen.tile_count as usize,
             autotile: None,
-        }
+        },
+        crate::state::GenAssetKind::Animation => AssetKind::Animation {
+            size: Dimensions {
+                w: s.r#gen.anim_w,
+                h: s.r#gen.anim_h,
+            },
+            frames: s.r#gen.anim_frames as usize,
+            fps: s.r#gen.anim_fps,
+            looping: s.r#gen.anim_looping,
+        },
     };
     let request = AssetRequest {
         name,
