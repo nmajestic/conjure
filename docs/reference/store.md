@@ -118,16 +118,17 @@ assets.
 ## Palette import
 
 `conjure palette import <file> [--card <prefix>] [--as-swap <name>]` imports
-`.hex` (Lospec-style hex lines), `.gpl` (GIMP Palette), or `.pal` (JASC-PAL /
-RIFF) palettes:
+`.hex` (Lospec-style hex lines), `.gpl` (GIMP Palette), or `.pal` (JASC-PAL)
+palettes:
 
 - Duplicate colors are deduplicated in order.
 - A non-colliding transparent slot is synthesized at index `0` (choosing a
   transparent color not present in the imported palette) so pixel index `0`
   remains transparent.
-- Without `--card`, creates and saves a new `StyleCard`; with `--card <prefix>`,
-  updates the target card (or adds/updates `swaps.<name>` when `--as-swap
-  <name>` is given).
+- Without `--card`, prints the parsed palette entries as JSON without modifying
+  `.conjure/`; with `--card <prefix>`, saves a new content-addressed copy of
+  the target card with its base palette replaced (or adds/updates `swaps.<name>`
+  when `--as-swap <name>` is given, leaving the original card untouched).
 
 Pixels are never updated in place. A changed asset is a new row with a new
 hash. Names aren't unique; listings show the name and a short hash, sorted in
