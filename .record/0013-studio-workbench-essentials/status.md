@@ -23,7 +23,7 @@
 |---|---|
 | plan revisions | 0 |
 | verify rounds / consecutive fails | 4 / 0 |
-| review rounds / consecutive findings | 0 / 0 |
+| review rounds / consecutive findings | 2 / 2 |
 | CI rounds / consecutive fails | 0 / 0 |
 
 ## Log

@@ -40,3 +40,31 @@
 |---|---|---|---|
 
 **Result:** FINDINGS 1
+
+
+## Round 2 — Fix — HEAD
+
+| Persona | Result |
+|---|---|
+| bug-hunter | FINDINGS 1 |
+| performance | CLEAR |
+
+### Findings
+| ID | Severity | Where | Problem | Fails when | Fix | From |
+|---|---|---|---|---|---|---|
+| F-2 | should-fix | `crates/conjure-app/src/store_io.rs:69-83` | `refresh` calls `std::mem::take(&mut state.assets)` to build `cached_thumbnails` before calling `load_library(&store, &mut cached_thumbnails)`. | `load_library` returns `Err(e)` (e.g., store read/decode error), causing `refresh` to set `state.notice` and return early with `state.assets` cleared instead of preserving the previous asset list. | Borrow or clone thumbnails from `state.assets` (or only replace `state.assets` after `load_library` succeeds). | bug-hunter-1 |
+
+### Dropped
+| Persona finding | Why disproved |
+|---|---|
+
+### Attention (user decision)
+| ID | Question | Options | Decision |
+|---|---|---|---|
+
+### Previous findings (Fix rounds)
+| ID | Fixed? |
+|---|---|
+| F-1 | yes |
+
+**Result:** FINDINGS 1
