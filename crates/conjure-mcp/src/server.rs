@@ -1,4 +1,4 @@
-//! The Conjure MCP server: fourteen tools over stdio or loopback HTTP.
+//! The Conjure MCP server: fifteen tools over stdio or loopback HTTP.
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
@@ -604,9 +604,15 @@ impl ConjureMcp {
                 ));
             }
         };
-        let opts = conjure_export::ExportOpts {
-            layout,
-            scale: p.scale.unwrap_or(1),
+        let format = match p
+            .format
+            .as_deref()
+            .map(conjure_export::ExportFormat::parse)
+            .transpose()
+        {
+            Ok(Some(fmt)) => fmt,
+            Ok(None) => conjure_export::ExportFormat::Conjure,
+            Err(e) => return tool_error(&e.to_string()),
         };
         let resolved_swap = match p.palette_swap.as_deref() {
             Some(spec) => match store.resolve_palette_swap(&card, spec, &self.root) {
@@ -621,13 +627,6 @@ impl ConjureMcp {
                 name: &r.name,
                 palette: &r.palette,
             });
-        let png = match conjure_export::export_png_with_palette(&card, &assets, &opts, swap_ref) {
-            Ok(png) => png,
-            Err(e) => return tool_error(&e.to_string()),
-        };
-        if let Err(e) = results::png_size_check(png.len()) {
-            return tool_error(&e);
-        }
         let mut animation: Option<conjure_export::ManifestAnimation> = None;
         if !summaries.is_empty() && summaries.iter().all(|s| s.kind == "animation") {
             let mut metas = Vec::with_capacity(summaries.len());
@@ -649,17 +648,104 @@ impl ConjureMcp {
                 });
             }
         }
-        let mut manifest = match conjure_export::export_manifest_with_options(
-            &card, &assets, &names, &opts, swap_ref, animation,
-        ) {
-            Ok(manifest) => manifest,
+        let asset_hashes: Vec<String> = summaries.iter().map(|s| s.hash.clone()).collect();
+        let pivot_map = match store.get_pivots(&asset_hashes) {
+            Ok(pivots) => pivots,
             Err(e) => return tool_error(&e.to_string()),
         };
-        manifest.style_card.hash = Some(card_hash);
-        success(&results::ExportOutput {
-            png_base64: results::png_base64(&png),
-            manifest,
-        })
+        let pivots_vec: Option<Vec<conjure_core::Pivot>> = if pivot_map.is_empty() {
+            None
+        } else {
+            Some(
+                asset_hashes
+                    .iter()
+                    .zip(&assets)
+                    .map(|(h, _a)| pivot_map.get(h).copied().unwrap_or_default())
+                    .collect(),
+            )
+        };
+        let bundle_opts = conjure_export::ExportBundleOpts {
+            layout,
+            scale: p.scale.unwrap_or(1),
+            extrude: p.extrude.unwrap_or(0),
+            padding: p.padding.unwrap_or(0),
+            format,
+            swap: swap_ref,
+            animation,
+            pivots: pivots_vec.as_deref(),
+            card_hash: Some(&card_hash),
+        };
+        let bundle = match conjure_export::export_bundle(&card, &assets, &names, &bundle_opts) {
+            Ok(bundle) => bundle,
+            Err(e) => return tool_error(&e.to_string()),
+        };
+        if let Err(e) = results::png_size_check(bundle.png.len()) {
+            return tool_error(&e);
+        }
+        let png_base64 = results::png_base64(&bundle.png);
+        match bundle.format {
+            conjure_export::ExportFormat::Conjure => success(&results::ExportOutput {
+                png_base64,
+                manifest: bundle.manifest,
+            }),
+            conjure_export::ExportFormat::Godot
+            | conjure_export::ExportFormat::Aseprite
+            | conjure_export::ExportFormat::Unity => {
+                let format_name = match bundle.format {
+                    conjure_export::ExportFormat::Godot => "godot",
+                    conjure_export::ExportFormat::Aseprite => "aseprite",
+                    conjure_export::ExportFormat::Unity => "unity",
+                    conjure_export::ExportFormat::Conjure => unreachable!(),
+                };
+                success(&results::EngineExportOutput {
+                    png_base64,
+                    format: format_name.to_string(),
+                    files: bundle.files,
+                })
+            }
+        }
+    }
+
+    #[tool(
+        name = "conjure_set_pivot",
+        description = "Set or clear the pivot point for a saved asset in the .conjure/ store."
+    )]
+    async fn conjure_set_pivot(
+        &self,
+        Parameters(p): Parameters<params::SetPivotParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let store = match self.store() {
+            Ok(store) => store,
+            Err(e) => return tool_error(&e),
+        };
+        let hash = match store.resolve_asset(&p.hash) {
+            Ok(hash) => hash,
+            Err(e) => {
+                if store.resolve_card(&p.hash).is_ok() {
+                    return tool_error(&format!(
+                        "{} is a style card, not an asset; conjure_set_pivot only accepts asset hashes",
+                        p.hash
+                    ));
+                }
+                return tool_error(&e.to_string());
+            }
+        };
+        let asset = match store.load_asset(&hash) {
+            Ok(asset) => asset,
+            Err(e) => return tool_error(&e.to_string()),
+        };
+        let pivot = match params::parse_pivot_param(p.pivot.as_ref(), asset.width, asset.height) {
+            Ok(pivot) => pivot,
+            Err(e) => return tool_error(&e),
+        };
+        if let Some(pv) = pivot {
+            if let Err(e) = store.set_pivot(&hash, pv) {
+                return tool_error(&e.to_string());
+            }
+        } else if let Err(e) = store.clear_pivot(&hash) {
+            return tool_error(&e.to_string());
+        }
+        success(&results::SetPivotOutput { hash, pivot })
     }
 }
 
@@ -675,10 +761,10 @@ impl ServerHandler for ConjureMcp {
                 "Conjure pixel-asset tools over a .conjure/ store: conjure_validate_card, \
                  conjure_validate, conjure_expand, conjure_repair, conjure_generate_seeded, \
                  conjure_generate, conjure_generate_card, conjure_models, conjure_init, \
-                 conjure_save, conjure_save_card, conjure_list, conjure_show, conjure_export. \
-                 Validate or expand first, save verified cards or assets with conjure_save_card \
-                 / conjure_save (run conjure_init once per project), then export sheets as \
-                 base64 PNGs with conjure_export.",
+                 conjure_save, conjure_save_card, conjure_list, conjure_show, conjure_set_pivot, \
+                 conjure_export. Validate or expand first, save verified cards or assets with \
+                 conjure_save_card / conjure_save (run conjure_init once per project), then export \
+                 sheets as base64 PNGs with conjure_export.",
             )
     }
 }
@@ -993,6 +1079,7 @@ mod tests {
             "conjure_save_card",
             "conjure_list",
             "conjure_show",
+            "conjure_set_pivot",
             "conjure_export",
         ];
         assert_eq!(names.len(), expected.len());
@@ -1492,6 +1579,9 @@ mod tests {
                 columns: None,
                 scale: None,
                 palette_swap: None,
+                format: None,
+                extrude: None,
+                padding: None,
             }))
             .await
             .unwrap();
@@ -1526,6 +1616,9 @@ mod tests {
                 columns: None,
                 scale: None,
                 palette_swap: None,
+                format: None,
+                extrude: None,
+                padding: None,
             }))
             .await
             .unwrap();
@@ -1544,6 +1637,9 @@ mod tests {
                 columns: Some(2),
                 scale: None,
                 palette_swap: None,
+                format: None,
+                extrude: None,
+                padding: None,
             }))
             .await
             .unwrap();
@@ -1592,6 +1688,9 @@ mod tests {
                     columns: None,
                     scale: None,
                     palette_swap: None,
+                    format: None,
+                    extrude: None,
+                    padding: None,
                 }))
                 .await
                 .unwrap();

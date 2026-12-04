@@ -144,6 +144,26 @@ pub struct ExportParams {
         description = "optional palette swap: named swap on card, saved card hash/prefix, or .hex/.gpl/.pal path"
     )]
     pub palette_swap: Option<String>,
+    #[serde(default)]
+    #[schemars(description = "export format: conjure (default), godot, aseprite, or unity")]
+    pub format: Option<String>,
+    #[serde(default)]
+    #[schemars(description = "optional edge extrusion in pixels (0..=4)")]
+    pub extrude: Option<u32>,
+    #[serde(default)]
+    #[schemars(description = "optional padding between sprites in pixels (0..=16)")]
+    pub padding: Option<u32>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+pub struct SetPivotParams {
+    #[schemars(description = "asset hash or unambiguous prefix of at least 8 characters")]
+    pub hash: String,
+    #[serde(default)]
+    #[schemars(
+        description = "pivot preset string (e.g. bottom_center), { x, y } object, or null/omitted to clear"
+    )]
+    pub pivot: Option<serde_json::Value>,
 }
 
 pub fn parse_request(value: &serde_json::Value) -> Result<conjure_core::AssetRequest, String> {
@@ -164,6 +184,40 @@ pub fn parse_spec(value: &serde_json::Value) -> Result<conjure_core::CompactSpec
 
 pub fn parse_dimensions(value: &serde_json::Value) -> Result<conjure_core::Dimensions, String> {
     serde_json::from_value(value.clone()).map_err(|e| format!("cannot parse tile_size: {e}"))
+}
+
+pub fn parse_pivot_param(
+    value: Option<&serde_json::Value>,
+    width: u32,
+    height: u32,
+) -> Result<Option<conjure_core::Pivot>, String> {
+    match value {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(serde_json::Value::String(spec)) => {
+            conjure_core::parse_pivot_spec(spec, width, height).map(Some)
+        }
+        Some(serde_json::Value::Object(map)) => {
+            if map.len() != 2 || !map.contains_key("x") || !map.contains_key("y") {
+                return Err(
+                    "pivot object must have exactly \"x\" and \"y\" integer fields".to_string(),
+                );
+            }
+            let parse_u32 = |key: &str| -> Result<u32, String> {
+                let v = map.get(key).expect("checked");
+                let n = v
+                    .as_u64()
+                    .ok_or_else(|| format!("pivot.{key} must be a non-negative integer"))?;
+                u32::try_from(n).map_err(|_| format!("pivot.{key} is out of u32 range"))
+            };
+            let pivot = conjure_core::Pivot {
+                x: parse_u32("x")?,
+                y: parse_u32("y")?,
+            };
+            pivot.validate(width, height)?;
+            Ok(Some(pivot))
+        }
+        Some(_) => Err("pivot must be a preset string, { x, y } object, or null".to_string()),
+    }
 }
 
 #[cfg(test)]

@@ -93,6 +93,19 @@ pub struct ExportOutput {
     pub manifest: conjure_export::Manifest,
 }
 
+#[derive(serde::Serialize)]
+pub struct EngineExportOutput {
+    pub png_base64: String,
+    pub format: String,
+    pub files: Vec<conjure_export::ExportFile>,
+}
+
+#[derive(serde::Serialize)]
+pub struct SetPivotOutput {
+    pub hash: String,
+    pub pivot: Option<conjure_core::Pivot>,
+}
+
 pub const MAX_MCP_PNG_BYTES: usize = 8 * 1024 * 1024;
 
 pub fn png_size_check(png_len: usize) -> Result<(), String> {
