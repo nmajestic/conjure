@@ -56,12 +56,37 @@ pub(crate) fn system_prompt_with_exemplars(
             size.w, size.h
         )),
         AssetKind::Tileset {
-            tile_size, count, ..
+            tile_size,
+            count,
+            autotile,
+        } => {
+            prompt.push_str(&format!(
+                "composition guidance (tileset): draw {} cohesive, distinct {}x{} tiles that share the palette, outline, shading, era, theme, and style notes.\n",
+                count, tile_size.w, tile_size.h
+            ));
+            match autotile {
+                Some(conjure_core::AutotileLayout::Seamless) => {
+                    prompt.push_str(
+                        "autotile guidance (seamless): each tile's top edge must wrap seamlessly into its bottom edge, and its left edge must wrap seamlessly into its right edge.\n\n",
+                    );
+                }
+                Some(conjure_core::AutotileLayout::Grid3x3) => {
+                    prompt.push_str(
+                        "autotile guidance (grid3x3 9-slice): produce 9 tiles in order: 0=top-left, 1=top, 2=top-right, 3=left, 4=center, 5=right, 6=bottom-left, 7=bottom, 8=bottom-right, with matching adjacent inner seams.\n\n",
+                    );
+                }
+                None => prompt.push('\n'),
+            }
+        }
+        AssetKind::Animation {
+            size,
+            frames,
+            fps,
+            looping,
         } => prompt.push_str(&format!(
-            "composition guidance (tileset): draw {} cohesive, distinct {}x{} tiles that share the palette, outline, shading, era, theme, and style notes.\n\n",
-            count, tile_size.w, tile_size.h
+            "composition guidance (animation): draw {} cohesive {}x{} animation frames at {} fps (looping: {}), maintaining consistent proportions, palette, and silhouette across frames.\n\n",
+            frames, size.w, size.h, fps, looping
         )),
-        AssetKind::Animation { .. } => todo!(),
     }
 
     if !exemplars.is_empty() {
@@ -130,7 +155,14 @@ pub(crate) fn critique_user_prompt(
                 prompt.push_str("\n\n");
             }
         }
-        AssetKind::Animation { .. } => todo!(),
+        AssetKind::Animation { .. } => {
+            for (idx, asset) in assets.iter().enumerate() {
+                let rows = conjure_core::asset_to_rows(asset)?;
+                prompt.push_str(&format!("Frame {idx}:\n"));
+                prompt.push_str(&rows.join("\n"));
+                prompt.push_str("\n\n");
+            }
+        }
     }
 
     prompt.push_str(
@@ -156,8 +188,35 @@ pub(crate) fn user_prompt(request: &AssetRequest) -> String {
             "draw the tileset '{}' as {} tiles, each {}x{}.{subject} respond with ONLY the JSON spec, no code fences, no commentary.",
             request.name, count, tile_size.w, tile_size.h
         ),
-        AssetKind::Animation { .. } => todo!(),
+        AssetKind::Animation { size, frames, .. } => format!(
+            "draw the animation '{}' as {} frames, each {}x{}.{subject} respond with ONLY the JSON spec, no code fences, no commentary.",
+            request.name, frames, size.w, size.h
+        ),
     }
+}
+
+pub(crate) fn animation_frame_user_prompt(
+    request: &AssetRequest,
+    frame_idx: u32,
+    frames: u32,
+) -> String {
+    let subject = match request.effective_prompt() {
+        Some(desc) => format!(" subject prompt: {desc}."),
+        None => String::new(),
+    };
+    let size = match request.kind {
+        AssetKind::Animation { size, .. } | AssetKind::Sprite { size } => size,
+        AssetKind::Tileset { tile_size, .. } => tile_size,
+    };
+    format!(
+        "draw frame {} of {} (0-indexed: {}) for animation '{}' as a {}x{} pixel grid.{subject} keep the character/subject consistent with the anchor reference frame(s). respond with ONLY the JSON spec, no code fences, no commentary.",
+        frame_idx + 1,
+        frames,
+        frame_idx,
+        request.name,
+        size.w,
+        size.h
+    )
 }
 
 fn append_schema(prompt: &mut String, request: &AssetRequest) {
@@ -189,7 +248,19 @@ fn append_schema(prompt: &mut String, request: &AssetRequest) {
                 count
             ));
         }
-        AssetKind::Animation { .. } => todo!(),
+        AssetKind::Animation { size, frames, .. } => {
+            prompt.push_str(&format!(
+                "respond with exactly this JSON schema: {{\"type\":\"animation\",\"frames\":[[\"...row...\"],...]}}, with exactly {} frames, each {} rows of {} chars.\n\n",
+                frames, size.h, size.w
+            ));
+            prompt.push_str(&format!(
+                "recommended (especially for grids >= 12x12): you may instead respond with a layered DrawSpec:\n\
+                 {{\"type\":\"animation_draw\",\"frames\":[{{\"ops\":[...],\"mirror_x\":false,\"mirror_y\":false,\"auto_shade\":false,\"auto_outline\":false,\"overlay\":[]}},...]}} with {} frames.\n\
+                 available ops: fill, rect, ellipse, line, polygon, flood_fill, pixel, patch.\n\
+                 optional post-processing: symmetry (mirror_x, mirror_y), auto_shade, auto_outline, and overlay.\n\n",
+                frames
+            ));
+        }
     }
 }
 
@@ -197,7 +268,7 @@ fn kind_width(request: &AssetRequest) -> u32 {
     match request.kind {
         AssetKind::Sprite { size } => size.w,
         AssetKind::Tileset { tile_size, .. } => tile_size.w,
-        AssetKind::Animation { .. } => todo!(),
+        AssetKind::Animation { size, .. } => size.w,
     }
 }
 
