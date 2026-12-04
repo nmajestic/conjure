@@ -1,5 +1,6 @@
 pub mod r#gen;
 pub mod pixels;
+pub mod session;
 pub mod state;
 pub mod store_io;
 pub mod ui;

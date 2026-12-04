@@ -1,0 +1,14 @@
+# Spec Auditor Review (Round 1)
+
+**Status:** CLEAR
+
+## AC check
+
+| AC | Met? | Evidence (file:line, test) |
+|---|---|---|
+| AC-1 | Yes | `crates/conjure-app/src/store_io.rs` (`toggle_select`, `select_all_visible`, `clear_selection`), `crates/conjure-app/src/ui.rs:492,582,1037`, `crates/conjure-app/tests/studio_workbench.rs` (`ac1_multiselect_select_all_visible_clear_and_batch_sheet_export`) |
+| AC-2 | Yes | `crates/conjure-app/src/pixels.rs` (`compose_thumbnail_rgba`, `compose_thumbnail`), `crates/conjure-app/src/store_io.rs` (`load_library`), `crates/conjure-app/src/ui.rs:556`, `crates/conjure-app/tests/studio_workbench.rs` (`ac2_library_pixel_thumbnails_match_card_palette_and_update_on_save`) |
+| AC-3 | Yes | `crates/conjure-app/src/state.rs` (`visible_assets`, `all_tags`), `crates/conjure-app/src/store_io.rs` (`set_tag_filter`, `add_tag_to_selected`, `remove_tag_from_selected`, `delete_asset`, `delete_card`), `crates/conjure-app/src/ui.rs:455,465,818,840,1091`, `crates/conjure-app/tests/studio_workbench.rs` (`ac3_search_tag_filter_tag_mutations_and_asset_card_deletion`) |
+| AC-4 | Yes | `crates/conjure-app/src/pixels.rs` (`PreviewBackdrop`, `PreviewOpts`, `compose_rgba_with_opts`, `compose_with_opts`), `crates/conjure-app/src/store_io.rs` (`recompose_preview`, `set_backdrop`, `toggle_pixel_grid`, `toggle_tile_3x3`), `crates/conjure-app/src/ui.rs:624-669`, `crates/conjure-app/tests/studio_workbench.rs` (`ac4_preview_backdrops_pixel_grid_threshold_and_3x3_tile_repeat`) |
+| AC-5 | Yes | `crates/conjure-app/src/session.rs` (`StudioSession`, `load_session`, `save_session`, `is_safe_base_url`), `crates/conjure-app/src/state.rs` (`to_session`, `apply_loaded_session`), `crates/conjure-app/src/store_io.rs` (`persist_session`, `apply_session`), `crates/conjure-app/tests/studio_workbench.rs` (`ac5_session_persistence_restores_preferences_and_survives_gc`) |
+| AC-6 | Yes | `crates/conjure-agent/src/gen.rs:39,261-268` (`GenEvent::VerifyDiagnostic`), `crates/conjure-agent/src/card.rs:58-64`, `crates/conjure-app/src/gen.rs` (`StartWithOpts`, `format_elapsed_ms`, `format_event_with_timing`, `pending_provenance`), `crates/conjure-app/src/store_io.rs` (`save_generated`), `crates/conjure-app/src/ui.rs:1563,1776,1787,1899`, `crates/conjure-agent/tests/verify_diagnostic_events.rs` (`ac6_verify_diagnostic_events_emitted_for_asset_and_card_failures`), `crates/conjure-app/tests/studio_workbench.rs` (`ac6_live_diagnostics_quality_critique_toggles_timing_and_provenance_save`) |

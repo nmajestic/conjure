@@ -444,18 +444,70 @@ fn library_panel(s: &AppState, t: Theme) -> El {
         );
     }
     if !s.assets.is_empty() {
-        let visible: Vec<_> = match s.selected_card.as_deref() {
-            Some(selected_card) => s
-                .assets
-                .iter()
-                .filter(|a| a.card_hash == selected_card)
-                .collect(),
-            None => s.assets.iter().collect(),
-        };
+        let visible = s.visible_assets();
         panel = panel.child(
             text(format!("Assets ({})", visible.len()))
                 .font(type_::SECTION)
                 .color(t.text_secondary),
+        );
+        panel = panel.child(
+            text_input(&s.search_edit, type_::BODY)
+                .key("library-search")
+                .label("Search assets")
+                .single_line()
+                .on_edit(|s: &mut AppState| &mut s.search_edit)
+                .on_input_change(|s: &mut AppState, _| {
+                    s.search_query = s.search_edit.text.clone();
+                }),
+        );
+        let all_tags = s.all_tags();
+        if !all_tags.is_empty() || s.tag_filter.is_some() {
+            let mut tag_row = row().key("library-tag-filters").gap(4.0).items_center();
+            tag_row = tag_row.child(button(
+                "library-tag-filter-all".to_string(),
+                "all".to_string(),
+                s.tag_filter.is_none(),
+                s.tag_filter.is_none(),
+                t,
+                |s: &mut AppState| crate::store_io::set_tag_filter(s, None),
+            ));
+            for tag in all_tags {
+                let active = s.tag_filter.as_deref() == Some(tag.as_str());
+                let tag_clone = tag.clone();
+                tag_row = tag_row.child(button(
+                    format!("library-tag-filter-{tag}"),
+                    tag,
+                    active,
+                    active,
+                    t,
+                    move |s: &mut AppState| {
+                        crate::store_io::set_tag_filter(s, Some(tag_clone.clone()))
+                    },
+                ));
+            }
+            panel = panel.child(tag_row);
+        }
+        panel = panel.child(
+            row()
+                .key("library-select-bar")
+                .gap(4.0)
+                .items_center()
+                .child(button(
+                    "library-select-all".to_string(),
+                    "select all".to_string(),
+                    false,
+                    false,
+                    t,
+                    crate::store_io::select_all_visible,
+                ))
+                .child(button(
+                    "library-clear-selection".to_string(),
+                    "clear".to_string(),
+                    false,
+                    false,
+                    t,
+                    crate::store_io::clear_selection,
+                )),
         );
         let mut seen_hashes: HashMap<String, usize> = HashMap::new();
         for asset in visible {
@@ -464,19 +516,21 @@ fn library_panel(s: &AppState, t: Theme) -> El {
                 .entry(hash8.clone())
                 .and_modify(|c| *c += 1)
                 .or_insert(0);
-            let key = if *count == 0 {
-                format!("browse-asset-{hash8}")
+            let suffix = if *count == 0 {
+                hash8
             } else {
-                format!("browse-asset-{hash8}-{count}")
+                format!("{hash8}-{count}")
             };
             let asset_hash = asset.hash.clone();
             let asset_name = asset.name.clone();
+            let check_hash = asset.hash.clone();
+            let check_name = asset.name.clone();
             let selected = s
                 .selection
                 .iter()
                 .any(|(h, n)| h == &asset.hash && n == &asset.name);
             let mut row_el = row()
-                .key(key)
+                .key(format!("browse-asset-{suffix}"))
                 .role("row")
                 .label(format!(
                     "{} {} {}x{}",
@@ -484,6 +538,7 @@ fn library_panel(s: &AppState, t: Theme) -> El {
                 ))
                 .checked(selected)
                 .focusable(true)
+                .grow(1.0)
                 .gap(8.0)
                 .px(6.0)
                 .py(4.0)
@@ -495,15 +550,23 @@ fn library_panel(s: &AppState, t: Theme) -> El {
                 })
                 .on_press(move |s: &mut AppState| {
                     crate::store_io::select(s, &asset_hash, &asset_name)
-                })
-                .child(
-                    text(format!(
-                        "{} {} {}x{}",
-                        asset.name, asset.kind, asset.w, asset.h
-                    ))
-                    .font(type_::LABEL)
-                    .color(if selected { t.bg } else { t.text }),
+                });
+            if let Some(thumb) = &asset.thumbnail {
+                row_el = row_el.child(
+                    el().key(format!("browse-asset-thumb-{suffix}"))
+                        .size(24.0, 24.0)
+                        .pixels_fit(&thumb.pixels, SurfaceFit::Fit)
+                        .image_filter(ImageFilter::Nearest),
                 );
+            }
+            row_el = row_el.child(
+                text(format!(
+                    "{} {} {}x{}",
+                    asset.name, asset.kind, asset.w, asset.h
+                ))
+                .font(type_::LABEL)
+                .color(if selected { t.bg } else { t.text }),
+            );
             if !asset.tags.is_empty() {
                 row_el = row_el.child(
                     text(asset.tags.join(" "))
@@ -511,10 +574,106 @@ fn library_panel(s: &AppState, t: Theme) -> El {
                         .color(if selected { t.bg } else { t.text_secondary }),
                 );
             }
-            panel = panel.child(row_el);
+            panel = panel.child(
+                row()
+                    .gap(4.0)
+                    .items_center()
+                    .child(button(
+                        format!("browse-asset-check-{suffix}"),
+                        if selected { "[x]" } else { "[ ]" }.to_string(),
+                        selected,
+                        selected,
+                        t,
+                        move |s: &mut AppState| {
+                            crate::store_io::toggle_select(s, &check_hash, &check_name)
+                        },
+                    ))
+                    .child(row_el),
+            );
         }
     }
     panel
+}
+
+fn preview_toolbar(s: &AppState, t: Theme) -> El {
+    use crate::pixels::PreviewBackdrop;
+    col()
+        .key("preview-toolbar")
+        .gap(4.0)
+        .child(
+            row()
+                .gap(6.0)
+                .items_center()
+                .child(button(
+                    "zoom-out".to_string(),
+                    "zoom out".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| crate::store_io::zoom(s, -1),
+                ))
+                .child(button(
+                    "zoom-in".to_string(),
+                    "zoom in".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| crate::store_io::zoom(s, 1),
+                ))
+                .child(button(
+                    "preview-grid-toggle".to_string(),
+                    "grid".to_string(),
+                    s.pixel_grid,
+                    s.pixel_grid,
+                    t,
+                    crate::store_io::toggle_pixel_grid,
+                ))
+                .child(button(
+                    "preview-tile-3x3".to_string(),
+                    "tile 3x3".to_string(),
+                    s.tile_3x3,
+                    s.tile_3x3,
+                    t,
+                    crate::store_io::toggle_tile_3x3,
+                )),
+        )
+        .child(
+            row()
+                .gap(6.0)
+                .items_center()
+                .child(button(
+                    "preview-backdrop-checker".to_string(),
+                    "checker".to_string(),
+                    s.backdrop == PreviewBackdrop::Checker,
+                    s.backdrop == PreviewBackdrop::Checker,
+                    t,
+                    |s: &mut AppState| crate::store_io::set_backdrop(s, PreviewBackdrop::Checker),
+                ))
+                .child(button(
+                    "preview-backdrop-dark".to_string(),
+                    "dark".to_string(),
+                    s.backdrop == PreviewBackdrop::Dark,
+                    s.backdrop == PreviewBackdrop::Dark,
+                    t,
+                    |s: &mut AppState| crate::store_io::set_backdrop(s, PreviewBackdrop::Dark),
+                ))
+                .child(button(
+                    "preview-backdrop-light".to_string(),
+                    "light".to_string(),
+                    s.backdrop == PreviewBackdrop::Light,
+                    s.backdrop == PreviewBackdrop::Light,
+                    t,
+                    |s: &mut AppState| crate::store_io::set_backdrop(s, PreviewBackdrop::Light),
+                ))
+                .child(button(
+                    "preview-backdrop-magenta".to_string(),
+                    "magenta".to_string(),
+                    s.backdrop == PreviewBackdrop::Magenta,
+                    s.backdrop == PreviewBackdrop::Magenta,
+                    t,
+                    |s: &mut AppState| crate::store_io::set_backdrop(s, PreviewBackdrop::Magenta),
+                )),
+        )
 }
 
 /// The selected asset's pixels, metadata, palette and zoom controls, or the Style Card Inspector.
@@ -603,26 +762,7 @@ fn preview_pane(s: &AppState, t: Theme) -> El {
             }
             pending_col = pending_col
                 .child(strip)
-                .child(
-                    row()
-                        .gap(8.0)
-                        .child(button(
-                            "zoom-out".to_string(),
-                            "zoom out".to_string(),
-                            false,
-                            false,
-                            t,
-                            |s: &mut AppState| crate::store_io::zoom(s, -1),
-                        ))
-                        .child(button(
-                            "zoom-in".to_string(),
-                            "zoom in".to_string(),
-                            false,
-                            false,
-                            t,
-                            |s: &mut AppState| crate::store_io::zoom(s, 1),
-                        )),
-                )
+                .child(preview_toolbar(s, t))
                 .child(refine_bar(s, false, t));
             return pane.child(pending_col);
         }
@@ -640,6 +780,17 @@ fn preview_pane(s: &AppState, t: Theme) -> El {
                 .color(t.text_secondary),
         );
     };
+    let active_hash = s
+        .selection
+        .last()
+        .map(|(h, _)| h.clone())
+        .unwrap_or_default();
+    let active_tags = s
+        .selection
+        .last()
+        .and_then(|(h, n)| s.assets.iter().find(|a| &a.hash == h && &a.name == n))
+        .map(|a| a.tags.clone())
+        .unwrap_or_default();
     pane = pane
         .child(
             el().key("preview")
@@ -649,19 +800,32 @@ fn preview_pane(s: &AppState, t: Theme) -> El {
                 .image_filter(ImageFilter::Nearest),
         )
         .child(
-            text(format!("{}x{} at zoom ×{}", p.w, p.h, p.zoom))
-                .font(type_::MONO_CAPTION)
-                .color(t.text_secondary),
-        )
-        .child(
-            text(
-                s.selection
-                    .first()
-                    .map(|(h, _)| h.clone())
-                    .unwrap_or_default(),
-            )
-            .font(type_::MONO_CAPTION)
-            .color(t.text_secondary),
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(
+                    text(format!("{}x{} at zoom ×{}", p.w, p.h, p.zoom))
+                        .font(type_::MONO_CAPTION)
+                        .color(t.text_secondary),
+                )
+                .child(
+                    text(active_hash.clone())
+                        .font(type_::MONO_CAPTION)
+                        .color(t.text_secondary)
+                        .grow(1.0),
+                )
+                .child(button(
+                    "asset-delete".to_string(),
+                    "delete".to_string(),
+                    false,
+                    false,
+                    t,
+                    move |s: &mut AppState| {
+                        if let Some((h, _)) = s.selection.last().cloned() {
+                            crate::store_io::delete_asset(s, &h);
+                        }
+                    },
+                )),
         );
     let mut strip = row().key("swatches").gap(6.0);
     for (i, rgba) in p.palette.iter().enumerate() {
@@ -673,28 +837,45 @@ fn preview_pane(s: &AppState, t: Theme) -> El {
                 .border(1.0, t.separator),
         );
     }
+    let mut tags_bar = row().key("asset-tags-bar").gap(4.0).items_center();
+    for tag in active_tags {
+        let tag_clone = tag.clone();
+        tags_bar = tags_bar.child(button(
+            format!("asset-tag-remove-{tag}"),
+            format!("{tag} ×"),
+            false,
+            false,
+            t,
+            move |s: &mut AppState| crate::store_io::remove_tag_from_selected(s, &tag_clone),
+        ));
+    }
+    tags_bar = tags_bar
+        .child(
+            text_input(&s.new_tag_edit, type_::MONO_CAPTION)
+                .key("asset-tag-input")
+                .label("Add tag")
+                .single_line()
+                .grow(1.0)
+                .on_edit(|s: &mut AppState| &mut s.new_tag_edit)
+                .on_input_change(|s: &mut AppState, _| {
+                    s.new_tag = s.new_tag_edit.text.clone();
+                }),
+        )
+        .child(button(
+            "asset-tag-add".to_string(),
+            "+ tag".to_string(),
+            false,
+            false,
+            t,
+            |s: &mut AppState| {
+                let tag = s.new_tag.clone();
+                crate::store_io::add_tag_to_selected(s, &tag);
+            },
+        ));
     pane = pane
         .child(strip)
-        .child(
-            row()
-                .gap(8.0)
-                .child(button(
-                    "zoom-out".to_string(),
-                    "zoom out".to_string(),
-                    false,
-                    false,
-                    t,
-                    |s: &mut AppState| crate::store_io::zoom(s, -1),
-                ))
-                .child(button(
-                    "zoom-in".to_string(),
-                    "zoom in".to_string(),
-                    false,
-                    false,
-                    t,
-                    |s: &mut AppState| crate::store_io::zoom(s, 1),
-                )),
-        )
+        .child(preview_toolbar(s, t))
+        .child(tags_bar)
         .child(refine_bar(s, true, t));
     pane
 }
@@ -751,7 +932,10 @@ fn export_panel(s: &AppState, t: Theme) -> El {
             !s.export.grid,
             !s.export.grid,
             t,
-            |s: &mut AppState| s.export.grid = false,
+            |s: &mut AppState| {
+                s.export.grid = false;
+                crate::store_io::persist_session(s);
+            },
         ))
         .child(button(
             "export-grid".to_string(),
@@ -759,7 +943,10 @@ fn export_panel(s: &AppState, t: Theme) -> El {
             s.export.grid,
             s.export.grid,
             t,
-            |s: &mut AppState| s.export.grid = true,
+            |s: &mut AppState| {
+                s.export.grid = true;
+                crate::store_io::persist_session(s);
+            },
         ));
     if s.export.grid {
         controls = controls.child(
@@ -772,7 +959,10 @@ fn export_panel(s: &AppState, t: Theme) -> El {
                     false,
                     false,
                     t,
-                    |s: &mut AppState| s.export.columns = s.export.columns.saturating_sub(1).max(1),
+                    |s: &mut AppState| {
+                        s.export.columns = s.export.columns.saturating_sub(1).max(1);
+                        crate::store_io::persist_session(s);
+                    },
                 ))
                 .child(
                     text(s.export.columns.to_string())
@@ -785,7 +975,10 @@ fn export_panel(s: &AppState, t: Theme) -> El {
                     false,
                     false,
                     t,
-                    |s: &mut AppState| s.export.columns = s.export.columns.saturating_add(1),
+                    |s: &mut AppState| {
+                        s.export.columns = s.export.columns.saturating_add(1);
+                        crate::store_io::persist_session(s);
+                    },
                 )),
         );
     }
@@ -804,6 +997,7 @@ fn export_panel(s: &AppState, t: Theme) -> El {
                     8 => 16,
                     _ => 1,
                 };
+                crate::store_io::persist_session(s);
             },
         ))
         .child(
@@ -833,7 +1027,18 @@ fn export_panel(s: &AppState, t: Theme) -> El {
     col()
         .key("export")
         .gap(8.0)
-        .child(text("Export").font(type_::SECTION).color(t.text_secondary))
+        .child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(text("Export").font(type_::SECTION).color(t.text_secondary))
+                .child(
+                    text(format!("{} selected", s.selection.len()))
+                        .key("export-count")
+                        .font(type_::MONO_CAPTION)
+                        .color(t.text_secondary),
+                ),
+        )
         .child(controls)
         .child(
             text(s.export.message.clone().unwrap_or_default())
@@ -880,7 +1085,17 @@ fn card_inspector(
                         .color(t.text_secondary),
                 ),
         );
-    if saved_hash.is_none() {
+    if let Some(hash) = saved_hash {
+        let card_hash = hash.to_string();
+        inspector = inspector.child(row().gap(8.0).child(button(
+            "card-inspector-delete".to_string(),
+            "delete card".to_string(),
+            false,
+            false,
+            t,
+            move |s: &mut AppState| crate::store_io::delete_card(s, &card_hash),
+        )));
+    } else {
         inspector = inspector.child(
             row()
                 .gap(8.0)
@@ -1004,7 +1219,10 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                     g.provider == crate::state::Provider::Http,
                     g.provider == crate::state::Provider::Http,
                     t,
-                    |s: &mut AppState| s.r#gen.provider = crate::state::Provider::Http,
+                    |s: &mut AppState| {
+                        s.r#gen.provider = crate::state::Provider::Http;
+                        crate::store_io::persist_session(s);
+                    },
                 ))
                 .child(button(
                     "gen-provider-opencode".to_string(),
@@ -1014,6 +1232,7 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                     t,
                     |s: &mut AppState| {
                         s.r#gen.provider = crate::state::Provider::OpenCode;
+                        crate::store_io::persist_session(s);
                     },
                 ))
                 .child(button(
@@ -1024,6 +1243,7 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                     t,
                     |s: &mut AppState| {
                         s.r#gen.provider = crate::state::Provider::Offline;
+                        crate::store_io::persist_session(s);
                     },
                 )),
         )
@@ -1050,6 +1270,7 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                 .on_edit(|s: &mut AppState| &mut s.r#gen.base_url_edit)
                 .on_input_change(|s: &mut AppState, _| {
                     s.r#gen.base_url = s.r#gen.base_url_edit.text.clone();
+                    crate::store_io::persist_session(s);
                 }),
         );
     }
@@ -1072,6 +1293,7 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                 s.r#gen.provider = crate::state::Provider::Http;
                 s.r#gen.set_base_url(base_url.clone());
                 s.r#gen.model = model.clone();
+                crate::store_io::persist_session(s);
             },
         ));
     }
@@ -1088,6 +1310,7 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
             move |s: &mut AppState| {
                 s.r#gen.provider = crate::state::Provider::OpenCode;
                 s.r#gen.model = model.clone();
+                crate::store_io::persist_session(s);
             },
         ));
     }
@@ -1320,19 +1543,30 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
 
         let mut log = col().key("gen-events").gap(2.0);
         for (i, event) in g.events.iter().enumerate() {
+            let line =
+                crate::r#gen::format_event_with_timing(event, g.event_timings_ms.get(i).copied());
             log = log.child(
-                text(event.clone())
+                text(line)
                     .key(format!("gen-event-{i}"))
                     .font(type_::MONO_CAPTION)
                     .color(t.text_secondary),
             );
         }
-        return cockpit
-            .child(
-                text("Events")
+        let mut events_header = row().gap(6.0).items_center().child(
+            text("Events")
+                .font(type_::MONO_CAPTION)
+                .color(t.text_secondary),
+        );
+        if let Some(ms) = g.last_elapsed_ms {
+            events_header = events_header.child(
+                text(crate::r#gen::format_elapsed_ms(ms))
+                    .key("gen-events-elapsed")
                     .font(type_::MONO_CAPTION)
                     .color(t.text_secondary),
-            )
+            );
+        }
+        return cockpit
+            .child(events_header)
             .child(log.scroll(ScrollSpec { stick_bottom: true }).max_h(140.0));
     }
 
@@ -1533,7 +1767,34 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                 t,
                 |s: &mut AppState| s.r#gen.use_exemplars = !s.r#gen.use_exemplars,
             )
-        });
+        })
+        .child(
+            row()
+                .gap(6.0)
+                .items_center()
+                .child(button(
+                    "gen-check-quality".to_string(),
+                    "quality check".to_string(),
+                    g.check_quality,
+                    g.check_quality,
+                    t,
+                    |s: &mut AppState| {
+                        s.r#gen.check_quality = !s.r#gen.check_quality;
+                        crate::store_io::persist_session(s);
+                    },
+                ))
+                .child(button(
+                    "gen-critique".to_string(),
+                    "self-critique".to_string(),
+                    g.critique,
+                    g.critique,
+                    t,
+                    |s: &mut AppState| {
+                        s.r#gen.critique = !s.r#gen.critique;
+                        crate::store_io::persist_session(s);
+                    },
+                )),
+        );
 
     // While a run is active only the cancel control shows; there is no run button.
     if g.state == RunState::Running {
@@ -1618,19 +1879,30 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
 
     let mut log = col().key("gen-events").gap(2.0);
     for (i, event) in g.events.iter().enumerate() {
+        let line =
+            crate::r#gen::format_event_with_timing(event, g.event_timings_ms.get(i).copied());
         log = log.child(
-            text(event.clone())
+            text(line)
                 .key(format!("gen-event-{i}"))
                 .font(type_::MONO_CAPTION)
                 .color(t.text_secondary),
         );
     }
-    cockpit
-        .child(
-            text("Events")
+    let mut events_header = row().gap(6.0).items_center().child(
+        text("Events")
+            .font(type_::MONO_CAPTION)
+            .color(t.text_secondary),
+    );
+    if let Some(ms) = g.last_elapsed_ms {
+        events_header = events_header.child(
+            text(crate::r#gen::format_elapsed_ms(ms))
+                .key("gen-events-elapsed")
                 .font(type_::MONO_CAPTION)
                 .color(t.text_secondary),
-        )
+        );
+    }
+    cockpit
+        .child(events_header)
         .child(log.scroll(ScrollSpec { stick_bottom: true }).max_h(140.0))
 }
 
@@ -1712,13 +1984,16 @@ fn run_generate(s: &mut AppState) {
             exemplars: crate::store_io::load_exemplars(s, &card_hash),
             refinement: None,
         };
-        let _ = tx.send(GenCommand::Start {
+        let _ = tx.send(GenCommand::StartWithOpts {
             run_id: s.r#gen.run_id,
             provider: s.r#gen.provider,
             model: s.r#gen.model.clone(),
             base_url,
             request,
             context,
+            check_quality: s.r#gen.check_quality,
+            critique: s.r#gen.critique,
+            parent_hash: None,
         });
     }
 }
@@ -1729,6 +2004,14 @@ fn run_refine(s: &mut AppState, from_saved: bool) {
         s.notice = Some("refine prompt is required".to_string());
         return;
     }
+    let parent_hash = if from_saved {
+        s.selection.last().map(|(h, _)| h.clone())
+    } else {
+        s.r#gen
+            .pending_provenance
+            .as_ref()
+            .and_then(|p| p.parent_hash.clone())
+    };
     let (request, previous, card_hash) =
         if from_saved && let Some((asset_hash, asset_name)) = s.selection.last().cloned() {
             let Some(row) = s
@@ -1808,7 +2091,13 @@ fn run_refine(s: &mut AppState, from_saved: bool) {
         .map_or_else(Vec::new, |h| crate::store_io::load_exemplars(s, h));
 
     if s.r#gen.provider == crate::state::Provider::Offline {
-        crate::r#gen::run_offline_refine(s, request, previous, &instruction);
+        crate::r#gen::run_offline_refine_with_parent(
+            s,
+            request,
+            previous,
+            &instruction,
+            parent_hash,
+        );
         return;
     }
 
@@ -1819,7 +2108,7 @@ fn run_refine(s: &mut AppState, from_saved: bool) {
         } else {
             String::new()
         };
-        let _ = tx.send(GenCommand::Start {
+        let _ = tx.send(GenCommand::StartWithOpts {
             run_id: s.r#gen.run_id,
             provider: s.r#gen.provider,
             model: s.r#gen.model.clone(),
@@ -1832,6 +2121,9 @@ fn run_refine(s: &mut AppState, from_saved: bool) {
                     instruction,
                 }),
             },
+            check_quality: s.r#gen.check_quality,
+            critique: s.r#gen.critique,
+            parent_hash,
         });
     }
 }

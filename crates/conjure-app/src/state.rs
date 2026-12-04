@@ -32,6 +32,7 @@ pub struct AssetRow {
     pub h: u32,
     pub tags: Vec<String>,
     pub card_hash: String,
+    pub thumbnail: Option<crate::pixels::Thumbnail>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -93,6 +94,11 @@ pub struct GenPanel {
     pub pending_tile: usize,
     pub pending_preview: Option<Preview>,
     pub run_id: u64,
+    pub check_quality: bool,
+    pub critique: bool,
+    pub event_timings_ms: Vec<u64>,
+    pub last_elapsed_ms: Option<u64>,
+    pub pending_provenance: Option<conjure_store::Provenance>,
     pub use_exemplars: bool,
     pub refine_prompt: String,
     pub refine_prompt_edit: rune::TextEdit,
@@ -170,6 +176,14 @@ pub struct AppState {
     pub selection: Vec<(String, String)>,
     pub preview: Option<Preview>,
     pub zoom: u32,
+    pub backdrop: crate::pixels::PreviewBackdrop,
+    pub pixel_grid: bool,
+    pub tile_3x3: bool,
+    pub search_query: String,
+    pub search_edit: rune::TextEdit,
+    pub tag_filter: Option<String>,
+    pub new_tag: String,
+    pub new_tag_edit: rune::TextEdit,
     pub export: ExportPanel,
     pub r#gen: GenPanel,
     pub gen_tx: Option<std::sync::mpsc::Sender<GenCommand>>,
@@ -191,6 +205,14 @@ impl AppState {
             selection: Vec::new(),
             preview: None,
             zoom: 1,
+            backdrop: crate::pixels::PreviewBackdrop::default(),
+            pixel_grid: false,
+            tile_3x3: false,
+            search_query: String::new(),
+            search_edit: rune::TextEdit::new(""),
+            tag_filter: None,
+            new_tag: String::new(),
+            new_tag_edit: rune::TextEdit::new(""),
             export: ExportPanel {
                 grid: false,
                 columns: 4,
@@ -234,14 +256,126 @@ impl AppState {
                 use_exemplars: true,
                 refine_prompt: String::new(),
                 refine_prompt_edit: rune::TextEdit::new(""),
+                check_quality: false,
+                critique: false,
+                event_timings_ms: Vec::new(),
+                last_elapsed_ms: None,
+                pending_provenance: None,
             },
             gen_tx: None,
         };
         if conjure_store::locate(root).is_ok() {
             state.screen = Screen::Browse;
             crate::store_io::refresh(&mut state);
+            crate::store_io::apply_session(&mut state);
         }
         state
+    }
+
+    pub fn preview_opts(&self) -> crate::pixels::PreviewOpts {
+        crate::pixels::PreviewOpts {
+            backdrop: self.backdrop,
+            pixel_grid: self.pixel_grid,
+            tile_3x3: self.tile_3x3,
+        }
+    }
+
+    pub fn set_search_query(&mut self, q: impl Into<String>) {
+        self.search_query = q.into();
+        self.search_edit = rune::TextEdit::new(&self.search_query);
+    }
+
+    pub fn set_new_tag(&mut self, t: impl Into<String>) {
+        self.new_tag = t.into();
+        self.new_tag_edit = rune::TextEdit::new(&self.new_tag);
+    }
+
+    pub fn visible_assets(&self) -> Vec<&AssetRow> {
+        let q = self.search_query.trim().to_ascii_lowercase();
+        self.assets
+            .iter()
+            .filter(|a| {
+                if let Some(card) = &self.selected_card
+                    && &a.card_hash != card
+                {
+                    return false;
+                }
+                if let Some(tag) = &self.tag_filter
+                    && !a.tags.iter().any(|t| t == tag)
+                {
+                    return false;
+                }
+                if !q.is_empty() {
+                    let name_match = a.name.to_ascii_lowercase().contains(&q);
+                    let tag_match = a.tags.iter().any(|t| t.to_ascii_lowercase().contains(&q));
+                    if !name_match && !tag_match {
+                        return false;
+                    }
+                }
+                true
+            })
+            .collect()
+    }
+
+    pub fn all_tags(&self) -> Vec<String> {
+        let mut set = std::collections::BTreeSet::new();
+        for a in &self.assets {
+            for t in &a.tags {
+                set.insert(t.clone());
+            }
+        }
+        let mut tags: Vec<String> = set.into_iter().collect();
+        tags.sort_by(|a, b| conjure_store::natural_cmp(a, b));
+        tags
+    }
+
+    pub fn to_session(&self) -> crate::session::StudioSession {
+        crate::session::StudioSession {
+            provider: self.r#gen.provider.as_str().to_string(),
+            base_url: self.r#gen.base_url.clone(),
+            model: self.r#gen.model.clone(),
+            selected_card: self.selected_card.clone(),
+            zoom: self.zoom,
+            backdrop: self.backdrop.as_str().to_string(),
+            pixel_grid: self.pixel_grid,
+            tile_3x3: self.tile_3x3,
+            export_grid: self.export.grid,
+            export_columns: self.export.columns,
+            export_scale: self.export.scale,
+            check_quality: self.r#gen.check_quality,
+            critique: self.r#gen.critique,
+        }
+    }
+
+    pub fn apply_loaded_session(&mut self, session: &crate::session::StudioSession) {
+        self.r#gen.provider = match session.provider.as_str() {
+            "opencode" => Provider::OpenCode,
+            "offline" => Provider::Offline,
+            _ => Provider::Http,
+        };
+        self.r#gen.set_base_url(&session.base_url);
+        self.r#gen.model = session.model.clone();
+        if let Some(card_hash) = &session.selected_card {
+            if let Some(card_row) = self.cards.iter().find(|c| &c.hash == card_hash) {
+                self.selected_card = Some(card_hash.clone());
+                self.r#gen.card_hash = Some(card_hash.clone());
+                self.r#gen.sync_dims_from_card(&card_row.card);
+            } else {
+                self.selected_card = None;
+            }
+        } else {
+            self.selected_card = None;
+        }
+        self.zoom = session.zoom.clamp(1, 8);
+        self.backdrop =
+            crate::pixels::PreviewBackdrop::parse(&session.backdrop).unwrap_or_default();
+        self.pixel_grid = session.pixel_grid;
+        self.tile_3x3 = session.tile_3x3;
+        self.export.grid = session.export_grid;
+        self.export.columns = session.export_columns.max(1);
+        self.export.scale = session.export_scale.max(1);
+        self.r#gen.check_quality = session.check_quality;
+        self.r#gen.critique = session.critique;
     }
 }
 

@@ -17,6 +17,7 @@ pub enum GenEvent {
     CritiqueKept,
     FallbackEngaged,
     Passed,
+    VerifyDiagnostic { message: String },
 }
 
 pub type GenObserver = std::sync::Arc<dyn Fn(&GenEvent) + Send + Sync>;
@@ -257,6 +258,14 @@ pub async fn generate_with_context(
                 errors: report.errors.len(),
             },
         );
+        for diagnostic in &report.errors {
+            emit(
+                opts,
+                GenEvent::VerifyDiagnostic {
+                    message: diagnostic.message.clone(),
+                },
+            );
+        }
         last_assets = Some(assets);
         messages.push(Message::assistant(reply));
         let mut problems = String::from("verification failed with these problems:\n");
