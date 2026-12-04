@@ -3,7 +3,7 @@
 - **Run:** 0015-fix-headless-gpu-init-timing
 - **Branch:** fix/fix-headless-gpu-init-timing
 - **Scale:** S
-- **State:** IN_PROGRESS
+- **State:** DONE
 - **Waiting on:** —
 - **PR:** —
 
@@ -15,8 +15,8 @@
 | write-tests | DONE | `write-tests DONE 2 tests 3e3aa01` |
 | implement | DONE | `implement DONE 1 commit` |
 | verify | DONE | `verify PASS round 1` |
-| review | IN_PROGRESS | — |
-| open-pr | PENDING | — |
+| review | DONE | `review PASS round 1` |
+| open-pr | DONE | `open-pr DONE` |
 
 ## Counters
 | Counter | Value |
@@ -34,3 +34,5 @@
 | 2026-12-04T10:50Z | `write-tests DONE 2 tests 3e3aa01` | `implement` |
 | 2026-12-04T10:51Z | `implement DONE 1 commit` | `verify` |
 | 2026-12-04T10:52Z | `verify PASS round 1` | `review` |
+| 2026-12-04T10:53Z | `review PASS round 1` | `open-pr` |
+| 2026-12-04T10:53Z | `open-pr DONE` | `—` |
