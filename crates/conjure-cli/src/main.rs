@@ -22,9 +22,10 @@ usage:
   conjure init
   conjure save <request.json> <assets.json> [--provenance <file.json>] [--prompt <text>] [--model <id>] [--provider <name>] [--repairs-used <u32>] [--parent-hash <hash-or-prefix>] [--spec <file.json>]
   conjure save-card <card.json>
+  conjure palette import <file> [--card <hash-or-prefix>] [--as-swap <swap-name>]
   conjure ls [--tag <tag>] [--set <set-name>]
   conjure show [--meta] <hash-or-prefix>
-  conjure export (<hash-or-prefix>... | --tag <tag> | --set <set-name>) --out <dir> [--layout <strip_horizontal|grid>] [--columns <n>] [--scale <n>]
+  conjure export (<hash-or-prefix>... | --tag <tag> | --set <set-name>) --out <dir> [--layout <strip_horizontal|grid>] [--columns <n>] [--scale <n>] [--palette-swap <swap-or-card-or-file>]
   conjure tag <hash-or-prefix> <tag>
   conjure untag <hash-or-prefix> <tag>
   conjure rename <hash-or-prefix> <new-name>
@@ -63,6 +64,7 @@ fn main() -> ExitCode {
         "init" => run_init(&args[1..]),
         "save" => run_save(&args[1..]),
         "save-card" => run_save_card(&args[1..]),
+        "palette" => run_palette(&args[1..]),
         "ls" => run_ls(&args[1..]),
         "show" => run_show(&args[1..]),
         "export" => run_export(&args[1..]),
@@ -1231,6 +1233,101 @@ fn safe_output_stem(file: &str) -> Option<String> {
     Some(stem.to_string())
 }
 
+fn run_palette(args: &[String]) -> ExitCode {
+    match args.first().map(String::as_str) {
+        Some("import") => run_palette_import(&args[1..]),
+        Some(other) => err(&format!("unknown palette subcommand {other:?}")),
+        None => err("palette expects a subcommand (import)"),
+    }
+}
+
+fn run_palette_import(args: &[String]) -> ExitCode {
+    let mut file: Option<&str> = None;
+    let mut card_prefix: Option<&str> = None;
+    let mut as_swap: Option<&str> = None;
+
+    let mut index = 0;
+    while index < args.len() {
+        let token = args[index].as_str();
+        if !token.starts_with("--") {
+            if file.replace(token).is_some() {
+                return err("palette import accepts only one <file>");
+            }
+            index += 1;
+            continue;
+        }
+        let value = args.get(index + 1);
+        match token {
+            "--card" => {
+                let Some(value) = value else {
+                    return err("--card expects a value");
+                };
+                if card_prefix.replace(value.as_str()).is_some() {
+                    return err("duplicate --card flag");
+                }
+            }
+            "--as-swap" => {
+                let Some(value) = value else {
+                    return err("--as-swap expects a value");
+                };
+                if as_swap.replace(value.as_str()).is_some() {
+                    return err("duplicate --as-swap flag");
+                }
+            }
+            other => return err(&format!("unknown palette import option {other}")),
+        }
+        index += 2;
+    }
+
+    let Some(file) = file else {
+        return err("palette import expects <file>");
+    };
+    if as_swap.is_some() && card_prefix.is_none() {
+        return err("--as-swap requires --card");
+    }
+
+    let palette = match conjure_store::read_palette_file(std::path::Path::new(file)) {
+        Ok(p) => p,
+        Err(e) => return err(&e.to_string()),
+    };
+
+    let Some(prefix) = card_prefix else {
+        let json = match serde_json::to_string_pretty(&palette) {
+            Ok(j) => j,
+            Err(e) => return err(&format!("cannot serialize palette: {e}")),
+        };
+        println!("{json}");
+        return ExitCode::SUCCESS;
+    };
+
+    let store = match open_store() {
+        Ok(s) => s,
+        Err(e) => return err(&e),
+    };
+    let card_hash = match store.resolve_card(prefix) {
+        Ok(h) => h,
+        Err(e) => return err(&e.to_string()),
+    };
+    let card = match store.load_card(&card_hash) {
+        Ok(c) => c,
+        Err(e) => return err(&e.to_string()),
+    };
+    let new_card = match as_swap {
+        Some(swap_name) => {
+            let mut updated = card.clone();
+            updated.swaps.insert(swap_name.trim().to_string(), palette);
+            updated
+        }
+        None => card.with_palette(palette),
+    };
+    let new_hash = match store.save_card(&new_card) {
+        Ok(h) => h,
+        Err(e) => return err(&e.to_string()),
+    };
+    println!("{new_hash}");
+    ExitCode::SUCCESS
+}
+
 fn run_export(args: &[String]) -> ExitCode {
     let mut prefixes: Vec<&str> = Vec::new();
     let mut out_dir: Option<std::path::PathBuf> = None;
@@ -1239,6 +1336,7 @@ fn run_export(args: &[String]) -> ExitCode {
     let mut layout: Option<&str> = None;
     let mut columns: Option<u32> = None;
     let mut scale: Option<u32> = None;
+    let mut palette_swap: Option<&str> = None;
 
     let mut index = 0;
     while index < args.len() {
@@ -1312,6 +1410,14 @@ fn run_export(args: &[String]) -> ExitCode {
                 match value.parse::<u32>() {
                     Ok(n) => scale = Some(n),
                     Err(_) => return err("--scale expects a whole number"),
+                }
+            }
+            "--palette-swap" => {
+                let Some(value) = value else {
+                    return err("--palette-swap expects a value");
+                };
+                if palette_swap.replace(value.as_str()).is_some() {
+                    return err("duplicate --palette-swap flag");
                 }
             }
             other => return err(&format!("unknown export option {other}")),
@@ -1404,14 +1510,35 @@ fn run_export(args: &[String]) -> ExitCode {
         assets.push(asset);
         names.push(summary.name.clone());
     }
-    let png = match conjure_export::export_png(&card, &assets, &opts) {
+    let resolved_swap = match palette_swap {
+        Some(spec) => {
+            let cwd = match env::current_dir() {
+                Ok(d) => d,
+                Err(e) => return err(&e.to_string()),
+            };
+            match store.resolve_palette_swap(&card, spec, &cwd) {
+                Ok(r) => Some(r),
+                Err(e) => return err(&e.to_string()),
+            }
+        }
+        None => None,
+    };
+    let swap_ref = resolved_swap
+        .as_ref()
+        .map(|r| conjure_export::PaletteSwapRef {
+            name: &r.name,
+            palette: &r.palette,
+        });
+    let png = match conjure_export::export_png_with_palette(&card, &assets, &opts, swap_ref) {
         Ok(p) => p,
         Err(e) => return err(&e.to_string()),
     };
-    let mut manifest = match conjure_export::export_manifest(&card, &assets, &names, &opts) {
-        Ok(m) => m,
-        Err(e) => return err(&e.to_string()),
-    };
+    let mut manifest =
+        match conjure_export::export_manifest_with_palette(&card, &assets, &names, &opts, swap_ref)
+        {
+            Ok(m) => m,
+            Err(e) => return err(&e.to_string()),
+        };
     manifest.style_card.hash = Some(style_card_hash.clone());
     let Some(stem) = safe_output_stem(&manifest.image.file) else {
         return err(&format!(
