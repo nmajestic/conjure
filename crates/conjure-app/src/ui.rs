@@ -15,13 +15,14 @@ use crate::r#gen::GenCommand;
 use crate::state::{AppState, RunState, Screen};
 
 pub fn poll(s: &mut AppState, now: f64, tx: &mut rune::Tx) -> bool {
+    let mut changed = std::mem::take(&mut s.ui_dirty);
     let prev = s.player.last_clock.unwrap_or(now);
     s.player.last_clock = Some(now);
     if !s.player.playing || !s.player.can_play() {
-        return false;
+        return changed;
     }
     let dt = (now - prev).clamp(0.0, 0.5);
-    let changed = crate::store_io::tick_animation(s, dt);
+    changed |= crate::store_io::tick_animation(s, dt);
     tx.wake_after(std::time::Duration::from_millis(16));
     changed
 }
@@ -905,15 +906,15 @@ fn preview_pane(s: &AppState, t: Theme) -> El {
             .key("pivot-bar")
             .gap(4.0)
             .child(
+                text(format!("pivot {},{}", pivot.x, pivot.y))
+                    .key("pivot-value")
+                    .font(type_::MONO_CAPTION)
+                    .color(t.text_secondary),
+            )
+            .child(
                 row()
                     .gap(6.0)
                     .items_center()
-                    .child(
-                        text(format!("pivot {},{}", pivot.x, pivot.y))
-                            .key("pivot-value")
-                            .font(type_::MONO_CAPTION)
-                            .color(t.text_secondary),
-                    )
                     .child(button(
                         "pivot-top-left".to_string(),
                         "top-left".to_string(),

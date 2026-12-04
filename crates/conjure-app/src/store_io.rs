@@ -417,6 +417,7 @@ pub fn load_exemplars(state: &AppState, card_hash: &str) -> Vec<conjure_core::Re
 }
 
 pub fn select(state: &mut AppState, hash: &str, name: &str) {
+    state.ui_dirty = true;
     let Some(row) = state
         .assets
         .iter()
@@ -529,6 +530,7 @@ pub fn select(state: &mut AppState, hash: &str, name: &str) {
 }
 
 pub fn select_card(state: &mut AppState, card_hash: &str) {
+    state.ui_dirty = true;
     state.selected_card = Some(card_hash.to_string());
     state.r#gen.card_hash = Some(card_hash.to_string());
     if let Some(row) = state.cards.iter().find(|row| row.hash == card_hash) {
@@ -776,6 +778,7 @@ fn sync_selected_pivot_from_store(state: &mut AppState) {
 }
 
 pub fn set_selected_pivot(state: &mut AppState, pivot: conjure_core::Pivot) {
+    state.ui_dirty = true;
     let Some((hash, w, h)) = active_saved_selection(state) else {
         return;
     };
@@ -807,6 +810,7 @@ pub fn set_selected_pivot(state: &mut AppState, pivot: conjure_core::Pivot) {
 }
 
 pub fn set_selected_pivot_preset(state: &mut AppState, preset: conjure_core::PivotPreset) {
+    state.ui_dirty = true;
     let Some((_, w, h)) = active_saved_selection(state) else {
         return;
     };
@@ -814,6 +818,7 @@ pub fn set_selected_pivot_preset(state: &mut AppState, preset: conjure_core::Piv
 }
 
 pub fn adjust_selected_pivot(state: &mut AppState, dx: i32, dy: i32) {
+    state.ui_dirty = true;
     let Some((_, w, h)) = active_saved_selection(state) else {
         return;
     };

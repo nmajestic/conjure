@@ -341,6 +341,7 @@ pub struct AppState {
     pub wall_mode: bool,
     pub wall_tiles: Vec<WallTile>,
     pub selected_pivot: Option<conjure_core::Pivot>,
+    pub ui_dirty: bool,
 }
 
 impl GenPanel {
@@ -451,6 +452,7 @@ impl AppState {
             wall_mode: false,
             wall_tiles: Vec::new(),
             selected_pivot: None,
+            ui_dirty: false,
         };
         if conjure_store::locate(root).is_ok() {
             state.screen = Screen::Browse;
