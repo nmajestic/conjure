@@ -17,6 +17,7 @@ pub enum DiagnosticCode {
     MonochromeAsset,
     DuplicateTile,
     MissingOutline,
+    SeamMismatch,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -222,10 +223,20 @@ pub fn verify_request(request: &AssetRequest, assets: &[Asset]) -> ValidationRep
             }
             verify_asset(&request.style_card, size, &assets[0])
         }
-        AssetKind::Tileset { tile_size, count } => {
-            verify_tileset(&request.style_card, tile_size, count, assets)
-        }
+        AssetKind::Tileset {
+            tile_size, count, ..
+        } => verify_tileset(&request.style_card, tile_size, count, assets),
+        AssetKind::Animation { .. } => todo!(),
     }
+}
+
+pub fn verify_animation(
+    _card: &StyleCard,
+    _size: Dimensions,
+    _frames: usize,
+    _assets: &[Asset],
+) -> ValidationReport {
+    todo!()
 }
 
 #[cfg(test)]
@@ -424,6 +435,7 @@ mod tests {
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 2, h: 2 },
                 count: 2,
+                autotile: None,
             },
             style_card: card,
         };
@@ -518,6 +530,7 @@ mod tests {
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 2, h: 2 },
                 count: 2,
+                autotile: None,
             },
             style_card: card,
         };

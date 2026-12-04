@@ -46,6 +46,7 @@ fn dungeon_tileset_request(name: &str, count: usize) -> AssetRequest {
         kind: AssetKind::Tileset {
             tile_size: Dimensions { w: 8, h: 8 },
             count,
+            autotile: None,
         },
         style_card: card,
     }

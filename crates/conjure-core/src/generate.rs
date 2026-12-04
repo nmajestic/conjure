@@ -6,7 +6,10 @@ use crate::style::{Dimensions, StyleCard};
 pub fn generate(request: &AssetRequest, seed: u64) -> Vec<Asset> {
     let (size, count) = match request.kind {
         AssetKind::Sprite { size } => (size, 1),
-        AssetKind::Tileset { tile_size, count } => (tile_size, count),
+        AssetKind::Tileset {
+            tile_size, count, ..
+        } => (tile_size, count),
+        AssetKind::Animation { .. } => todo!(),
     };
 
     let card = &request.style_card;
@@ -39,6 +42,7 @@ pub fn generate(request: &AssetRequest, seed: u64) -> Vec<Asset> {
             }]
         }
         AssetKind::Tileset { .. } => generate_tileset_assets(card, size, count, seed),
+        AssetKind::Animation { .. } => todo!(),
     }
 }
 
@@ -498,6 +502,7 @@ mod tests {
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 8, h: 8 },
                 count: 4,
+                autotile: None,
             },
             style_card: card(),
         }

@@ -408,6 +408,7 @@ mod tests {
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 4, h: 4 },
                 count: 2,
+                autotile: None,
             },
             style_card: style_card(),
         }

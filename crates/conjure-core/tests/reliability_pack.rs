@@ -51,6 +51,7 @@ fn tileset_request(tile_w: u32, tile_h: u32, count: usize, palette_len: usize) -
                 h: tile_h,
             },
             count,
+            autotile: None,
         },
         prompt: Some("test tileset".to_string()),
     }

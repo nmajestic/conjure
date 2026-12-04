@@ -23,12 +23,15 @@ pub use palette::{
     parse_palette_with_filename, validate_palette_entries, validate_palette_for_assets,
 };
 pub use repair::repair;
-pub use spec::{AssetKind, AssetRequest, normalize_prompt, slugify_asset_name};
+pub use spec::{
+    AssetKind, AssetRequest, AutotileLayout, GRID_3X3_ROLES, MAX_ANIMATION_FRAMES,
+    normalize_prompt, slugify_asset_name,
+};
 pub use starter::{starter_card, starter_cards};
 pub use style::{
     Dimensions, Grid, Outline, PaletteColor, Shading, Style, StyleCard, StyleCardRequest,
 };
 pub use verify::{
-    Diagnostic, DiagnosticCode, ValidationReport, verify_asset, verify_quality, verify_request,
-    verify_tileset,
+    Diagnostic, DiagnosticCode, ValidationReport, verify_animation, verify_asset, verify_quality,
+    verify_request, verify_tileset,
 };

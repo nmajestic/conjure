@@ -14,6 +14,10 @@ use rune::{
 use crate::r#gen::GenCommand;
 use crate::state::{AppState, RunState, Screen};
 
+pub fn poll(_s: &mut AppState, _now: f64, _tx: &mut rune::Tx) -> bool {
+    false
+}
+
 /// The dark theme every screen draws on.
 fn theme() -> Theme {
     tok::theme(true)
@@ -2553,6 +2557,7 @@ fn run_generate(s: &mut AppState) {
                 h: s.r#gen.tile_h,
             },
             count: s.r#gen.tile_count as usize,
+            autotile: None,
         }
     };
     let request = AssetRequest {

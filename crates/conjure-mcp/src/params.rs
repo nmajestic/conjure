@@ -184,7 +184,10 @@ mod tests {
         let value = demo_request_json();
         let request = parse_request(&value).unwrap();
         assert_eq!(request.name, "demo");
-        let conjure_core::AssetKind::Tileset { tile_size, count } = request.kind else {
+        let conjure_core::AssetKind::Tileset {
+            tile_size, count, ..
+        } = request.kind
+        else {
             panic!("expected demo request kind to be a tileset");
         };
         assert_eq!((tile_size.w, tile_size.h, count), (8, 8, 3));

@@ -19,6 +19,30 @@ pub enum PreviewBackdrop {
     Magenta,
 }
 
+pub fn compose_rgba_with_onion_skin(
+    _asset: &Asset,
+    _prev_frame: Option<&Asset>,
+    _palette: &[conjure_core::PaletteColor],
+    _zoom: u32,
+    _backdrop: PreviewBackdrop,
+    _pixel_grid: bool,
+    _tile_3x3: bool,
+) -> Option<(u32, u32, u32, Vec<u8>)> {
+    todo!()
+}
+
+pub fn compose_with_onion_skin(
+    _asset: &Asset,
+    _prev_frame: Option<&Asset>,
+    _palette: &[conjure_core::PaletteColor],
+    _zoom: u32,
+    _backdrop: PreviewBackdrop,
+    _pixel_grid: bool,
+    _tile_3x3: bool,
+) -> Option<Preview> {
+    todo!()
+}
+
 impl PreviewBackdrop {
     pub fn as_str(self) -> &'static str {
         match self {

@@ -24,6 +24,12 @@ pub enum CompactSpec {
     TilesetDraw {
         tiles: Vec<DrawCanvas>,
     },
+    Animation {
+        frames: Vec<Vec<String>>,
+    },
+    AnimationDraw {
+        frames: Vec<DrawCanvas>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,7 +91,9 @@ pub fn compact_from_assets(kind: AssetKind, assets: &[Asset]) -> Result<CompactS
             let rows = asset_to_rows(asset)?;
             Ok(CompactSpec::Sprite { rows })
         }
-        AssetKind::Tileset { tile_size, count } => {
+        AssetKind::Tileset {
+            tile_size, count, ..
+        } => {
             if assets.len() != count {
                 return Err(format!(
                     "tileset requires {count} assets, got {}",
@@ -104,6 +112,7 @@ pub fn compact_from_assets(kind: AssetKind, assets: &[Asset]) -> Result<CompactS
             }
             Ok(CompactSpec::Tileset { tiles })
         }
+        AssetKind::Animation { .. } => todo!(),
     }
 }
 
@@ -241,7 +250,12 @@ pub fn expand(request: &AssetRequest, spec: &CompactSpec) -> Result<Vec<Asset>, 
                 pixels,
             }])
         }
-        (AssetKind::Tileset { tile_size, count }, CompactSpec::Tileset { tiles }) => {
+        (
+            AssetKind::Tileset {
+                tile_size, count, ..
+            },
+            CompactSpec::Tileset { tiles },
+        ) => {
             if tiles.len() != *count {
                 errors.push(format!(
                     "tileset has {} tiles, expected {}",
@@ -288,7 +302,12 @@ pub fn expand(request: &AssetRequest, spec: &CompactSpec) -> Result<Vec<Asset>, 
                 pixels,
             }])
         }
-        (AssetKind::Tileset { tile_size, count }, CompactSpec::TilesetDraw { tiles }) => {
+        (
+            AssetKind::Tileset {
+                tile_size, count, ..
+            },
+            CompactSpec::TilesetDraw { tiles },
+        ) => {
             if tiles.len() != *count {
                 errors.push(format!(
                     "tileset has {} tiles, expected {}",
@@ -324,6 +343,10 @@ pub fn expand(request: &AssetRequest, spec: &CompactSpec) -> Result<Vec<Asset>, 
             AssetKind::Tileset { .. },
             CompactSpec::Sprite { .. } | CompactSpec::SpriteDraw { .. },
         ) => Err("spec is a sprite but request expects a tileset".to_string()),
+        (AssetKind::Animation { .. }, _)
+        | (_, CompactSpec::Animation { .. } | CompactSpec::AnimationDraw { .. }) => {
+            Err("not implemented: animation expand".to_string())
+        }
     }
 }
 
@@ -380,6 +403,7 @@ mod tests {
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w, h },
                 count,
+                autotile: None,
             },
             style_card: style_card(palette_len),
         }

@@ -57,6 +57,12 @@ pub struct Provenance {
     pub spec_json: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AnimationMeta {
+    pub fps: u32,
+    pub looping: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AssetMeta {
     pub hash: String,
@@ -74,6 +80,8 @@ pub struct AssetMeta {
     pub repairs_used: Option<u32>,
     pub parent_hash: Option<String>,
     pub spec_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animation: Option<AnimationMeta>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -144,6 +152,7 @@ fn kind_label(kind: AssetKind) -> &'static str {
     match kind {
         AssetKind::Sprite { .. } => "sprite",
         AssetKind::Tileset { .. } => "tile",
+        AssetKind::Animation { .. } => todo!(),
     }
 }
 
@@ -393,6 +402,7 @@ impl Store {
             let name = match request.kind {
                 AssetKind::Sprite { .. } => request.name.clone(),
                 AssetKind::Tileset { .. } => format!("{}#{i}", request.name),
+                AssetKind::Animation { .. } => todo!(),
             };
             tx.execute(
                 "INSERT OR IGNORE INTO assets(hash, style_card_hash, name, kind, width, height, blob_hash, saved_at) \
@@ -503,7 +513,12 @@ impl Store {
             repairs_used: prov.repairs_used,
             parent_hash: prov.parent_hash,
             spec_json: prov.spec_json,
+            animation: None,
         })
+    }
+
+    pub fn animation_meta(&self, _hash: &str) -> Result<Option<AnimationMeta>, StoreError> {
+        todo!()
     }
 
     fn ensure_asset_exists(&self, hash: &str) -> Result<(), StoreError> {
@@ -1156,6 +1171,7 @@ mod tests {
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 2, h: 2 },
                 count,
+                autotile: None,
             },
             style_card: test_card(),
         }

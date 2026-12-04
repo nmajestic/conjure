@@ -55,10 +55,13 @@ pub(crate) fn system_prompt_with_exemplars(
             "composition guidance (sprite): center the subject within the {}x{} grid, keep a readable silhouette against transparent '0' background pixels, and honor the palette, outline, shading, proportions, era, theme, and style notes.\n\n",
             size.w, size.h
         )),
-        AssetKind::Tileset { tile_size, count } => prompt.push_str(&format!(
+        AssetKind::Tileset {
+            tile_size, count, ..
+        } => prompt.push_str(&format!(
             "composition guidance (tileset): draw {} cohesive, distinct {}x{} tiles that share the palette, outline, shading, era, theme, and style notes.\n\n",
             count, tile_size.w, tile_size.h
         )),
+        AssetKind::Animation { .. } => todo!(),
     }
 
     if !exemplars.is_empty() {
@@ -127,6 +130,7 @@ pub(crate) fn critique_user_prompt(
                 prompt.push_str("\n\n");
             }
         }
+        AssetKind::Animation { .. } => todo!(),
     }
 
     prompt.push_str(
@@ -146,10 +150,13 @@ pub(crate) fn user_prompt(request: &AssetRequest) -> String {
             "draw the sprite '{}' as a {}x{} pixel grid.{subject} respond with ONLY the JSON spec, no code fences, no commentary.",
             request.name, size.w, size.h
         ),
-        AssetKind::Tileset { tile_size, count } => format!(
+        AssetKind::Tileset {
+            tile_size, count, ..
+        } => format!(
             "draw the tileset '{}' as {} tiles, each {}x{}.{subject} respond with ONLY the JSON spec, no code fences, no commentary.",
             request.name, count, tile_size.w, tile_size.h
         ),
+        AssetKind::Animation { .. } => todo!(),
     }
 }
 
@@ -167,7 +174,9 @@ fn append_schema(prompt: &mut String, request: &AssetRequest) {
                  optional post-processing: symmetry (mirror_x, mirror_y), auto_shade, auto_outline, and overlay.\n\n",
             );
         }
-        AssetKind::Tileset { tile_size, count } => {
+        AssetKind::Tileset {
+            tile_size, count, ..
+        } => {
             prompt.push_str(&format!(
                 "respond with exactly this JSON schema: {{\"type\":\"tileset\",\"tiles\":[[\"...row...\"],...]}}, with exactly {} tiles, each {} rows of {} chars.\n\n",
                 count, tile_size.h, tile_size.w
@@ -180,6 +189,7 @@ fn append_schema(prompt: &mut String, request: &AssetRequest) {
                 count
             ));
         }
+        AssetKind::Animation { .. } => todo!(),
     }
 }
 
@@ -187,6 +197,7 @@ fn kind_width(request: &AssetRequest) -> u32 {
     match request.kind {
         AssetKind::Sprite { size } => size.w,
         AssetKind::Tileset { tile_size, .. } => tile_size.w,
+        AssetKind::Animation { .. } => todo!(),
     }
 }
 

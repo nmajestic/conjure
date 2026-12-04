@@ -150,12 +150,15 @@ pub fn offline_seed(request: &AssetRequest) -> u64 {
             feed(&size.w.to_le_bytes());
             feed(&size.h.to_le_bytes());
         }
-        conjure_core::AssetKind::Tileset { tile_size, count } => {
+        conjure_core::AssetKind::Tileset {
+            tile_size, count, ..
+        } => {
             feed(b"tileset");
             feed(&tile_size.w.to_le_bytes());
             feed(&tile_size.h.to_le_bytes());
             feed(&(count as u64).to_le_bytes());
         }
+        conjure_core::AssetKind::Animation { .. } => todo!(),
     }
     hash
 }

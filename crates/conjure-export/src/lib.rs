@@ -4,8 +4,8 @@ mod png;
 
 pub use error::ExportError;
 pub use manifest::{
-    MANIFEST_VERSION, Manifest, ManifestCard, ManifestFrame, ManifestImage, ManifestOrigin,
-    ManifestPaletteEntry,
+    MANIFEST_VERSION, Manifest, ManifestAnimation, ManifestCard, ManifestFrame, ManifestImage,
+    ManifestOrigin, ManifestPaletteEntry,
 };
 pub use png::{DecodedPng, decode_indexed_png, encode_indexed_png};
 
@@ -281,7 +281,19 @@ pub fn export_manifest(
         image,
         frames,
         palette_swap: None,
+        animation: None,
     })
+}
+
+pub fn export_manifest_with_options(
+    _card: &StyleCard,
+    _assets: &[Asset],
+    _names: &[String],
+    _opts: &ExportOpts,
+    _swap: Option<PaletteSwapRef<'_>>,
+    _animation: Option<ManifestAnimation>,
+) -> Result<Manifest, ExportError> {
+    todo!()
 }
 
 #[derive(Debug, Clone, Copy)]

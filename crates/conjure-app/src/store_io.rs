@@ -9,6 +9,40 @@ use crate::state::{AppState, AssetRow, CardRow, RunState, Screen};
 
 const ZOOM_STEPS: [u32; 4] = [1, 2, 4, 8];
 
+pub fn toggle_anim_play(_state: &mut AppState) {
+    todo!()
+}
+pub fn step_anim_prev(_state: &mut AppState) {
+    todo!()
+}
+pub fn step_anim_next(_state: &mut AppState) {
+    todo!()
+}
+pub fn set_anim_fps(_state: &mut AppState, _fps: u32) {
+    todo!()
+}
+pub fn toggle_anim_mode(_state: &mut AppState) {
+    todo!()
+}
+pub fn toggle_anim_onion_skin(_state: &mut AppState) {
+    todo!()
+}
+pub fn tick_animation(_state: &mut AppState, _dt: f64) -> bool {
+    todo!()
+}
+pub fn toggle_wall_mode(_state: &mut AppState) {
+    todo!()
+}
+pub fn set_wall_mode(_state: &mut AppState, _on: bool) {
+    todo!()
+}
+pub fn rebuild_wall_tiles(_state: &mut AppState) {
+    todo!()
+}
+pub fn select_from_wall(_state: &mut AppState, _hash: &str, _name: &str) {
+    todo!()
+}
+
 fn load_library(
     store: &Store,
     existing_assets: &mut [AssetRow],
@@ -469,6 +503,7 @@ pub fn save_generated(state: &mut AppState) {
             let first_name = match pending.request.kind {
                 conjure_core::AssetKind::Sprite { .. } => pending.request.name.clone(),
                 conjure_core::AssetKind::Tileset { .. } => format!("{}#0", pending.request.name),
+                conjure_core::AssetKind::Animation { .. } => todo!(),
             };
             if let Some(first_hash) = ids.first() {
                 select(state, first_hash, &first_name);
@@ -1136,6 +1171,7 @@ mod tests {
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 2, h: 2 },
                 count,
+                autotile: None,
             },
             style_card: test_card(),
         }

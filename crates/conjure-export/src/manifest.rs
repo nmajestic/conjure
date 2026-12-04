@@ -1,5 +1,11 @@
 pub const MANIFEST_VERSION: u32 = 1;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ManifestAnimation {
+    pub fps: u32,
+    pub looping: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Manifest {
     pub manifest_version: u32,
@@ -8,6 +14,8 @@ pub struct Manifest {
     pub frames: Vec<ManifestFrame>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub palette_swap: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animation: Option<ManifestAnimation>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -107,6 +115,7 @@ mod tests {
                 },
             ],
             palette_swap: None,
+            animation: None,
         }
     }
 

@@ -2,11 +2,45 @@ use serde::{Deserialize, Serialize};
 
 use crate::style::{Dimensions, StyleCard};
 
+pub const MAX_ANIMATION_FRAMES: usize = 64;
+pub const GRID_3X3_ROLES: [&str; 9] = ["nw", "n", "ne", "w", "center", "e", "sw", "s", "se"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AutotileLayout {
+    Seamless,
+    Grid3x3,
+}
+
+fn default_looping() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AssetKind {
-    Sprite { size: Dimensions },
-    Tileset { tile_size: Dimensions, count: usize },
+    Sprite {
+        size: Dimensions,
+    },
+    Tileset {
+        tile_size: Dimensions,
+        count: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        autotile: Option<AutotileLayout>,
+    },
+    Animation {
+        size: Dimensions,
+        frames: usize,
+        fps: u32,
+        #[serde(default = "default_looping")]
+        looping: bool,
+    },
+}
+
+impl AssetKind {
+    pub fn validate(&self) -> Result<(), String> {
+        todo!()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,6 +57,10 @@ pub struct AssetRequest {
 }
 
 impl AssetRequest {
+    pub fn validate(&self) -> Result<(), String> {
+        todo!()
+    }
+
     pub fn effective_prompt(&self) -> Option<&str> {
         self.prompt
             .as_deref()
