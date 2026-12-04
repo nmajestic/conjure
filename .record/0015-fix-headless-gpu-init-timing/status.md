@@ -14,8 +14,8 @@
 | plan | DONE | `plan DONE 1 tasks 1 waves scale=S` |
 | write-tests | DONE | `write-tests DONE 2 tests 3e3aa01` |
 | implement | DONE | `implement DONE 1 commit` |
-| verify | IN_PROGRESS | — |
-| review | PENDING | — |
+| verify | DONE | `verify PASS round 1` |
+| review | IN_PROGRESS | — |
 | open-pr | PENDING | — |
 
 ## Counters
@@ -33,3 +33,4 @@
 | 2026-12-04T10:49Z | `plan DONE 1 tasks 1 waves scale=S` | `write-tests` |
 | 2026-12-04T10:50Z | `write-tests DONE 2 tests 3e3aa01` | `implement` |
 | 2026-12-04T10:51Z | `implement DONE 1 commit` | `verify` |
+| 2026-12-04T10:52Z | `verify PASS round 1` | `review` |
