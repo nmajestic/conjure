@@ -55,6 +55,12 @@ pub async fn generate_card(
             }
             Err(err) => {
                 emit(opts, GenEvent::VerifyFailed { errors: 1 });
+                emit(
+                    opts,
+                    GenEvent::VerifyDiagnostic {
+                        message: err.clone(),
+                    },
+                );
                 last_err = err.clone();
                 messages.push(Message::assistant(reply));
                 messages.push(Message::user(format!(

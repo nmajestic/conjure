@@ -54,7 +54,7 @@ pub fn event_line(event: &conjure_agent::GenEvent) -> String {
         conjure_agent::GenEvent::CritiqueKept => "critique kept".to_string(),
         conjure_agent::GenEvent::FallbackEngaged => "fallback engaged".to_string(),
         conjure_agent::GenEvent::Passed => "passed".to_string(),
-        conjure_agent::GenEvent::VerifyDiagnostic { .. } => todo!("VerifyDiagnostic"),
+        conjure_agent::GenEvent::VerifyDiagnostic { message } => format!("diagnostic: {message}"),
     }
 }
 
