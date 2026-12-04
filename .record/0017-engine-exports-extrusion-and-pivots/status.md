@@ -12,8 +12,8 @@
 |---|---|---|
 | spec | DONE | `spec DONE feat/engine-exports-extrusion-and-pivots scale=L` |
 | plan | DONE | `plan DONE 7 tasks 4 waves scale=L` |
-| write-tests | IN_PROGRESS | |
-| implement | PENDING | |
+| write-tests | DONE | `write-tests DONE 14 tests dad56ef` |
+| implement | IN_PROGRESS | |
 | verify | PENDING | |
 | review | PENDING | |
 | open-pr | PENDING | |
@@ -31,3 +31,4 @@
 |---|---|---|
 | 2026-12-04 | `spec DONE feat/engine-exports-extrusion-and-pivots scale=L` | `plan` |
 | 2026-12-04 | `plan DONE 7 tasks 4 waves scale=L` | `write-tests` |
+| 2026-12-04 | `write-tests DONE 14 tests dad56ef` | `implement` |
