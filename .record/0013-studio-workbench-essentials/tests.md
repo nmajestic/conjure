@@ -25,4 +25,5 @@
 | `e6_e7_unreadable_thumbnail_empty_tag_and_refine_fallback_provenance` | `crates/conjure-app/tests/studio_workbench.rs` | E-6, E-7 | Unreadable blob crashing list, blank tag accepted, or `parent_hash`/fallback provenance wrong | FAIL: `todo!()` stub |
 
 ## Approved test changes
-None.
+- `crates/conjure-agent/tests/verify_diagnostic_events.rs` (user-approved): fixed `wrong_palette_card` and `valid_card` JSON fixtures to match the real `conjure_core::StyleCard` schema (`palette: [{name, hex}]`, `grid: {tile_size: {w, h}, unit_scale: 1}`, `style: {...}`).
+- `crates/conjure-app/tests/studio_workbench.rs` (user-approved): added initial `rt.frame(0.0)` in `runtime_for`, fixed `ac1` cleared-selection check (`selection.is_empty()` + `!has_element(&rt, "export-count")`), unpacked `compose_rgba_with_opts` 4-tuple and covered pending preview in `ac4` & `e5`, fixed `ac6` harness (valid `CompactSpec` JSON, turn-counted `httpmock`, Rune JSON script array, `gen::spawn`, `card_hash`, `poll: Some(record)`, real assertions on diagnostic/critique/timing events), fixed `e1` (`toggle_select(&mut state, &hash, name)` + `state.export.message`), added credentialed URL check in `e2`, added Project C session restore check in `e3`, ensured distinct pixel blobs for `parent` vs `broken` and valid 8×8 `CompactSpec` rows in `e6_e7`, and removed unused variable warnings.

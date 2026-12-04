@@ -117,24 +117,42 @@ async fn ac6_verify_diagnostic_events_emitted_for_asset_and_card_failures() {
         let wrong_palette_card = serde_json::json!({
             "id": "custom-4",
             "name": "Custom 4",
-            "palette": ["#000000", "#ffffff"],
-            "perspective": "top_down",
-            "outline": "dark",
-            "shading": "flat",
-            "grid": { "tile_w": 16, "tile_h": 16 },
-            "notes": "4-color card"
+            "palette": [
+                { "name": "bg", "hex": "#000000" },
+                { "name": "fg", "hex": "#ffffff" }
+            ],
+            "grid": { "tile_size": { "w": 16, "h": 16 }, "unit_scale": 1 },
+            "style": {
+                "outline": "none",
+                "outline_color": "#000000",
+                "shading": "flat",
+                "proportions": "1:1",
+                "era": "modern",
+                "theme": "dungeon",
+                "notes": "4-color card"
+            }
         })
         .to_string();
 
         let valid_card = serde_json::json!({
             "id": "custom-4",
             "name": "Custom 4",
-            "palette": ["#000000", "#334455", "#778899", "#ffffff"],
-            "perspective": "top_down",
-            "outline": "dark",
-            "shading": "flat",
-            "grid": { "tile_w": 16, "tile_h": 16 },
-            "notes": "4-color card"
+            "palette": [
+                { "name": "bg", "hex": "#000000" },
+                { "name": "c1", "hex": "#334455" },
+                { "name": "c2", "hex": "#778899" },
+                { "name": "fg", "hex": "#ffffff" }
+            ],
+            "grid": { "tile_size": { "w": 16, "h": 16 }, "unit_scale": 1 },
+            "style": {
+                "outline": "none",
+                "outline_color": "#000000",
+                "shading": "flat",
+                "proportions": "1:1",
+                "era": "modern",
+                "theme": "dungeon",
+                "notes": "4-color card"
+            }
         })
         .to_string();
 
