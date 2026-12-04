@@ -39,7 +39,44 @@ pub enum AssetKind {
 
 impl AssetKind {
     pub fn validate(&self) -> Result<(), String> {
-        todo!()
+        match *self {
+            Self::Sprite { size } => {
+                if size.w == 0 || size.h == 0 {
+                    return Err("sprite dimensions must be non-zero".to_string());
+                }
+            }
+            Self::Tileset {
+                tile_size,
+                count,
+                autotile,
+            } => {
+                if tile_size.w == 0 || tile_size.h == 0 {
+                    return Err("tileset tile_size dimensions must be non-zero".to_string());
+                }
+                if count == 0 {
+                    return Err("tileset count must be at least 1".to_string());
+                }
+                if matches!(autotile, Some(AutotileLayout::Grid3x3)) && count != 9 {
+                    return Err(format!("grid3x3 autotile requires count == 9, got {count}"));
+                }
+            }
+            Self::Animation {
+                size, frames, fps, ..
+            } => {
+                if size.w == 0 || size.h == 0 {
+                    return Err("animation dimensions must be non-zero".to_string());
+                }
+                if frames == 0 || frames > MAX_ANIMATION_FRAMES {
+                    return Err(format!(
+                        "animation frames must be between 1 and {MAX_ANIMATION_FRAMES}, got {frames}"
+                    ));
+                }
+                if fps == 0 {
+                    return Err("animation fps must be at least 1".to_string());
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -58,7 +95,7 @@ pub struct AssetRequest {
 
 impl AssetRequest {
     pub fn validate(&self) -> Result<(), String> {
-        todo!()
+        self.kind.validate()
     }
 
     pub fn effective_prompt(&self) -> Option<&str> {

@@ -7,7 +7,7 @@ pub fn repair(request: &AssetRequest, assets: &[Asset]) -> Vec<Asset> {
         AssetKind::Tileset {
             tile_size, count, ..
         } => (tile_size, count),
-        AssetKind::Animation { .. } => todo!(),
+        AssetKind::Animation { size, frames, .. } => (size, frames),
     };
     let dst_w = size.w as usize;
     let dst_h = size.h as usize;

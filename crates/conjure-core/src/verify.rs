@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::asset::Asset;
-use crate::spec::{AssetKind, AssetRequest};
+use crate::spec::{AssetKind, AssetRequest, AutotileLayout, GRID_3X3_ROLES, MAX_ANIMATION_FRAMES};
 use crate::style::{Dimensions, Outline, StyleCard, parse_hex_rgb};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,8 +38,9 @@ pub fn verify_quality(request: &AssetRequest, assets: &[Asset]) -> ValidationRep
     let palette = &card.palette;
     let is_tileset = matches!(request.kind, AssetKind::Tileset { .. });
     let is_sprite = matches!(request.kind, AssetKind::Sprite { .. });
+    let is_animation = matches!(request.kind, AssetKind::Animation { .. });
 
-    let outline_index = if is_sprite && card.style.outline != Outline::None {
+    let outline_index = if (is_sprite || is_animation) && card.style.outline != Outline::None {
         parse_hex_rgb(&card.style.outline_color)
             .ok()
             .and_then(|outline_rgb| {
@@ -57,6 +58,8 @@ pub fn verify_quality(request: &AssetRequest, assets: &[Asset]) -> ValidationRep
     for (i, asset) in assets.iter().enumerate() {
         let prefix = if is_tileset {
             format!("tile {i}: ")
+        } else if is_animation {
+            format!("frame {i}: ")
         } else {
             String::new()
         };
@@ -114,9 +117,120 @@ pub fn verify_quality(request: &AssetRequest, assets: &[Asset]) -> ValidationRep
         }
     }
 
+    if let AssetKind::Tileset {
+        autotile: Some(layout),
+        ..
+    } = request.kind
+    {
+        verify_autotile_seams(layout, assets, &mut errors);
+    }
+
     ValidationReport {
         passed: errors.is_empty(),
         errors,
+    }
+}
+
+fn verify_autotile_seams(layout: AutotileLayout, assets: &[Asset], errors: &mut Vec<Diagnostic>) {
+    let check_horizontal = |ia: usize,
+                            ib: usize,
+                            label_a: &str,
+                            label_b: &str,
+                            errors: &mut Vec<Diagnostic>| {
+        let (Some(a), Some(b)) = (assets.get(ia), assets.get(ib)) else {
+            return;
+        };
+        let w = a.width as usize;
+        let h = a.height as usize;
+        if w == 0 || h == 0 || b.width as usize != w || b.height as usize != h {
+            return;
+        }
+        if a.pixels.len() != w * h || b.pixels.len() != w * h {
+            return;
+        }
+        let mut any_non_zero = false;
+        let mut matches = 0usize;
+        for y in 0..h {
+            let pa = a.pixels[y * w + (w - 1)];
+            let pb = b.pixels[y * w];
+            if pa != 0 || pb != 0 {
+                any_non_zero = true;
+            }
+            if pa == pb {
+                matches += 1;
+            }
+        }
+        if any_non_zero && matches * 4 < h * 3 {
+            errors.push(Diagnostic {
+                code: DiagnosticCode::SeamMismatch,
+                message: format!(
+                    "{label_a} right edge vs {label_b} left edge mismatch ({matches}/{h} pixels match)"
+                ),
+            });
+        }
+    };
+
+    let check_vertical = |ia: usize,
+                          ib: usize,
+                          label_a: &str,
+                          label_b: &str,
+                          errors: &mut Vec<Diagnostic>| {
+        let (Some(a), Some(b)) = (assets.get(ia), assets.get(ib)) else {
+            return;
+        };
+        let w = a.width as usize;
+        let h = a.height as usize;
+        if w == 0 || h == 0 || b.width as usize != w || b.height as usize != h {
+            return;
+        }
+        if a.pixels.len() != w * h || b.pixels.len() != w * h {
+            return;
+        }
+        let mut any_non_zero = false;
+        let mut matches = 0usize;
+        for x in 0..w {
+            let pa = a.pixels[(h - 1) * w + x];
+            let pb = b.pixels[x];
+            if pa != 0 || pb != 0 {
+                any_non_zero = true;
+            }
+            if pa == pb {
+                matches += 1;
+            }
+        }
+        if any_non_zero && matches * 4 < w * 3 {
+            errors.push(Diagnostic {
+                code: DiagnosticCode::SeamMismatch,
+                message: format!(
+                    "{label_a} bottom edge vs {label_b} top edge mismatch ({matches}/{w} pixels match)"
+                ),
+            });
+        }
+    };
+
+    match layout {
+        AutotileLayout::Seamless => {
+            for i in 0..assets.len() {
+                let label = format!("tile {i}");
+                check_horizontal(i, i, &label, &label, errors);
+                check_vertical(i, i, &label, &label, errors);
+            }
+        }
+        AutotileLayout::Grid3x3 => {
+            if assets.len() != 9 {
+                return;
+            }
+            for &(ia, ib) in &[(0usize, 1usize), (1, 2), (3, 4), (4, 5), (6, 7), (7, 8)] {
+                let label_a = format!("tile {ia} ({})", GRID_3X3_ROLES[ia]);
+                let label_b = format!("tile {ib} ({})", GRID_3X3_ROLES[ib]);
+                check_horizontal(ia, ib, &label_a, &label_b, errors);
+            }
+            for &(ia, ib) in &[(0usize, 3usize), (1, 4), (2, 5), (3, 6), (4, 7), (5, 8)] {
+                let label_a = format!("tile {ia} ({})", GRID_3X3_ROLES[ia]);
+                let label_b = format!("tile {ib} ({})", GRID_3X3_ROLES[ib]);
+                check_vertical(ia, ib, &label_a, &label_b, errors);
+            }
+        }
     }
 }
 
@@ -224,19 +338,90 @@ pub fn verify_request(request: &AssetRequest, assets: &[Asset]) -> ValidationRep
             verify_asset(&request.style_card, size, &assets[0])
         }
         AssetKind::Tileset {
-            tile_size, count, ..
-        } => verify_tileset(&request.style_card, tile_size, count, assets),
-        AssetKind::Animation { .. } => todo!(),
+            tile_size,
+            count,
+            autotile,
+        } => {
+            if matches!(autotile, Some(AutotileLayout::Grid3x3)) && count != 9 {
+                return ValidationReport {
+                    passed: false,
+                    errors: vec![Diagnostic {
+                        code: DiagnosticCode::CountMismatch,
+                        message: format!("grid3x3 autotile requires count == 9, got {count}"),
+                    }],
+                };
+            }
+            verify_tileset(&request.style_card, tile_size, count, assets)
+        }
+        AssetKind::Animation {
+            size, frames, fps, ..
+        } => {
+            if frames == 0
+                || frames > MAX_ANIMATION_FRAMES
+                || fps == 0
+                || size.w == 0
+                || size.h == 0
+            {
+                return ValidationReport {
+                    passed: false,
+                    errors: vec![Diagnostic {
+                        code: DiagnosticCode::CountMismatch,
+                        message: format!(
+                            "invalid animation parameters: size={}x{}, frames={}, fps={}",
+                            size.w, size.h, frames, fps
+                        ),
+                    }],
+                };
+            }
+            verify_animation(&request.style_card, size, frames, assets)
+        }
     }
 }
 
 pub fn verify_animation(
-    _card: &StyleCard,
-    _size: Dimensions,
-    _frames: usize,
-    _assets: &[Asset],
+    card: &StyleCard,
+    size: Dimensions,
+    frames: usize,
+    assets: &[Asset],
 ) -> ValidationReport {
-    todo!()
+    if frames == 0 || frames > MAX_ANIMATION_FRAMES {
+        return ValidationReport {
+            passed: false,
+            errors: vec![Diagnostic {
+                code: DiagnosticCode::CountMismatch,
+                message: format!(
+                    "animation frames must be between 1 and {MAX_ANIMATION_FRAMES}, got {frames}"
+                ),
+            }],
+        };
+    }
+    if assets.len() != frames {
+        return ValidationReport {
+            passed: false,
+            errors: vec![Diagnostic {
+                code: DiagnosticCode::CountMismatch,
+                message: format!(
+                    "animation produced {} frames, expected {}",
+                    assets.len(),
+                    frames
+                ),
+            }],
+        };
+    }
+    let mut errors = Vec::new();
+    for (i, asset) in assets.iter().enumerate() {
+        let report = verify_asset(card, size, asset);
+        for err in report.errors {
+            errors.push(Diagnostic {
+                code: err.code,
+                message: format!("frame {i}: {}", err.message),
+            });
+        }
+    }
+    ValidationReport {
+        passed: errors.is_empty(),
+        errors,
+    }
 }
 
 #[cfg(test)]
@@ -568,5 +753,33 @@ mod tests {
         assert!(!report.passed);
         assert_eq!(report.errors.len(), 1);
         assert_eq!(report.errors[0].code, DiagnosticCode::MissingOutline);
+    }
+
+    #[test]
+    fn verify_quality_detects_seam_mismatch() {
+        let mut card = style_card(4);
+        card.style.outline = Outline::None;
+        let request = AssetRequest {
+            name: "seamless".to_string(),
+            prompt: None,
+            kind: AssetKind::Tileset {
+                tile_size: Dimensions { w: 4, h: 4 },
+                count: 1,
+                autotile: Some(AutotileLayout::Seamless),
+            },
+            style_card: card,
+        };
+        let mut pixels = vec![1; 16];
+        for y in 0..4 {
+            pixels[y * 4 + 3] = 2;
+        }
+        let report = verify_quality(&request, &[asset(4, 4, pixels)]);
+        assert!(!report.passed);
+        assert!(
+            report
+                .errors
+                .iter()
+                .any(|d| d.code == DiagnosticCode::SeamMismatch)
+        );
     }
 }

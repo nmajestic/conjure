@@ -112,7 +112,26 @@ pub fn compact_from_assets(kind: AssetKind, assets: &[Asset]) -> Result<CompactS
             }
             Ok(CompactSpec::Tileset { tiles })
         }
-        AssetKind::Animation { .. } => todo!(),
+        AssetKind::Animation { size, frames, .. } => {
+            if assets.len() != frames {
+                return Err(format!(
+                    "expected {} frames for animation, got {}",
+                    frames,
+                    assets.len()
+                ));
+            }
+            let mut frame_rows = Vec::with_capacity(frames);
+            for (i, asset) in assets.iter().enumerate() {
+                if asset.width != size.w || asset.height != size.h {
+                    return Err(format!(
+                        "frame {i} has dimensions {}x{}, expected {}x{}",
+                        asset.width, asset.height, size.w, size.h
+                    ));
+                }
+                frame_rows.push(asset_to_rows(asset)?);
+            }
+            Ok(CompactSpec::Animation { frames: frame_rows })
+        }
     }
 }
 
@@ -234,6 +253,7 @@ fn expand_rows(
 }
 
 pub fn expand(request: &AssetRequest, spec: &CompactSpec) -> Result<Vec<Asset>, String> {
+    request.kind.validate()?;
     let card = &request.style_card;
     let palette_len = card.palette.len();
     let mut errors = ErrorCollector::default();
@@ -343,9 +363,75 @@ pub fn expand(request: &AssetRequest, spec: &CompactSpec) -> Result<Vec<Asset>, 
             AssetKind::Tileset { .. },
             CompactSpec::Sprite { .. } | CompactSpec::SpriteDraw { .. },
         ) => Err("spec is a sprite but request expects a tileset".to_string()),
-        (AssetKind::Animation { .. }, _)
-        | (_, CompactSpec::Animation { .. } | CompactSpec::AnimationDraw { .. }) => {
-            Err("not implemented: animation expand".to_string())
+        (
+            AssetKind::Animation { size, frames, .. },
+            CompactSpec::Animation {
+                frames: spec_frames,
+            },
+        ) => {
+            if spec_frames.len() != *frames {
+                errors.push(format!(
+                    "expected {} frames, got {}",
+                    frames,
+                    spec_frames.len()
+                ));
+            }
+            let mut assets = Vec::with_capacity(*frames);
+            for (f, rows) in spec_frames.iter().enumerate().take(*frames) {
+                let prefix = format!("frame {f}: ");
+                let pixels = expand_rows(rows, *size, palette_len, "frame", &prefix, &mut errors);
+                if errors.is_empty() {
+                    assets.push(Asset {
+                        style_card_id: card.id.clone(),
+                        width: size.w,
+                        height: size.h,
+                        pixels,
+                    });
+                }
+            }
+            if !errors.is_empty() {
+                return Err(errors.finish());
+            }
+            Ok(assets)
+        }
+        (
+            AssetKind::Animation { size, frames, .. },
+            CompactSpec::AnimationDraw {
+                frames: spec_frames,
+            },
+        ) => {
+            if spec_frames.len() != *frames {
+                errors.push(format!(
+                    "expected {} frames, got {}",
+                    frames,
+                    spec_frames.len()
+                ));
+            }
+            let mut assets = Vec::with_capacity(*frames);
+            for (f, canvas) in spec_frames.iter().enumerate().take(*frames) {
+                let subject = format!("frame {f}");
+                let prefix = format!("{subject}: ");
+                crate::draw::validate_canvas(canvas, palette_len, &subject, &prefix, &mut errors);
+                if errors.is_empty() {
+                    let pixels = crate::draw::rasterize_canvas(canvas, *size, card);
+                    assets.push(Asset {
+                        style_card_id: card.id.clone(),
+                        width: size.w,
+                        height: size.h,
+                        pixels,
+                    });
+                }
+            }
+            if !errors.is_empty() {
+                return Err(errors.finish());
+            }
+            Ok(assets)
+        }
+        (AssetKind::Animation { .. }, _) => {
+            Err("spec does not match animation request".to_string())
+        }
+        (_, CompactSpec::Animation { .. } | CompactSpec::AnimationDraw { .. }) => {
+            Err("spec is an animation but request expects another kind".to_string())
         }
     }
 }
