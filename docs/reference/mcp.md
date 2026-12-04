@@ -24,8 +24,10 @@ The `conjure-mcp` binary takes the same flags.
 
 Inputs and outputs are JSON using Conjure's own types (`StyleCard`,
 `AssetRequest`, `Asset`, `CompactSpec`, `ValidationReport`, `Dimensions`).
-`AssetRequest` accepts an optional `prompt` string on `conjure_generate` and
-`conjure_generate_seeded`.
+`AssetRequest` supports `sprite`, `tile` (with optional `AutotileLayout`:
+`seamless` or `grid_3x3`, verified for `SeamMismatch`), and `animation` (`size`,
+`frames`, `fps`, `looping`), plus an optional `prompt` string on
+`conjure_generate` and `conjure_generate_seeded`.
 
 ### Check and transform (no model, no store)
 
@@ -53,11 +55,11 @@ OpenCode binary shows up in `opencode_error`, not as a failed call.
 | Tool | Input | Output |
 |---|---|---|
 | `conjure_init` | `root` (optional; relative paths are under the server's root) | `{"path"}` of the created `.conjure/` |
-| `conjure_save` | `request`, `assets` | `{"card_hash", "asset_hashes"}`, or the `ValidationReport` if verification fails |
+| `conjure_save` | `request`, `assets` | `{"card_hash", "asset_hashes"}` (persisting `asset_animations` for `animation` requests), or the `ValidationReport` if verification fails |
 | `conjure_save_card` | `style_card` | `{"card_hash"}`, or `{"ok": false, "error"}` if card validation fails |
 | `conjure_list` | `tag` (optional), `set` (optional) | `{"cards", "assets"}` summaries, never pixel data |
 | `conjure_show` | `hash` (full or a unique prefix of 8+ hex characters) | the card or asset JSON |
-| `conjure_export` | `hashes` (optional), `tag` (optional), `set` (optional), `layout` (`strip_horizontal` or `grid`), `columns` (grid only), `scale`, `palette_swap` (optional) | `{"png_base64", "manifest"}` |
+| `conjure_export` | `hashes` (optional), `tag` (optional), `set` (optional), `layout` (`strip_horizontal` or `grid`), `columns` (grid only), `scale`, `palette_swap` (optional) | `{"png_base64", "manifest"}` (including `manifest.animation` for animation assets) |
 
 Unlike `conjure save` and `conjure save-card`, `conjure_save` and
 `conjure_save_card` never create a store. Call `conjure_init` first.

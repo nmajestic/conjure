@@ -57,12 +57,16 @@ Written next to the PNG. `manifest_version` is 1.
   and `null` otherwise.
 - `palette_swap` (optional string) appears at the top level of the manifest when
   a palette swap was applied, and is omitted when no swap is used.
+- `animation` (optional `{ "fps": <u32>, "looping": <bool> }`) appears at the
+  top level of the manifest when exporting an `animation` asset (via
+  `export_manifest_with_options` or `conjure export` / `conjure_export`), and
+  is omitted otherwise.
 - `image.columns` appears only for `grid`.
 - `image.file` is the first asset's name up to any `#`, plus `.png`.
 - **Frame positions and sizes are in unscaled pixels.** Multiply by `scale` to
   get PNG coordinates.
 - Frame `name` matches the store: the request name for a sprite, `<name>#<i>`
-  for a tile.
+  for a tile or animation frame (`<name>#0..N-1`).
 - `origin` is always `{0, 0}`. It exists so a pivot can be added later without
   changing the format.
 
