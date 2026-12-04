@@ -118,12 +118,18 @@ fn runtime_for(root: &Path) -> Runtime<AppState> {
     rt
 }
 
+fn sync_frame(rt: &mut Runtime<AppState>) {
+    rt.invalidate();
+    rt.frame(1.0 / 60.0);
+}
+
 fn press_key(rt: &mut Runtime<AppState>, key: &str) {
     let (x, y) = rt
         .find(key)
         .unwrap_or_else(|| panic!("missing UI element with key {key:?}"));
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
 }
 
 /// AC-5: Forking/editing a saved style card in Studio, modifying metadata/tokens/slots,
@@ -144,11 +150,11 @@ fn studio_card_editor_and_fork_saves_new_card_preserving_original() {
 
     let mut rt = runtime_for(&root.0);
     store_io::select_card(&mut rt.state, &orig_card_hash);
-    rt.frame(0.0);
+    sync_frame(&mut rt);
 
     // Fork card C into editable draft.
     press_key(&mut rt, "card-inspector-fork");
-    rt.frame(0.0);
+    sync_frame(&mut rt);
     assert!(rt.state.card_editor.is_some());
     assert!(
         rt.elements()
@@ -192,11 +198,11 @@ fn studio_card_editor_and_fork_saves_new_card_preserving_original() {
         editor.add_swap().unwrap();
         editor.set_swap_slot_hex("dusk", 1, "#aa3344");
     }
-    rt.frame(0.0);
+    sync_frame(&mut rt);
 
     // Save via UI button.
     press_key(&mut rt, "card-edit-save");
-    rt.frame(0.0);
+    sync_frame(&mut rt);
 
     assert!(rt.state.card_editor.is_none());
     let new_card_hash = rt.state.selected_card.clone().expect("saved card selected");
@@ -236,10 +242,10 @@ fn studio_card_editor_rejects_invalid_edits_and_keeps_draft() {
 
     let mut rt = runtime_for(&root.0);
     store_io::select_card(&mut rt.state, &orig_hash);
-    rt.frame(0.0);
+    sync_frame(&mut rt);
 
     press_key(&mut rt, "card-inspector-edit");
-    rt.frame(0.0);
+    sync_frame(&mut rt);
     assert!(rt.state.card_editor.is_some());
 
     // 1. Empty name + empty id + invalid hex `#zzzzzz`.
@@ -350,12 +356,12 @@ fn studio_palette_swap_preview_export_and_reset_on_project_or_card_switch() {
 
     let mut rt = runtime_for(&root.0);
     store_io::select(&mut rt.state, &asset_a_hash, "slime_a");
-    rt.frame(0.0);
+    sync_frame(&mut rt);
 
     // Pick `"night"` swap via UI key.
     let night_key = "preview-swap-named-night";
     press_key(&mut rt, night_key);
-    rt.frame(0.0);
+    sync_frame(&mut rt);
     assert_eq!(
         rt.state.active_swap,
         Some(ActivePaletteSwap::CardSwap {
@@ -400,9 +406,9 @@ fn studio_palette_swap_preview_export_and_reset_on_project_or_card_switch() {
     let out_dir = root.0.join("export-swapped");
     store_io::export(&mut rt.state, &out_dir);
     rt.frame(0.0);
-    let manifest_text = std::fs::read_to_string(out_dir.join("manifest.json")).unwrap();
+    let manifest_text = std::fs::read_to_string(out_dir.join("slime_a.json")).unwrap();
     assert!(manifest_text.contains(&card_c2.name));
-    assert!(out_dir.join("spritesheet.png").is_file());
+    assert!(out_dir.join("slime_a.png").is_file());
 
     // Zero store writes during preview/export.
     assert_eq!(
