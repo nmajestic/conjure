@@ -166,7 +166,12 @@ pub fn stage_pending_assets(state: &mut AppState, generated: Generated) {
     state.r#gen.pending_card = None;
     state.r#gen.pending_tile = 0;
     let preview = generated.assets.first().and_then(|asset| {
-        let composed = crate::pixels::compose(asset, &generated.request.style_card, state.zoom);
+        let composed = crate::pixels::compose_with_opts(
+            asset,
+            &generated.request.style_card,
+            state.zoom,
+            state.preview_opts(),
+        );
         if composed.is_none() {
             state.notice = Some("preview exceeds viewer cap".to_string());
         }
@@ -177,18 +182,32 @@ pub fn stage_pending_assets(state: &mut AppState, generated: Generated) {
 }
 
 pub fn run_offline(state: &mut AppState, request: AssetRequest) {
+    let started = std::time::Instant::now();
     state.r#gen.run_id = state.r#gen.run_id.wrapping_add(1);
     if let Some(tx) = &state.gen_tx {
         let _ = tx.send(GenCommand::Cancel);
     }
     let assets = conjure_core::generate(&request, offline_seed(&request));
     let report = conjure_core::verify_request(&request, &assets);
+    let elapsed_ms = started.elapsed().as_millis() as u64;
     state.r#gen.events = vec!["offline placeholder".to_string()];
+    state.r#gen.event_timings_ms = vec![elapsed_ms];
     state.r#gen.used_fallback = true;
     if report.passed {
         state.r#gen.state = RunState::Passed;
+        let done_ms = started.elapsed().as_millis() as u64;
         state.r#gen.events.push("passed".to_string());
+        state.r#gen.event_timings_ms.push(done_ms);
+        state.r#gen.last_elapsed_ms = Some(done_ms);
         state.r#gen.note = Some("offline mode: assets are deterministic placeholders".to_string());
+        state.r#gen.pending_provenance = Some(conjure_store::Provenance {
+            prompt: request.prompt.clone(),
+            model: None,
+            provider: Some("offline".to_string()),
+            repairs_used: Some(0),
+            parent_hash: None,
+            spec_json: None,
+        });
         stage_pending_assets(
             state,
             Generated {
@@ -199,6 +218,8 @@ pub fn run_offline(state: &mut AppState, request: AssetRequest) {
         );
     } else {
         state.r#gen.state = RunState::Failed;
+        state.r#gen.last_elapsed_ms = Some(elapsed_ms);
+        state.r#gen.pending_provenance = None;
         state.r#gen.note = report
             .errors
             .first()
@@ -235,10 +256,21 @@ pub fn run_offline_refine(
     previous: conjure_core::CompactSpec,
     instruction: &str,
 ) {
+    run_offline_refine_with_parent(state, request, previous, instruction, None);
+}
+
+pub fn run_offline_refine_with_parent(
+    state: &mut AppState,
+    request: AssetRequest,
+    previous: conjure_core::CompactSpec,
+    instruction: &str,
+    parent_hash: Option<String>,
+) {
     if instruction.trim().is_empty() {
         state.notice = Some("refine prompt is required".to_string());
         return;
     }
+    let started = std::time::Instant::now();
     state.r#gen.run_id = state.r#gen.run_id.wrapping_add(1);
     if let Some(tx) = &state.gen_tx {
         let _ = tx.send(GenCommand::Cancel);
@@ -248,12 +280,28 @@ pub fn run_offline_refine(
         offline_refine_seed(&request, &previous, instruction),
     );
     let report = conjure_core::verify_request(&request, &assets);
+    let elapsed_ms = started.elapsed().as_millis() as u64;
     state.r#gen.events = vec!["offline refine".to_string()];
+    state.r#gen.event_timings_ms = vec![elapsed_ms];
     state.r#gen.used_fallback = true;
     if report.passed {
         state.r#gen.state = RunState::Passed;
+        let done_ms = started.elapsed().as_millis() as u64;
         state.r#gen.events.push("passed".to_string());
+        state.r#gen.event_timings_ms.push(done_ms);
+        state.r#gen.last_elapsed_ms = Some(done_ms);
         state.r#gen.note = Some("offline mode: assets are deterministic placeholders".to_string());
+        state.r#gen.pending_provenance = Some(conjure_store::Provenance {
+            prompt: request
+                .prompt
+                .clone()
+                .or_else(|| Some(instruction.trim().to_string())),
+            model: None,
+            provider: Some("offline".to_string()),
+            repairs_used: Some(0),
+            parent_hash,
+            spec_json: None,
+        });
         stage_pending_assets(
             state,
             Generated {
@@ -264,6 +312,8 @@ pub fn run_offline_refine(
         );
     } else {
         state.r#gen.state = RunState::Failed;
+        state.r#gen.last_elapsed_ms = Some(elapsed_ms);
+        state.r#gen.pending_provenance = None;
         state.r#gen.note = report
             .errors
             .first()
@@ -274,6 +324,7 @@ pub fn run_offline_refine(
 }
 
 pub fn run_offline_card(state: &mut AppState, request: conjure_core::StyleCardRequest) {
+    let started = std::time::Instant::now();
     state.r#gen.run_id = state.r#gen.run_id.wrapping_add(1);
     if let Some(tx) = &state.gen_tx {
         let _ = tx.send(GenCommand::Cancel);
@@ -286,13 +337,19 @@ pub fn run_offline_card(state: &mut AppState, request: conjure_core::StyleCardRe
     state.r#gen.used_fallback = false;
     match conjure_core::generate_card(&request) {
         Ok(card) => {
+            let elapsed_ms = started.elapsed().as_millis() as u64;
             state.r#gen.events = vec!["offline card".to_string(), "passed".to_string()];
+            state.r#gen.event_timings_ms = vec![elapsed_ms, elapsed_ms];
+            state.r#gen.last_elapsed_ms = Some(elapsed_ms);
             state.r#gen.state = RunState::Passed;
             state.r#gen.note = Some("offline mode: deterministic style card ready".to_string());
             state.r#gen.pending_card = Some(card);
         }
         Err(e) => {
+            let elapsed_ms = started.elapsed().as_millis() as u64;
             state.r#gen.events = vec!["offline card".to_string()];
+            state.r#gen.event_timings_ms = vec![elapsed_ms];
+            state.r#gen.last_elapsed_ms = Some(elapsed_ms);
             state.r#gen.state = RunState::Failed;
             state.r#gen.note = Some(format!("error: {e}"));
             state.r#gen.pending_card = None;
@@ -326,7 +383,6 @@ fn run(
     command: GenCommand,
 ) {
     match command {
-        GenCommand::StartWithOpts { .. } => todo!("StartWithOpts"),
         GenCommand::Discover { custom_base_url } => {
             if let Some(join) = discovery.lock().unwrap().take() {
                 join.abort();
@@ -360,6 +416,35 @@ fn run(
             request,
             context,
         } => {
+            run(
+                rt,
+                handle,
+                current,
+                discovery,
+                GenCommand::StartWithOpts {
+                    run_id,
+                    provider,
+                    model,
+                    base_url,
+                    request,
+                    context,
+                    check_quality: false,
+                    critique: false,
+                    parent_hash: None,
+                },
+            );
+        }
+        GenCommand::StartWithOpts {
+            run_id,
+            provider,
+            model,
+            base_url,
+            request,
+            context,
+            check_quality,
+            critique,
+            parent_hash,
+        } => {
             if let Some(join) = current.lock().unwrap().take() {
                 join.abort();
             }
@@ -367,7 +452,13 @@ fn run(
                 handle.update(move |s, _| {
                     if s.r#gen.run_id == run_id {
                         if let Some(r) = context.refinement {
-                            run_offline_refine(s, request, r.previous, &r.instruction);
+                            run_offline_refine_with_parent(
+                                s,
+                                request,
+                                r.previous,
+                                &r.instruction,
+                                parent_hash,
+                            );
                         } else {
                             run_offline(s, request);
                         }
@@ -404,23 +495,29 @@ fn run(
                 }
                 s.r#gen.state = RunState::Running;
                 s.r#gen.events.clear();
+                s.r#gen.event_timings_ms.clear();
+                s.r#gen.last_elapsed_ms = None;
+                s.r#gen.pending_provenance = None;
                 s.r#gen.note = None;
                 s.r#gen.used_fallback = false;
                 s.r#gen.pending = None;
                 s.r#gen.pending_preview = None;
                 s.r#gen.pending_tile = 0;
             });
+            let started = std::time::Instant::now();
             // The observer stays cheap: handle.update only queues the closure.
             let observer_handle = handle.clone();
             let observer: conjure_agent::GenObserver =
                 std::sync::Arc::new(move |event: &conjure_agent::GenEvent| {
                     let line = event_line(event);
+                    let elapsed_ms = started.elapsed().as_millis() as u64;
                     let engaged = matches!(event, conjure_agent::GenEvent::FallbackEngaged);
                     observer_handle.update(move |s, _| {
                         if s.r#gen.run_id != run_id {
                             return;
                         }
                         s.r#gen.events.push(line);
+                        s.r#gen.event_timings_ms.push(elapsed_ms);
                         if engaged {
                             s.r#gen.used_fallback = true;
                         }
@@ -428,21 +525,42 @@ fn run(
                 });
             let opts = conjure_agent::GenOpts {
                 max_repairs: 3,
-                check_quality: false,
+                check_quality,
+                critique,
                 on_event: Some(observer),
                 ..conjure_agent::GenOpts::default()
             };
             let finish_handle = handle.clone();
             let join = rt.spawn(async move {
+                let prompt = request.prompt.clone().or_else(|| {
+                    context
+                        .refinement
+                        .as_ref()
+                        .map(|r| r.instruction.trim().to_string())
+                });
                 match conjure_agent::generate_with_context(&backend, &request, &context, &opts)
                     .await
                 {
                     Ok(result) => {
+                        let elapsed_ms = started.elapsed().as_millis() as u64;
                         finish_handle.update(move |s, _| {
                             if s.r#gen.run_id != run_id {
                                 return;
                             }
                             s.r#gen.state = RunState::Passed;
+                            s.r#gen.last_elapsed_ms = Some(elapsed_ms);
+                            s.r#gen.pending_provenance = Some(conjure_store::Provenance {
+                                prompt,
+                                model: Some(model),
+                                provider: Some(provider.as_str().to_string()),
+                                repairs_used: Some(result.repairs_used),
+                                parent_hash,
+                                spec_json: if result.used_fallback {
+                                    None
+                                } else {
+                                    result.spec_json
+                                },
+                            });
                             stage_pending_assets(
                                 s,
                                 Generated {
@@ -460,11 +578,13 @@ fn run(
                         });
                     }
                     Err(e) => {
+                        let elapsed_ms = started.elapsed().as_millis() as u64;
                         finish_handle.update(move |s, _| {
                             if s.r#gen.run_id != run_id {
                                 return;
                             }
                             s.r#gen.state = RunState::Failed;
+                            s.r#gen.last_elapsed_ms = Some(elapsed_ms);
                             s.r#gen.note = Some(format!("error: {e}"));
                         });
                     }
@@ -519,19 +639,24 @@ fn run(
                 }
                 s.r#gen.state = RunState::Running;
                 s.r#gen.events.clear();
+                s.r#gen.event_timings_ms.clear();
+                s.r#gen.last_elapsed_ms = None;
                 s.r#gen.note = None;
                 s.r#gen.used_fallback = false;
                 s.r#gen.pending_card = None;
             });
+            let started = std::time::Instant::now();
             let observer_handle = handle.clone();
             let observer: conjure_agent::GenObserver =
                 std::sync::Arc::new(move |event: &conjure_agent::GenEvent| {
                     let line = event_line(event);
+                    let elapsed_ms = started.elapsed().as_millis() as u64;
                     observer_handle.update(move |s, _| {
                         if s.r#gen.run_id != run_id {
                             return;
                         }
                         s.r#gen.events.push(line);
+                        s.r#gen.event_timings_ms.push(elapsed_ms);
                     });
                 });
             let opts = conjure_agent::GenOpts {
@@ -544,6 +669,7 @@ fn run(
             let join = rt.spawn(async move {
                 match conjure_agent::generate_card(&backend, &request, &opts).await {
                     Ok(result) => {
+                        let elapsed_ms = started.elapsed().as_millis() as u64;
                         finish_handle.update(move |s, _| {
                             if s.r#gen.run_id != run_id {
                                 return;
@@ -554,15 +680,18 @@ fn run(
                             s.r#gen.pending_preview = None;
                             s.r#gen.pending_tile = 0;
                             s.r#gen.state = RunState::Passed;
+                            s.r#gen.last_elapsed_ms = Some(elapsed_ms);
                             s.r#gen.pending_card = Some(result.style_card);
                         });
                     }
                     Err(e) => {
+                        let elapsed_ms = started.elapsed().as_millis() as u64;
                         finish_handle.update(move |s, _| {
                             if s.r#gen.run_id != run_id {
                                 return;
                             }
                             s.r#gen.state = RunState::Failed;
+                            s.r#gen.last_elapsed_ms = Some(elapsed_ms);
                             s.r#gen.note = Some(format!("error: {e}"));
                             s.r#gen.pending_card = None;
                         });
@@ -584,22 +713,19 @@ fn run(
     }
 }
 
-pub fn format_elapsed_ms(_ms: u64) -> String {
-    todo!()
+pub fn format_elapsed_ms(ms: u64) -> String {
+    if ms < 1000 {
+        format!("+{ms}ms")
+    } else {
+        format!("+{:.1}s", ms as f64 / 1000.0)
+    }
 }
 
-pub fn format_event_with_timing(_event: &str, _elapsed_ms: Option<u64>) -> String {
-    todo!()
-}
-
-pub fn run_offline_refine_with_parent(
-    _state: &mut AppState,
-    _request: AssetRequest,
-    _previous: conjure_core::CompactSpec,
-    _instruction: &str,
-    _parent_hash: Option<String>,
-) {
-    todo!()
+pub fn format_event_with_timing(event: &str, elapsed_ms: Option<u64>) -> String {
+    match elapsed_ms {
+        Some(ms) => format!("{event} ({})", format_elapsed_ms(ms)),
+        None => event.to_string(),
+    }
 }
 
 #[cfg(test)]
