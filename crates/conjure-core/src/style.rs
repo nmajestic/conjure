@@ -125,12 +125,17 @@ impl StyleCard {
     pub const MIN_PALETTE: usize = 2;
     pub const MAX_PALETTE: usize = 32;
 
-    pub fn with_palette(&self, _palette: Vec<PaletteColor>) -> StyleCard {
-        todo!()
+    pub fn with_palette(&self, palette: Vec<PaletteColor>) -> StyleCard {
+        let mut copy = self.clone();
+        copy.palette = palette;
+        copy
     }
 
     pub fn fork_copy(&self) -> StyleCard {
-        todo!()
+        let mut copy = self.clone();
+        copy.id = format!("{}-copy", self.id);
+        copy.name = format!("{} (copy)", self.name);
+        copy
     }
 
     pub fn validate(&self) -> Result<(), String> {
@@ -152,33 +157,22 @@ impl StyleCard {
         parse_hex_rgb(&self.style.outline_color)
             .map_err(|_| format!("invalid outline_color hex {}", self.style.outline_color))?;
 
-        let len = self.palette.len();
-        if len < Self::MIN_PALETTE {
-            return Err(format!(
-                "palette must contain at least {} colors, found {}",
-                Self::MIN_PALETTE,
-                len
-            ));
-        }
-        if len > Self::MAX_PALETTE {
-            return Err(format!(
-                "palette exceeds max {} colors, found {}",
-                Self::MAX_PALETTE,
-                len
-            ));
-        }
-        let mut seen = std::collections::HashSet::new();
-        for (i, color) in self.palette.iter().enumerate() {
-            if color.name.trim().is_empty() {
+        crate::palette::validate_palette_entries(&self.palette)?;
+
+        for (swap_name, swap_palette) in &self.swaps {
+            if swap_name.trim().is_empty() {
+                return Err("swap name must not be empty".to_string());
+            }
+            if swap_palette.len() != self.palette.len() {
                 return Err(format!(
-                    "palette color at index {i} must have a non-empty name"
+                    "swap '{}' must have {} colors to match base palette, found {}",
+                    swap_name,
+                    self.palette.len(),
+                    swap_palette.len()
                 ));
             }
-            color.rgb()?;
-            let key = color.hex.trim_start_matches('#').to_lowercase();
-            if !seen.insert(key) {
-                return Err(format!("duplicate palette color {}", color.hex));
-            }
+            crate::palette::validate_palette_entries(swap_palette)
+                .map_err(|e| format!("invalid swap '{swap_name}': {e}"))?;
         }
         Ok(())
     }
