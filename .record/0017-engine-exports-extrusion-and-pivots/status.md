@@ -14,7 +14,7 @@
 | plan | DONE | `plan DONE 7 tasks 4 waves scale=L` |
 | write-tests | DONE | `write-tests DONE 14 tests dad56ef` |
 | implement | DONE | `implement DONE 9 commits` |
-| verify | DONE | `verify PASS round 1` |
+| verify | DONE | `verify PASS round 2` |
 | review | IN_PROGRESS | `review FINDINGS round 1: 3` |
 | open-pr | PENDING | |
 
@@ -22,7 +22,7 @@
 | Counter | Value |
 |---|---|
 | plan revisions | 0 |
-| verify rounds / consecutive fails | 1 / 0 |
+| verify rounds / consecutive fails | 2 / 0 |
 | review rounds / consecutive findings | 1 / 1 |
 | CI rounds / consecutive fails | 0 / 0 |
 
@@ -35,3 +35,4 @@
 | 2026-12-04 | `implement DONE 9 commits` | `verify` |
 | 2026-12-04 | `verify PASS round 1` | `review` |
 | 2026-12-04 | `review FINDINGS round 1: 3` | `implement` |
+| 2026-12-04 | `verify PASS round 2` | `review` |
