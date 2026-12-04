@@ -1,4 +1,5 @@
 mod error;
+mod formats;
 mod manifest;
 mod png;
 
@@ -36,6 +37,233 @@ impl Default for ExportOpts {
 /// buffer is allocated only after this cap passes.
 const MAX_SHEET_PIXELS: u64 = 1 << 26;
 
+pub const MAX_EXTRUDE: u32 = 4;
+pub const MAX_PADDING: u32 = 16;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExportFormat {
+    #[default]
+    Conjure,
+    Godot,
+    Aseprite,
+    Unity,
+}
+
+impl ExportFormat {
+    pub fn parse(s: &str) -> Result<Self, ExportError> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "conjure" => Ok(Self::Conjure),
+            "godot" => Ok(Self::Godot),
+            "aseprite" => Ok(Self::Aseprite),
+            "unity" => Ok(Self::Unity),
+            _ => Err(ExportError::Invalid(format!("unknown export format '{s}'"))),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Conjure => "conjure",
+            Self::Godot => "godot",
+            Self::Aseprite => "aseprite",
+            Self::Unity => "unity",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ExportBundleOpts<'a> {
+    pub layout: SheetLayout,
+    pub scale: u32,
+    pub extrude: u32,
+    pub padding: u32,
+    pub format: ExportFormat,
+    pub swap: Option<PaletteSwapRef<'a>>,
+    pub animation: Option<ManifestAnimation>,
+    pub pivots: Option<&'a [conjure_core::Pivot]>,
+    pub card_hash: Option<&'a str>,
+}
+
+impl Default for ExportBundleOpts<'_> {
+    fn default() -> Self {
+        Self {
+            layout: SheetLayout::StripHorizontal,
+            scale: 1,
+            extrude: 0,
+            padding: 0,
+            format: ExportFormat::Conjure,
+            swap: None,
+            animation: None,
+            pivots: None,
+            card_hash: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ExportFile {
+    pub name: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportBundle {
+    pub stem: String,
+    pub png_name: String,
+    pub png: Vec<u8>,
+    pub manifest: Manifest,
+    pub format: ExportFormat,
+    pub files: Vec<ExportFile>,
+}
+
+pub fn export_bundle(
+    card: &StyleCard,
+    assets: &[Asset],
+    names: &[String],
+    opts: &ExportBundleOpts<'_>,
+) -> Result<ExportBundle, ExportError> {
+    if names.len() != assets.len() {
+        return Err(ExportError::Invalid(
+            "names and assets must have the same length".to_string(),
+        ));
+    }
+    if opts.extrude > MAX_EXTRUDE {
+        return Err(ExportError::Invalid(format!(
+            "extrude must be between 0 and {MAX_EXTRUDE}"
+        )));
+    }
+    if opts.padding > MAX_PADDING {
+        return Err(ExportError::Invalid(format!(
+            "padding must be between 0 and {MAX_PADDING}"
+        )));
+    }
+    if let Some(anim) = opts.animation
+        && anim.fps == 0
+    {
+        return Err(ExportError::Invalid(
+            "animation fps must be greater than 0".to_string(),
+        ));
+    }
+    if let Some(pivots) = opts.pivots {
+        if pivots.len() != assets.len() {
+            return Err(ExportError::Invalid(
+                "pivots and assets must have the same length".to_string(),
+            ));
+        }
+        for (i, (pivot, asset)) in pivots.iter().zip(assets).enumerate() {
+            pivot
+                .validate(asset.width, asset.height)
+                .map_err(|e| ExportError::Invalid(format!("pivot {i}: {e}")))?;
+        }
+    }
+
+    let swap_info = match opts.swap {
+        Some(s) => Some(validate_swap(s, assets)?),
+        None => None,
+    };
+
+    let sheet = compose_sheet(
+        card,
+        assets,
+        &opts.layout,
+        opts.scale,
+        opts.extrude,
+        opts.padding,
+    )?;
+
+    let active_palette = match swap_info {
+        Some((_, pal)) => pal,
+        None => &card.palette,
+    };
+    let palette_triples: Vec<[u8; 3]> = active_palette
+        .iter()
+        .map(|c| c.rgb().map_err(ExportError::Invalid))
+        .collect::<Result<Vec<[u8; 3]>, ExportError>>()?;
+    let png = crate::png::encode_indexed_png(
+        sheet.png_width,
+        sheet.png_height,
+        &palette_triples,
+        &sheet.indices,
+    )?;
+
+    let (layout_str, columns) = match opts.layout {
+        SheetLayout::StripHorizontal => ("strip_horizontal", None),
+        SheetLayout::Grid { columns } => ("grid", Some(columns)),
+    };
+    let stem = names[0].split('#').next().unwrap_or(&names[0]).to_string();
+    let png_name = format!("{stem}.png");
+    let image = ManifestImage {
+        file: png_name.clone(),
+        layout: layout_str.to_string(),
+        columns,
+        scale: opts.scale,
+        png_width: sheet.png_width,
+        png_height: sheet.png_height,
+        extrude: (opts.extrude > 0).then_some(opts.extrude),
+        padding: (opts.padding > 0).then_some(opts.padding),
+    };
+    let palette = active_palette
+        .iter()
+        .enumerate()
+        .map(|(i, color)| ManifestPaletteEntry {
+            index: i,
+            name: color.name.clone(),
+            hex: color.hex.clone(),
+            transparent: i == 0,
+        })
+        .collect();
+    let frames = sheet
+        .frames
+        .iter()
+        .enumerate()
+        .map(|(i, &(x, y, w, h))| {
+            let pivot = opts.pivots.map_or(conjure_core::Pivot::ZERO, |p| p[i]);
+            ManifestFrame {
+                name: names[i].clone(),
+                index: i,
+                x,
+                y,
+                w,
+                h,
+                origin: ManifestOrigin {
+                    x: pivot.x,
+                    y: pivot.y,
+                },
+            }
+        })
+        .collect();
+    let manifest = Manifest {
+        manifest_version: MANIFEST_VERSION,
+        style_card: ManifestCard {
+            id: card.id.clone(),
+            hash: opts.card_hash.map(str::to_string),
+            palette,
+        },
+        image,
+        frames,
+        palette_swap: swap_info.map(|(name, _)| name.to_string()),
+        animation: opts.animation,
+    };
+
+    let files = formats::format_sidecars(
+        opts.format,
+        &stem,
+        &manifest,
+        &png,
+        opts.extrude,
+        opts.padding,
+    )?;
+
+    Ok(ExportBundle {
+        stem,
+        png_name,
+        png,
+        manifest,
+        format: opts.format,
+        files,
+    })
+}
+
 fn sheet_too_large() -> ExportError {
     ExportError::Invalid("sheet too large: dimensions exceed the export cap".to_string())
 }
@@ -48,6 +276,17 @@ struct Sheet {
 }
 
 fn validate(card: &StyleCard, assets: &[Asset], opts: &ExportOpts) -> Result<Sheet, ExportError> {
+    compose_sheet(card, assets, &opts.layout, opts.scale, 0, 0)
+}
+
+fn compose_sheet(
+    card: &StyleCard,
+    assets: &[Asset],
+    layout: &SheetLayout,
+    scale: u32,
+    extrude: u32,
+    padding: u32,
+) -> Result<Sheet, ExportError> {
     if assets.is_empty() {
         return Err(ExportError::Invalid("no assets to export".to_string()));
     }
@@ -69,7 +308,7 @@ fn validate(card: &StyleCard, assets: &[Asset], opts: &ExportOpts) -> Result<She
             )));
         }
     }
-    match opts.layout {
+    match layout {
         SheetLayout::StripHorizontal => {
             let first_h = assets[0].height;
             if assets.iter().any(|a| a.height != first_h) {
@@ -79,7 +318,7 @@ fn validate(card: &StyleCard, assets: &[Asset], opts: &ExportOpts) -> Result<She
             }
         }
         SheetLayout::Grid { columns } => {
-            if columns == 0 {
+            if *columns == 0 {
                 return Err(ExportError::Invalid(
                     "grid requires at least 1 column".to_string(),
                 ));
@@ -92,42 +331,67 @@ fn validate(card: &StyleCard, assets: &[Asset], opts: &ExportOpts) -> Result<She
             }
         }
     }
-    if opts.scale == 0 || opts.scale > 16 {
+    if scale == 0 || scale > 16 {
         return Err(ExportError::Invalid(
             "scale must be between 1 and 16".to_string(),
         ));
     }
 
-    let scale = u64::from(opts.scale);
+    let scale = u64::from(scale);
+    let e = u64::from(extrude);
+    let p = u64::from(padding);
+    let two_e = e.checked_mul(2).ok_or_else(sheet_too_large)?;
     let mut frame_rects: Vec<(u64, u64, u64, u64)> = Vec::with_capacity(assets.len());
-    let (unscaled_width, unscaled_height) = match opts.layout {
+    let (unscaled_width, unscaled_height) = match layout {
         SheetLayout::StripHorizontal => {
             let mut x = 0u64;
-            for asset in assets {
-                frame_rects.push((x, 0, u64::from(asset.width), u64::from(asset.height)));
-                x = x
-                    .checked_add(u64::from(asset.width))
+            for (i, asset) in assets.iter().enumerate() {
+                let fw = u64::from(asset.width);
+                let fh = u64::from(asset.height);
+                let fx = x.checked_add(e).ok_or_else(sheet_too_large)?;
+                frame_rects.push((fx, e, fw, fh));
+                x = fx
+                    .checked_add(fw)
+                    .and_then(|v| v.checked_add(e))
                     .ok_or_else(sheet_too_large)?;
+                if i + 1 < assets.len() {
+                    x = x.checked_add(p).ok_or_else(sheet_too_large)?;
+                }
             }
-            (x, u64::from(assets[0].height))
+            let h = u64::from(assets[0].height)
+                .checked_add(two_e)
+                .ok_or_else(sheet_too_large)?;
+            (x, h)
         }
         SheetLayout::Grid { columns } => {
             let (tw, th) = (u64::from(assets[0].width), u64::from(assets[0].height));
-            let columns = u64::from(columns);
+            let columns = u64::from(*columns);
             let rows = assets.len().div_ceil(columns as usize) as u64;
+            let cell_w = tw.checked_add(two_e).ok_or_else(sheet_too_large)?;
+            let cell_h = th.checked_add(two_e).ok_or_else(sheet_too_large)?;
+            let stride_x = cell_w.checked_add(p).ok_or_else(sheet_too_large)?;
+            let stride_y = cell_h.checked_add(p).ok_or_else(sheet_too_large)?;
             for (i, _) in assets.iter().enumerate() {
                 let (col, row) = (i as u64 % columns, i as u64 / columns);
-                frame_rects.push((
-                    col.checked_mul(tw).ok_or_else(sheet_too_large)?,
-                    row.checked_mul(th).ok_or_else(sheet_too_large)?,
-                    tw,
-                    th,
-                ));
+                let fx = col
+                    .checked_mul(stride_x)
+                    .and_then(|v| v.checked_add(e))
+                    .ok_or_else(sheet_too_large)?;
+                let fy = row
+                    .checked_mul(stride_y)
+                    .and_then(|v| v.checked_add(e))
+                    .ok_or_else(sheet_too_large)?;
+                frame_rects.push((fx, fy, tw, th));
             }
-            (
-                tw.checked_mul(columns).ok_or_else(sheet_too_large)?,
-                th.checked_mul(rows).ok_or_else(sheet_too_large)?,
-            )
+            let total_w = columns
+                .checked_mul(cell_w)
+                .and_then(|v| v.checked_add(columns.saturating_sub(1).checked_mul(p)?))
+                .ok_or_else(sheet_too_large)?;
+            let total_h = rows
+                .checked_mul(cell_h)
+                .and_then(|v| v.checked_add(rows.saturating_sub(1).checked_mul(p)?))
+                .ok_or_else(sheet_too_large)?;
+            (total_w, total_h)
         }
     };
 
@@ -158,15 +422,20 @@ fn validate(card: &StyleCard, assets: &[Asset], opts: &ExportOpts) -> Result<She
         .ok_or_else(sheet_too_large)?;
     let mut unscaled = vec![0u8; to_usize(unscaled_len)?];
     for (asset, &(fx, fy, fw, fh)) in assets.iter().zip(&frame_rects) {
-        for r in 0..fh {
-            let dst = fy
-                .checked_add(r)
-                .and_then(|v| v.checked_mul(unscaled_width))
-                .and_then(|v| v.checked_add(fx))
-                .ok_or_else(sheet_too_large)?;
-            let src = r.checked_mul(fw).ok_or_else(sheet_too_large)?;
-            let (dst, src, fw) = (to_usize(dst)?, to_usize(src)?, to_usize(fw)?);
-            unscaled[dst..dst + fw].copy_from_slice(&asset.pixels[src..src + fw]);
+        let cell_w = fw.checked_add(two_e).ok_or_else(sheet_too_large)?;
+        let cell_h = fh.checked_add(two_e).ok_or_else(sheet_too_large)?;
+        let cell_x = fx - e;
+        let cell_y = fy - e;
+        let uw = to_usize(unscaled_width)?;
+        let fw_usize = to_usize(fw)?;
+        for dy in 0..cell_h {
+            let src_y = dy.saturating_sub(e).min(fh - 1);
+            let dst_row = to_usize(cell_y + dy)? * uw + to_usize(cell_x)?;
+            let src_row = to_usize(src_y)? * fw_usize;
+            for dx in 0..cell_w {
+                let src_x = dx.saturating_sub(e).min(fw - 1);
+                unscaled[dst_row + to_usize(dx)?] = asset.pixels[src_row + to_usize(src_x)?];
+            }
         }
     }
 
@@ -245,6 +514,8 @@ pub fn export_manifest(
         scale: opts.scale,
         png_width: sheet.png_width,
         png_height: sheet.png_height,
+        extrude: None,
+        padding: None,
     };
     let palette = card
         .palette

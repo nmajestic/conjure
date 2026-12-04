@@ -67,6 +67,9 @@ header (always visible, whether or not an asset is selected):
       and selected saved assets, letting you enter a follow-up instruction to
       iteratively refine the current asset and stage the updated result in the
       preview.
+    - **Pivot controls:** shown for saved assets (hidden on unsaved previews),
+      with **`Top-Left`**, **`Center`**, and **`Bottom-Center`** preset buttons
+      plus **`X`** and **`Y`** steppers persisted to `asset_pivots`.
   - **Style Card Inspector:** shown when no asset is selected and either an
     unsaved pending style card is staged or a saved style card is selected in
     the Library. Displays the card's display name, `id`, and status
@@ -87,15 +90,17 @@ header (always visible, whether or not an asset is selected):
       idempotent).
     - **discard** clears the unsaved pending card, returning the center canvas
       to the selected saved card's inspector (or the empty-selection prompt).
-  - **Export:** horizontal strip or grid (with a column count), scale 1–16, and
-    a folder picker. It writes the same PNG and manifest as `conjure export` for
-    the same inputs, and shows the CLI's exact error text when export is
-    refused. See [export.md](export.md).
+  - **Export:** format (`conjure`, `godot`, `aseprite`, `unity`), horizontal
+    strip or grid (with a column count), scale 1–16, extrude 0–4, padding 0–16,
+    and a folder picker. It writes the same PNG and sidecar files as
+    `conjure export` for the same inputs, and shows the CLI's exact error text
+    when export is refused. See [export.md](export.md).
 - **Generate (right panel):** described below.
 
 Each project persists non-secret UI state in `<project>/.conjure/studio-session.json`
-(restored on open, isolated across project switches, untouched by `conjure gc`,
-and never storing credentials).
+(including active selection, preview/export format, extrude, padding, and
+generation settings; restored on open, isolated across project switches,
+untouched by `conjure gc`, and never storing credentials).
 
 ## Generating
 

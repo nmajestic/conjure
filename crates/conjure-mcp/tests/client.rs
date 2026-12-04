@@ -97,6 +97,7 @@ async fn lists_all_fourteen_tools() {
         "conjure_save_card",
         "conjure_list",
         "conjure_show",
+        "conjure_set_pivot",
         "conjure_export",
     ]
     .iter()
@@ -104,7 +105,7 @@ async fn lists_all_fourteen_tools() {
     .collect();
     expected.sort();
     assert_eq!(names, expected);
-    assert_eq!(names.len(), 14);
+    assert_eq!(names.len(), 15);
 }
 
 #[tokio::test]

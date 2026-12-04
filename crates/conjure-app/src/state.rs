@@ -294,6 +294,9 @@ pub struct ExportPanel {
     pub grid: bool,
     pub columns: u32,
     pub scale: u32,
+    pub format: conjure_export::ExportFormat,
+    pub extrude: u32,
+    pub padding: u32,
     pub message: Option<String>,
 }
 
@@ -337,6 +340,8 @@ pub struct AppState {
     pub preview_rgba: Option<Vec<u8>>,
     pub wall_mode: bool,
     pub wall_tiles: Vec<WallTile>,
+    pub selected_pivot: Option<conjure_core::Pivot>,
+    pub ui_dirty: bool,
 }
 
 impl GenPanel {
@@ -384,6 +389,9 @@ impl AppState {
                 grid: false,
                 columns: 4,
                 scale: 1,
+                format: conjure_export::ExportFormat::Conjure,
+                extrude: 0,
+                padding: 0,
                 message: None,
             },
             r#gen: GenPanel {
@@ -443,6 +451,8 @@ impl AppState {
             preview_rgba: None,
             wall_mode: false,
             wall_tiles: Vec::new(),
+            selected_pivot: None,
+            ui_dirty: false,
         };
         if conjure_store::locate(root).is_ok() {
             state.screen = Screen::Browse;
@@ -522,6 +532,9 @@ impl AppState {
             export_grid: self.export.grid,
             export_columns: self.export.columns,
             export_scale: self.export.scale,
+            export_format: self.export.format.as_str().to_string(),
+            export_extrude: self.export.extrude,
+            export_padding: self.export.padding,
             check_quality: self.r#gen.check_quality,
             critique: self.r#gen.critique,
         }
@@ -554,6 +567,10 @@ impl AppState {
         self.export.grid = session.export_grid;
         self.export.columns = session.export_columns.max(1);
         self.export.scale = session.export_scale.max(1);
+        self.export.format = conjure_export::ExportFormat::parse(&session.export_format)
+            .unwrap_or(conjure_export::ExportFormat::Conjure);
+        self.export.extrude = session.export_extrude.min(4);
+        self.export.padding = session.export_padding.min(16);
         self.r#gen.check_quality = session.check_quality;
         self.r#gen.critique = session.critique;
     }

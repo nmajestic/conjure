@@ -20,11 +20,11 @@ Early development. Everything below is built and tested.
 | 1a | Pure engine and verifier: style cards, indexed assets, deterministic generator, repair. |
 | 1b | Model loop: the model writes a compact text spec, Conjure expands and verifies it, with up to 3 repair turns and then a deterministic fallback. |
 | 1c | OpenCode as a model provider. |
-| 2 | Project library (`.conjure/`: SQLite and content-addressed files) and indexed PNG + JSON manifest export. |
-| 3 | MCP server with 14 tools over the same operations. |
+| 2 | Project library (`.conjure/`: SQLite and content-addressed files) and indexed PNG + manifest/engine export (`conjure`, Godot 4, Aseprite, Unity) with extrusion, padding, and per-asset pivots. |
+| 3 | MCP server with 15 tools over the same operations. |
 | 4 | Linux desktop app: library browser (thumbnails, search, tags, multi-select), pixel-exact preview (backdrops, grid, 3×3 tile, Consistency Wall, inline Animation Player), inline Style Card editor/fork, `.hex`/`.gpl`/`.pal` palette import, zero-cost palette swaps, batch export, session persistence, and live generation (`sprite`, `tile` with autotile seam checks, `animation`) with quality/critique toggles and diagnostics. |
 
-Planned: engine-specific exporters (Godot, Unity) and packaging.
+Planned: packaging.
 
 ## Quick start
 
@@ -83,7 +83,8 @@ conjure save-card <card.json>
 conjure palette import <file> [--card <prefix>] [--as-swap <name>]
 conjure ls [--tag <tag>] [--set <name>]
 conjure show <hash-or-prefix> [--meta]
-conjure export [<hash-or-prefix>...] [--tag <tag>] [--set <set-name>] [--layout strip_horizontal|grid] [--columns <n>] [--scale <1-16>] [--palette-swap <name-or-card-prefix-or-file>] --out <dir>
+conjure pivot <hash-or-prefix> (<x,y>|top-left|center|bottom-center|--clear)
+conjure export [<hash-or-prefix>...] [--tag <tag>] [--set <set-name>] [--layout strip_horizontal|grid] [--columns <n>] [--scale <1-16>] [--extrude <0-4>] [--padding <0-16>] [--format conjure|godot|aseprite|unity] [--palette-swap <name-or-card-prefix-or-file>] --out <dir>
 conjure tag <hash-or-prefix> <tag>
 conjure untag <hash-or-prefix> <tag>
 conjure rename <hash-or-prefix> <new-name>
