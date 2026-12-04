@@ -22,7 +22,7 @@ Early development. Everything below is built and tested.
 | 1c | OpenCode as a model provider. |
 | 2 | Project library (`.conjure/`: SQLite and content-addressed files) and indexed PNG + JSON manifest export. |
 | 3 | MCP server with 14 tools over the same operations. |
-| 4 | Linux desktop app: library browser (thumbnails, search, tags, multi-select), pixel-exact preview (backdrops, grid, 3×3 tile), inline Style Card editor/fork, `.hex`/`.gpl`/`.pal` palette import, zero-cost palette swaps, batch export, session persistence, and live generation with quality/critique toggles and diagnostics. |
+| 4 | Linux desktop app: library browser (thumbnails, search, tags, multi-select), pixel-exact preview (backdrops, grid, 3×3 tile, Consistency Wall, inline Animation Player), inline Style Card editor/fork, `.hex`/`.gpl`/`.pal` palette import, zero-cost palette swaps, batch export, session persistence, and live generation (`sprite`, `tile` with autotile seam checks, `animation`) with quality/critique toggles and diagnostics. |
 
 Planned: engine-specific exporters (Godot, Unity) and packaging.
 
@@ -64,11 +64,14 @@ On Linux, the desktop app needs `libxkbcommon-dev` to build.
 
 ```
 conjure generate <request.json> <seed>
+conjure expand <request.json> <spec.json>
 conjure validate <request.json> <assets.json>
 conjure repair <request.json> <assets.json>
 conjure models
 conjure agent <request.json> --base-url <url> --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <text>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
 conjure agent <request.json> --provider opencode --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <text>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
+conjure pack <pack.json> --base-url <url> --model <id> [--set <name>] [--keep-going] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
+conjure pack <pack.json> --provider opencode --model <id> [--set <name>] [--keep-going] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
 conjure bench --base-url <url> --model <id> [--runs <n>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>] [--json]
 conjure bench --provider opencode --model <id> [--runs <n>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>] [--json]
 conjure card-generate <prompt> --base-url <url> --model <id> [--palette-size <2-32>] [--tile-size <WxH>]

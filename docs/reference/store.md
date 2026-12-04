@@ -57,12 +57,18 @@ CREATE TABLE style_cards(
 CREATE TABLE assets(
   hash TEXT PRIMARY KEY,   -- asset hash
   style_card_hash TEXT NOT NULL REFERENCES style_cards(hash),
-  name TEXT NOT NULL,      -- request name, or "<name>#<i>" for tiles
-  kind TEXT NOT NULL,      -- "sprite" or "tile"
+  name TEXT NOT NULL,      -- request name, or "<name>#<i>" for tiles/animations
+  kind TEXT NOT NULL,      -- "sprite", "tile", or "animation"
   width INTEGER NOT NULL,
   height INTEGER NOT NULL,
   blob_hash TEXT NOT NULL, -- file name under blobs/
   saved_at INTEGER NOT NULL
+);
+
+CREATE TABLE asset_animations(
+  asset_hash TEXT PRIMARY KEY REFERENCES assets(hash) ON DELETE CASCADE,
+  fps INTEGER NOT NULL,
+  looping INTEGER NOT NULL
 );
 
 CREATE TABLE tags(
@@ -160,7 +166,7 @@ kept.
 | `conjure save <request.json> <assets.json> [--provenance <file.json>] [--prompt <text>] [--model <id>] [--provider <name>] [--repairs-used <n>] [--parent-hash <hash-or-prefix>] [--spec <file.json>]` | Verifies, then saves the card, assets, and optional provenance (auto-creating a set for multi-asset saves) | `{"card_hash", "asset_hashes"}` JSON; on failed verification, the `ValidationReport` JSON and exit code 1 |
 | `conjure save-card <card.json>` | Validates, then saves the style card | `{"card_hash"}` JSON |
 | `conjure ls [--tag <tag>] [--set <name>]` | Lists cards and assets, optionally filtered by tag and/or set, in natural numeric order (or set order when `--set` is given) | text listing with short hashes |
-| `conjure show <hash-or-prefix> [--meta]` | Prints one card or asset, or its `AssetMeta` (metadata, tags, sets, provenance) with `--meta` | its JSON |
+| `conjure show <hash-or-prefix> [--meta]` | Prints one card or asset, or its `AssetMeta` (metadata, tags, sets, provenance, and `AnimationMeta` `animation` when present) with `--meta` | its JSON |
 | `conjure tag <hash-or-prefix> <tag>` | Adds a tag to an asset | nothing |
 | `conjure untag <hash-or-prefix> <tag>` | Removes a tag from an asset | nothing |
 | `conjure rename <hash-or-prefix> <new-name>` | Renames an asset (without changing its hash) | nothing |

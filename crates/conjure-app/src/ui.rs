@@ -14,6 +14,18 @@ use rune::{
 use crate::r#gen::GenCommand;
 use crate::state::{AppState, RunState, Screen};
 
+pub fn poll(s: &mut AppState, now: f64, tx: &mut rune::Tx) -> bool {
+    let prev = s.player.last_clock.unwrap_or(now);
+    s.player.last_clock = Some(now);
+    if !s.player.playing || !s.player.can_play() {
+        return false;
+    }
+    let dt = (now - prev).clamp(0.0, 0.5);
+    let changed = crate::store_io::tick_animation(s, dt);
+    tx.wake_after(std::time::Duration::from_millis(16));
+    changed
+}
+
 /// The dark theme every screen draws on.
 fn theme() -> Theme {
     tok::theme(true)
@@ -258,6 +270,18 @@ fn browse(s: &AppState, t: Theme) -> El {
             .font(type_::MONO_CAPTION)
             .color(t.text_secondary),
         )
+        .child(button(
+            "wall-toggle".to_string(),
+            if s.wall_mode {
+                "Exit Wall".to_string()
+            } else {
+                "Wall".to_string()
+            },
+            s.wall_mode,
+            s.wall_mode,
+            t,
+            |s: &mut AppState| crate::store_io::toggle_wall_mode(s),
+        ))
         .child(open_project_button(t));
 
     let mut workbench = col()
@@ -278,9 +302,13 @@ fn browse(s: &AppState, t: Theme) -> El {
                 .radius(radius::MD)
                 .fill(t.card)
                 .border(1.0, t.card_border)
-                .child(preview_pane(s, t)),
+                .child(if s.wall_mode {
+                    consistency_wall_pane(s, t)
+                } else {
+                    preview_pane(s, t)
+                }),
         );
-    if !s.selection.is_empty() {
+    if !s.wall_mode && !s.selection.is_empty() {
         workbench = workbench.child(
             col()
                 .padding(12.0)
@@ -458,6 +486,9 @@ fn library_panel(s: &AppState, t: Theme) -> El {
                 .on_edit(|s: &mut AppState| &mut s.search_edit)
                 .on_input_change(|s: &mut AppState, _| {
                     s.search_query = s.search_edit.text.clone();
+                    if s.wall_mode {
+                        crate::store_io::rebuild_wall_tiles(s);
+                    }
                 }),
         );
         let all_tags = s.all_tags();
@@ -595,9 +626,82 @@ fn library_panel(s: &AppState, t: Theme) -> El {
     panel
 }
 
+fn anim_player_toolbar(s: &AppState, t: Theme) -> El {
+    let play_label = if s.player.playing { "pause" } else { "play" };
+    let mode_label = match s.player.mode {
+        crate::state::PlaybackMode::Loop => "loop",
+        crate::state::PlaybackMode::PingPong => "ping-pong",
+    };
+    let frame_label = format!(
+        "frame {}/{}",
+        s.player.frame_index + 1,
+        s.player.frames.len()
+    );
+    let mut r = row()
+        .key("anim-player")
+        .gap(4.0)
+        .items_center()
+        .child(button(
+            "anim-play-toggle".to_string(),
+            play_label.to_string(),
+            s.player.playing,
+            s.player.playing,
+            t,
+            crate::store_io::toggle_anim_play,
+        ))
+        .child(button(
+            "anim-step-prev".to_string(),
+            "<".to_string(),
+            false,
+            false,
+            t,
+            crate::store_io::step_anim_prev,
+        ))
+        .child(button(
+            "anim-step-next".to_string(),
+            ">".to_string(),
+            false,
+            false,
+            t,
+            crate::store_io::step_anim_next,
+        ))
+        .child(
+            text(frame_label)
+                .key("anim-frame-label")
+                .font(type_::MONO_CAPTION)
+                .color(t.text_secondary),
+        );
+    for fps in [4u32, 8, 12, 16, 24] {
+        r = r.child(button(
+            format!("anim-fps-{fps}"),
+            format!("{fps}fps"),
+            s.player.fps == fps,
+            s.player.fps == fps,
+            t,
+            move |s: &mut AppState| crate::store_io::set_anim_fps(s, fps),
+        ));
+    }
+    r.child(button(
+        "anim-mode-toggle".to_string(),
+        mode_label.to_string(),
+        s.player.mode == crate::state::PlaybackMode::PingPong,
+        s.player.mode == crate::state::PlaybackMode::PingPong,
+        t,
+        crate::store_io::toggle_anim_mode,
+    ))
+    .child(button(
+        "anim-onion-toggle".to_string(),
+        "onion".to_string(),
+        s.player.onion_skin,
+        s.player.onion_skin,
+        t,
+        crate::store_io::toggle_anim_onion_skin,
+    ))
+}
+
 fn preview_toolbar(s: &AppState, t: Theme) -> El {
     use crate::pixels::PreviewBackdrop;
-    col()
+    let mut c = col()
         .key("preview-toolbar")
         .gap(4.0)
         .child(
@@ -673,7 +777,11 @@ fn preview_toolbar(s: &AppState, t: Theme) -> El {
                     t,
                     |s: &mut AppState| crate::store_io::set_backdrop(s, PreviewBackdrop::Magenta),
                 )),
-        )
+        );
+    if s.player.can_play() {
+        c = c.child(anim_player_toolbar(s, t));
+    }
+    c
 }
 
 /// The selected asset's pixels, metadata, palette and zoom controls, or the Style Card Inspector.
@@ -879,6 +987,50 @@ fn preview_pane(s: &AppState, t: Theme) -> El {
         .child(tags_bar)
         .child(refine_bar(s, true, t));
     pane
+}
+
+fn consistency_wall_pane(s: &AppState, t: Theme) -> El {
+    let mut pane = col().key("consistency-wall").gap(10.0).w_full();
+    pane = pane
+        .child(preview_toolbar(s, t))
+        .child(preview_swap_bar(s, t));
+    if s.wall_tiles.is_empty() {
+        pane = pane.child(
+            text("No matching assets for the consistency wall.")
+                .key("wall-empty")
+                .font(type_::BODY)
+                .color(t.text_secondary),
+        );
+        return pane;
+    }
+    let mut grid = row().gap(10.0).wrap();
+    for tile in &s.wall_tiles {
+        let suffix = &tile.hash[..tile.hash.len().min(8)];
+        let hash = tile.hash.clone();
+        let name = tile.name.clone();
+        let tile_el = col()
+            .key(format!("wall-tile-{suffix}"))
+            .padding(6.0)
+            .radius(radius::SM)
+            .border(1.0, t.card_border)
+            .gap(4.0)
+            .items_center()
+            .on_press(move |s: &mut AppState| {
+                crate::store_io::select_from_wall(s, &hash, &name);
+            })
+            .child(
+                el().size(tile.w as f32, tile.h as f32)
+                    .pixels_fit(&tile.pixels, SurfaceFit::Fit)
+                    .image_filter(ImageFilter::Nearest),
+            )
+            .child(
+                text(tile.name.clone())
+                    .font(type_::MONO_CAPTION)
+                    .color(t.text_secondary),
+            );
+        grid = grid.child(tile_el);
+    }
+    pane.child(grid)
 }
 
 fn preview_swap_bar(s: &AppState, t: Theme) -> El {
@@ -2316,18 +2468,108 @@ fn gen_cockpit(s: &AppState, t: Theme) -> El {
                 .font(type_::MONO_CAPTION)
                 .color(t.text_secondary),
         )
-        .child(button(
-            "gen-kind".to_string(),
-            if g.is_sprite {
-                "sprite".to_string()
+        .child(
+            row()
+                .gap(6.0)
+                .child(button(
+                    "gen-kind".to_string(),
+                    if g.is_sprite {
+                        "sprite".to_string()
+                    } else {
+                        "tileset".to_string()
+                    },
+                    false,
+                    g.is_sprite
+                        && g.effective_asset_kind() != crate::state::GenAssetKind::Animation,
+                    t,
+                    |s: &mut AppState| {
+                        let next = if s.r#gen.is_sprite {
+                            crate::state::GenAssetKind::Tileset
+                        } else {
+                            crate::state::GenAssetKind::Sprite
+                        };
+                        s.r#gen.set_asset_kind(next);
+                    },
+                ))
+                .child(button(
+                    "gen-kind-animation".to_string(),
+                    "animation".to_string(),
+                    g.effective_asset_kind() == crate::state::GenAssetKind::Animation,
+                    g.effective_asset_kind() == crate::state::GenAssetKind::Animation,
+                    t,
+                    |s: &mut AppState| {
+                        s.r#gen
+                            .set_asset_kind(crate::state::GenAssetKind::Animation);
+                    },
+                )),
+        )
+        .child(
+            if g.effective_asset_kind() == crate::state::GenAssetKind::Animation {
+                row()
+                    .gap(6.0)
+                    .items_center()
+                    .child(
+                        text(format!("{}f", g.anim_frames))
+                            .font(type_::MONO_CAPTION)
+                            .color(t.text_secondary),
+                    )
+                    .child(button(
+                        "gen-anim-frames-dec".to_string(),
+                        "-".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| {
+                            s.r#gen.anim_frames = s.r#gen.anim_frames.saturating_sub(1).max(2);
+                        },
+                    ))
+                    .child(button(
+                        "gen-anim-frames-inc".to_string(),
+                        "+".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| {
+                            s.r#gen.anim_frames = (s.r#gen.anim_frames + 1).min(32);
+                        },
+                    ))
+                    .child(
+                        text(format!("{}fps", g.anim_fps))
+                            .font(type_::MONO_CAPTION)
+                            .color(t.text_secondary),
+                    )
+                    .child(button(
+                        "gen-anim-fps-dec".to_string(),
+                        "-".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| {
+                            s.r#gen.anim_fps = s.r#gen.anim_fps.saturating_sub(1).max(1);
+                        },
+                    ))
+                    .child(button(
+                        "gen-anim-fps-inc".to_string(),
+                        "+".to_string(),
+                        false,
+                        false,
+                        t,
+                        |s: &mut AppState| {
+                            s.r#gen.anim_fps = (s.r#gen.anim_fps + 1).min(60);
+                        },
+                    ))
+                    .child(button(
+                        "gen-anim-looping".to_string(),
+                        if g.anim_looping { "loop" } else { "once" }.to_string(),
+                        g.anim_looping,
+                        g.anim_looping,
+                        t,
+                        |s: &mut AppState| s.r#gen.anim_looping = !s.r#gen.anim_looping,
+                    ))
             } else {
-                "tileset".to_string()
+                row()
             },
-            false,
-            g.is_sprite,
-            t,
-            |s: &mut AppState| s.r#gen.is_sprite = !s.r#gen.is_sprite,
-        ))
+        )
         .child(
             text("Size presets")
                 .font(type_::MONO_CAPTION)
@@ -2539,21 +2781,30 @@ fn run_generate(s: &mut AppState) {
             return;
         }
     };
-    let kind = if s.r#gen.is_sprite {
-        AssetKind::Sprite {
+    let kind = match s.r#gen.effective_asset_kind() {
+        crate::state::GenAssetKind::Sprite => AssetKind::Sprite {
             size: Dimensions {
                 w: s.r#gen.sprite_w,
                 h: s.r#gen.sprite_h,
             },
-        }
-    } else {
-        AssetKind::Tileset {
+        },
+        crate::state::GenAssetKind::Tileset => AssetKind::Tileset {
             tile_size: Dimensions {
                 w: s.r#gen.tile_w,
                 h: s.r#gen.tile_h,
             },
             count: s.r#gen.tile_count as usize,
-        }
+            autotile: None,
+        },
+        crate::state::GenAssetKind::Animation => AssetKind::Animation {
+            size: Dimensions {
+                w: s.r#gen.anim_w,
+                h: s.r#gen.anim_h,
+            },
+            frames: s.r#gen.anim_frames as usize,
+            fps: s.r#gen.anim_fps,
+            looping: s.r#gen.anim_looping,
+        },
     };
     let request = AssetRequest {
         name,

@@ -9,11 +9,14 @@ use conjure_core::{
 const USAGE: &str = "\
 usage:
   conjure generate <request.json> <seed>
+  conjure expand <request.json> <spec.json>
   conjure validate <request.json> <assets.json>
   conjure repair <request.json> <assets.json>
   conjure models
   conjure agent <request.json> --base-url <url> --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <instruction>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
   conjure agent <request.json> --provider opencode --model <id> [--prompt <text>] [--reference <assets.json>]... [--from-assets <assets.json> --refine <instruction>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
+  conjure pack <pack.json> --base-url <url> --model <id> [--set <name>] [--keep-going] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
+  conjure pack <pack.json> --provider opencode --model <id> [--set <name>] [--keep-going] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
   conjure bench --base-url <url> --model <id> [--runs <n>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>] [--json]
   conjure bench --provider opencode --model <id> [--runs <n>] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>] [--json]
   conjure card-generate <prompt> --base-url <url> --model <id> [--palette-size <2-32>] [--tile-size <WxH>]
@@ -55,10 +58,12 @@ fn main() -> ExitCode {
 
     match cmd.as_str() {
         "generate" => run_generate(&args[1..]),
+        "expand" => run_expand(&args[1..]),
         "validate" => run_validate(&args[1..]),
         "repair" => run_repair(&args[1..]),
         "models" => run_models(&argv),
         "agent" => run_agent(&args[1..]),
+        "pack" => run_pack(&args[1..]),
         "bench" => run_bench_cmd(&args[1..]),
         "card-generate" => run_card_generate(&args[1..]),
         "init" => run_init(&args[1..]),
@@ -148,6 +153,29 @@ fn run_generate(args: &[String]) -> ExitCode {
         return err(&e);
     }
     ExitCode::SUCCESS
+}
+
+fn run_expand(args: &[String]) -> ExitCode {
+    if args.len() != 2 {
+        return err("expand expects <request.json> <spec.json>");
+    }
+    let request = match read_json::<AssetRequest>(&args[0]) {
+        Ok(r) => r,
+        Err(e) => return err(&e),
+    };
+    let spec = match read_json::<conjure_core::CompactSpec>(&args[1]) {
+        Ok(s) => s,
+        Err(e) => return err(&e),
+    };
+    match conjure_core::expand(&request, &spec) {
+        Ok(assets) => {
+            if let Err(e) = print_json(&assets) {
+                return err(&e);
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => err(&e),
+    }
 }
 
 fn run_validate(args: &[String]) -> ExitCode {
@@ -1533,12 +1561,33 @@ fn run_export(args: &[String]) -> ExitCode {
         Ok(p) => p,
         Err(e) => return err(&e.to_string()),
     };
-    let mut manifest =
-        match conjure_export::export_manifest_with_palette(&card, &assets, &names, &opts, swap_ref)
+    let mut animation: Option<conjure_export::ManifestAnimation> = None;
+    if !summaries.is_empty() && summaries.iter().all(|s| s.kind == "animation") {
+        let mut metas = Vec::with_capacity(summaries.len());
+        for summary in &summaries {
+            match store.animation_meta(&summary.hash) {
+                Ok(Some(meta)) => metas.push(meta),
+                Ok(None) => break,
+                Err(e) => return err(&e.to_string()),
+            }
+        }
+        if metas.len() == summaries.len()
+            && metas
+                .windows(2)
+                .all(|w| w[0].fps == w[1].fps && w[0].looping == w[1].looping)
         {
-            Ok(m) => m,
-            Err(e) => return err(&e.to_string()),
-        };
+            animation = Some(conjure_export::ManifestAnimation {
+                fps: metas[0].fps,
+                looping: metas[0].looping,
+            });
+        }
+    }
+    let mut manifest = match conjure_export::export_manifest_with_options(
+        &card, &assets, &names, &opts, swap_ref, animation,
+    ) {
+        Ok(m) => m,
+        Err(e) => return err(&e.to_string()),
+    };
     manifest.style_card.hash = Some(style_card_hash.clone());
     let Some(stem) = safe_output_stem(&manifest.image.file) else {
         return err(&format!(
@@ -1783,5 +1832,281 @@ fn run_mcp(args: &[String]) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => err(&e),
+    }
+}
+
+const PACK_USAGE: &str = "\
+usage: conjure pack <pack.json> --base-url <url> --model <id> [--set <name>] [--keep-going] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]
+       conjure pack <pack.json> --provider opencode --model <id> [--set <name>] [--keep-going] [--check-quality] [--critique] [--temperature <f32>] [--seed <u64>]";
+
+#[derive(serde::Serialize)]
+struct PackItemSummary {
+    name: String,
+    status: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    asset_hashes: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    repairs_used: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    used_fallback: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+struct PackSummary {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    card_hash: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    set: Option<String>,
+    completed: usize,
+    failed: usize,
+    items: Vec<PackItemSummary>,
+}
+
+fn run_pack(args: &[String]) -> ExitCode {
+    let mut pack_path: Option<&str> = None;
+    let mut provider: Option<&str> = None;
+    let mut base_url: Option<&str> = None;
+    let mut model: Option<&str> = None;
+    let mut set_name: Option<String> = None;
+    let mut keep_going = false;
+    let mut check_quality = false;
+    let mut critique = false;
+    let mut temperature: Option<f32> = None;
+    let mut seed: Option<u64> = None;
+
+    let mut index = 0;
+    while index < args.len() {
+        let token = args[index].as_str();
+        if !token.starts_with("--") {
+            if pack_path.is_some() {
+                return err(&format!("unexpected argument {token}"));
+            }
+            pack_path = Some(token);
+            index += 1;
+            continue;
+        }
+        match token {
+            "--keep-going" => {
+                keep_going = true;
+                index += 1;
+                continue;
+            }
+            "--check-quality" => {
+                check_quality = true;
+                index += 1;
+                continue;
+            }
+            "--critique" => {
+                critique = true;
+                index += 1;
+                continue;
+            }
+            _ => {}
+        }
+        let value = args.get(index + 1);
+        match token {
+            "--provider" => {
+                let Some(value) = value else {
+                    return err("--provider expects a value");
+                };
+                if provider.replace(value.as_str()).is_some() {
+                    return err("duplicate --provider flag");
+                }
+            }
+            "--base-url" => {
+                let Some(value) = value else {
+                    return err("--base-url expects a value");
+                };
+                if base_url.replace(value.as_str()).is_some() {
+                    return err("duplicate --base-url flag");
+                }
+            }
+            "--model" => {
+                let Some(value) = value else {
+                    return err("--model expects a value");
+                };
+                if model.replace(value.as_str()).is_some() {
+                    return err("duplicate --model flag");
+                }
+            }
+            "--set" => {
+                let Some(value) = value else {
+                    return err("--set expects a value");
+                };
+                let trimmed = value.trim();
+                if trimmed.is_empty() {
+                    return err("--set must not be empty");
+                }
+                if set_name.replace(trimmed.to_string()).is_some() {
+                    return err("duplicate --set flag");
+                }
+            }
+            "--temperature" => {
+                let Some(value) = value else {
+                    return err("--temperature expects a value");
+                };
+                if temperature.is_some() {
+                    return err("duplicate --temperature flag");
+                }
+                match parse_temperature(value) {
+                    Ok(t) => temperature = Some(t),
+                    Err(e) => return err(&e),
+                }
+            }
+            "--seed" => {
+                let Some(value) = value else {
+                    return err("--seed expects a value");
+                };
+                if seed.is_some() {
+                    return err("duplicate --seed flag");
+                }
+                match value.parse::<u64>() {
+                    Ok(s) => seed = Some(s),
+                    Err(_) => return err("--seed expects a whole number"),
+                }
+            }
+            other => return err(&format!("unknown pack option {other}")),
+        }
+        index += 2;
+    }
+
+    let Some(pack_path) = pack_path else {
+        eprintln!("{PACK_USAGE}");
+        return ExitCode::from(2);
+    };
+
+    let spec = match AgentSpec::resolve(provider, base_url, model, PACK_USAGE) {
+        Ok(s) => s,
+        Err(code) => return code,
+    };
+
+    let pack = match read_json::<conjure_agent::PackSpec>(pack_path) {
+        Ok(p) => p,
+        Err(e) => return err(&e),
+    };
+    if let Err(e) = pack.validate() {
+        return err(&e);
+    }
+
+    let (provider_name, model_name) = match spec {
+        AgentSpec::Http { model, .. } => ("http", model),
+        AgentSpec::OpenCode { model } => ("opencode", model),
+    };
+    let backend = spec.backend();
+    let opts = conjure_agent::PackOpts {
+        r#gen: conjure_agent::GenOpts {
+            check_quality,
+            critique,
+            temperature,
+            seed,
+            ..Default::default()
+        },
+        keep_going,
+    };
+
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(r) => r,
+        Err(e) => return err(&format!("failed to start async runtime: {e}")),
+    };
+
+    let result = match runtime.block_on(conjure_agent::run_pack(&backend, &pack, &opts)) {
+        Ok(r) => r,
+        Err(e) => return err(&e),
+    };
+
+    let mut store: Option<conjure_store::Store> = None;
+    let mut card_hash: Option<String> = None;
+    let mut all_saved_hashes: Vec<String> = Vec::new();
+    let mut item_summaries = Vec::with_capacity(result.items.len());
+
+    for item in result.items {
+        match item.outcome {
+            conjure_agent::PackItemOutcome::Ok {
+                request,
+                assets,
+                repairs_used,
+                used_fallback,
+                spec_json,
+            } => {
+                let s = match &mut store {
+                    Some(s) => s,
+                    None => match find_or_create_store() {
+                        Ok(new_store) => store.insert(new_store),
+                        Err(e) => return err(&e),
+                    },
+                };
+                if card_hash.is_none() {
+                    match s.save_card(&pack.style_card) {
+                        Ok(h) => card_hash = Some(h),
+                        Err(e) => return err(&e.to_string()),
+                    }
+                }
+                let provenance = conjure_store::Provenance {
+                    model: Some(model_name.to_string()),
+                    provider: Some(provider_name.to_string()),
+                    repairs_used: Some(repairs_used),
+                    spec_json,
+                    prompt: request.prompt.clone(),
+                    ..Default::default()
+                };
+                let hashes = match s.save_assets_with_provenance(&request, &assets, &provenance) {
+                    Ok(h) => h,
+                    Err(e) => return err(&e.to_string()),
+                };
+                all_saved_hashes.extend(hashes.iter().cloned());
+                item_summaries.push(PackItemSummary {
+                    name: item.name,
+                    status: "ok",
+                    asset_hashes: Some(hashes),
+                    repairs_used: Some(repairs_used),
+                    used_fallback: Some(used_fallback),
+                    error: None,
+                });
+            }
+            conjure_agent::PackItemOutcome::Err { error } => {
+                item_summaries.push(PackItemSummary {
+                    name: item.name,
+                    status: "error",
+                    asset_hashes: None,
+                    repairs_used: None,
+                    used_fallback: None,
+                    error: Some(error),
+                });
+            }
+        }
+    }
+
+    if let Some(ref set) = set_name
+        && !all_saved_hashes.is_empty()
+        && let Some(ref s) = store
+        && let Err(e) = s.set_add(set, &all_saved_hashes)
+    {
+        return err(&e.to_string());
+    }
+
+    let summary = PackSummary {
+        card_hash,
+        set: if all_saved_hashes.is_empty() {
+            None
+        } else {
+            set_name
+        },
+        completed: result.completed,
+        failed: result.failed,
+        items: item_summaries,
+    };
+    if let Err(e) = print_json(&summary) {
+        return err(&e);
+    }
+
+    if result.failed == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
     }
 }

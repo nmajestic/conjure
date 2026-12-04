@@ -57,6 +57,12 @@ pub struct Provenance {
     pub spec_json: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AnimationMeta {
+    pub fps: u32,
+    pub looping: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AssetMeta {
     pub hash: String,
@@ -74,6 +80,8 @@ pub struct AssetMeta {
     pub repairs_used: Option<u32>,
     pub parent_hash: Option<String>,
     pub spec_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animation: Option<AnimationMeta>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -144,6 +152,7 @@ fn kind_label(kind: AssetKind) -> &'static str {
     match kind {
         AssetKind::Sprite { .. } => "sprite",
         AssetKind::Tileset { .. } => "tile",
+        AssetKind::Animation { .. } => "animation",
     }
 }
 
@@ -289,6 +298,11 @@ impl Store {
                 asset_hash TEXT NOT NULL REFERENCES assets(hash) ON DELETE CASCADE,
                 position INTEGER NOT NULL,
                 PRIMARY KEY(set_name, asset_hash)
+             );
+             CREATE TABLE IF NOT EXISTS asset_animations(
+                asset_hash TEXT PRIMARY KEY REFERENCES assets(hash) ON DELETE CASCADE,
+                fps INTEGER NOT NULL,
+                looping INTEGER NOT NULL
              );",
         )?;
         Ok(())
@@ -313,6 +327,7 @@ impl Store {
         provenance: &Provenance,
     ) -> Result<Vec<RecordId>, StoreError> {
         request.style_card.validate().map_err(StoreError::Invalid)?;
+        request.kind.validate().map_err(StoreError::Invalid)?;
         let report = verify_request(request, assets);
         if !report.passed {
             return Err(StoreError::Verify(Verification(report)));
@@ -393,6 +408,7 @@ impl Store {
             let name = match request.kind {
                 AssetKind::Sprite { .. } => request.name.clone(),
                 AssetKind::Tileset { .. } => format!("{}#{i}", request.name),
+                AssetKind::Animation { .. } => format!("{}#{i}", request.name),
             };
             tx.execute(
                 "INSERT OR IGNORE INTO assets(hash, style_card_hash, name, kind, width, height, blob_hash, saved_at) \
@@ -432,6 +448,16 @@ impl Store {
                         eff_parent_hash,
                         eff_spec_json
                     ],
+                )?;
+            }
+            if let AssetKind::Animation { fps, looping, .. } = request.kind {
+                tx.execute(
+                    "INSERT INTO asset_animations(asset_hash, fps, looping) \
+                     VALUES (?1, ?2, ?3) \
+                     ON CONFLICT(asset_hash) DO UPDATE SET \
+                       fps = excluded.fps, \
+                       looping = excluded.looping",
+                    params![asset_hashes[i], i64::from(fps), i64::from(looping)],
                 )?;
             }
         }
@@ -487,6 +513,8 @@ impl Store {
             .optional()?
             .unwrap_or_default();
 
+        let animation = self.animation_meta(hash)?;
+
         Ok(AssetMeta {
             hash: summary.hash,
             style_card_hash: summary.style_card_hash,
@@ -503,7 +531,26 @@ impl Store {
             repairs_used: prov.repairs_used,
             parent_hash: prov.parent_hash,
             spec_json: prov.spec_json,
+            animation,
         })
+    }
+
+    pub fn animation_meta(&self, hash: &str) -> Result<Option<AnimationMeta>, StoreError> {
+        self.conn
+            .query_row(
+                "SELECT fps, looping FROM asset_animations WHERE asset_hash = ?1",
+                params![hash],
+                |row| {
+                    let fps: i64 = row.get(0)?;
+                    let looping: i64 = row.get(1)?;
+                    Ok(AnimationMeta {
+                        fps: u32::try_from(fps).unwrap_or(1),
+                        looping: looping != 0,
+                    })
+                },
+            )
+            .optional()
+            .map_err(StoreError::from)
     }
 
     fn ensure_asset_exists(&self, hash: &str) -> Result<(), StoreError> {
@@ -573,6 +620,10 @@ impl Store {
         )?;
         tx.execute(
             "DELETE FROM set_members WHERE asset_hash = ?1",
+            params![hash],
+        )?;
+        tx.execute(
+            "DELETE FROM asset_animations WHERE asset_hash = ?1",
             params![hash],
         )?;
         tx.execute("DELETE FROM assets WHERE hash = ?1", params![hash])?;
@@ -1156,6 +1207,7 @@ mod tests {
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 2, h: 2 },
                 count,
+                autotile: None,
             },
             style_card: test_card(),
         }

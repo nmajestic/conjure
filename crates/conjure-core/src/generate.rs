@@ -1,12 +1,15 @@
 use crate::asset::Asset;
 use crate::draw::{DrawCanvas, DrawOp, rasterize_canvas};
-use crate::spec::{AssetKind, AssetRequest};
+use crate::spec::{AssetKind, AssetRequest, AutotileLayout};
 use crate::style::{Dimensions, StyleCard};
 
 pub fn generate(request: &AssetRequest, seed: u64) -> Vec<Asset> {
     let (size, count) = match request.kind {
         AssetKind::Sprite { size } => (size, 1),
-        AssetKind::Tileset { tile_size, count } => (tile_size, count),
+        AssetKind::Tileset {
+            tile_size, count, ..
+        } => (tile_size, count),
+        AssetKind::Animation { size, frames, .. } => (size, frames),
     };
 
     let card = &request.style_card;
@@ -38,7 +41,109 @@ pub fn generate(request: &AssetRequest, seed: u64) -> Vec<Asset> {
                 pixels,
             }]
         }
-        AssetKind::Tileset { .. } => generate_tileset_assets(card, size, count, seed),
+        AssetKind::Tileset { autotile, .. } => {
+            let mut assets = generate_tileset_assets(card, size, count, seed);
+            if let Some(layout) = autotile {
+                enforce_autotile_seams(&mut assets, layout);
+            }
+            assets
+        }
+        AssetKind::Animation { size, frames, .. } => {
+            generate_animation_assets(card, size, frames, seed)
+        }
+    }
+}
+
+fn generate_animation_assets(
+    card: &StyleCard,
+    size: Dimensions,
+    frames: usize,
+    seed: u64,
+) -> Vec<Asset> {
+    let base = generate_sprite_pixels(card, size, seed);
+    let w = size.w as usize;
+    let h = size.h as usize;
+
+    (0..frames)
+        .map(|f| {
+            let mut pixels = base.clone();
+            if f > 0 && w >= 2 && h >= 2 {
+                let dy = if f % 2 == 1 { 1 } else { 0 };
+                if dy > 0 {
+                    let mut shifted = vec![0u8; w * h];
+                    for y in 0..h {
+                        let dst_y = (y + dy).min(h - 1);
+                        for x in 0..w {
+                            let v = base[y * w + x];
+                            if v != 0 {
+                                shifted[dst_y * w + x] = v;
+                            }
+                        }
+                    }
+                    pixels = shifted;
+                }
+            }
+            Asset {
+                style_card_id: card.id.clone(),
+                width: size.w,
+                height: size.h,
+                pixels,
+            }
+        })
+        .collect()
+}
+
+fn enforce_autotile_seams(assets: &mut [Asset], layout: AutotileLayout) {
+    match layout {
+        AutotileLayout::Seamless => {
+            for asset in assets.iter_mut() {
+                let w = asset.width as usize;
+                let h = asset.height as usize;
+                if w >= 2 && h >= 2 && asset.pixels.len() == w * h {
+                    for y in 0..h {
+                        asset.pixels[y * w + (w - 1)] = asset.pixels[y * w];
+                    }
+                    for x in 0..w {
+                        asset.pixels[(h - 1) * w + x] = asset.pixels[x];
+                    }
+                }
+            }
+        }
+        AutotileLayout::Grid3x3 => {
+            if assets.len() != 9 {
+                return;
+            }
+            // Horizontal inner seams: (0,1), (1,2), (3,4), (4,5), (6,7), (7,8)
+            for &(ia, ib) in &[(0usize, 1usize), (1, 2), (3, 4), (4, 5), (6, 7), (7, 8)] {
+                let w = assets[ia].width as usize;
+                let h = assets[ia].height as usize;
+                if w >= 2
+                    && h >= 1
+                    && assets[ia].pixels.len() == w * h
+                    && assets[ib].pixels.len() == w * h
+                {
+                    for y in 0..h {
+                        let v = assets[ia].pixels[y * w + (w - 1)];
+                        assets[ib].pixels[y * w] = v;
+                    }
+                }
+            }
+            // Vertical inner seams: (0,3), (1,4), (2,5), (3,6), (4,7), (5,8)
+            for &(ia, ib) in &[(0usize, 3usize), (1, 4), (2, 5), (3, 6), (4, 7), (5, 8)] {
+                let w = assets[ia].width as usize;
+                let h = assets[ia].height as usize;
+                if w >= 1
+                    && h >= 2
+                    && assets[ia].pixels.len() == w * h
+                    && assets[ib].pixels.len() == w * h
+                {
+                    for x in 0..w {
+                        let v = assets[ia].pixels[(h - 1) * w + x];
+                        assets[ib].pixels[x] = v;
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -498,6 +603,7 @@ mod tests {
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 8, h: 8 },
                 count: 4,
+                autotile: None,
             },
             style_card: card(),
         }

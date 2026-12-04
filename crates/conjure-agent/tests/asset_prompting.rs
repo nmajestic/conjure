@@ -120,6 +120,7 @@ async fn ac1_model_prompt_includes_asset_prompt_style_notes_and_composition_guid
         kind: AssetKind::Tileset {
             tile_size: Dimensions { w: 16, h: 16 },
             count: 2,
+            autotile: None,
         },
         name: "brass-floor".to_string(),
         prompt: Some("brass mechanical owl with glowing amber eyes".to_string()),

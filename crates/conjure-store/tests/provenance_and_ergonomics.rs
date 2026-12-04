@@ -93,6 +93,7 @@ fn sample_request(
             AssetKind::Tileset {
                 tile_size: Dimensions { w: 2, h: 2 },
                 count,
+                autotile: None,
             }
         } else {
             AssetKind::Sprite {

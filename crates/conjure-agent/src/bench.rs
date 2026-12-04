@@ -69,6 +69,7 @@ pub fn default_bench_cases() -> Vec<BenchCase> {
                 kind: AssetKind::Tileset {
                     tile_size: Dimensions { w: 8, h: 8 },
                     count: 3,
+                    autotile: None,
                 },
                 style_card: dungeon,
             },
@@ -220,7 +221,8 @@ mod tests {
             cases[1].request.kind,
             AssetKind::Tileset {
                 tile_size: Dimensions { w: 8, h: 8 },
-                count: 3
+                count: 3,
+                ..
             }
         ));
         assert_eq!(cases[2].request.style_card.id, "gameboy-4color");

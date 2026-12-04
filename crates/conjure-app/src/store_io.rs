@@ -9,6 +9,188 @@ use crate::state::{AppState, AssetRow, CardRow, RunState, Screen};
 
 const ZOOM_STEPS: [u32; 4] = [1, 2, 4, 8];
 
+fn refresh_anim_frame_preview(state: &mut AppState) {
+    let Some(frame) = state.player.frames.get(state.player.frame_index).cloned() else {
+        return;
+    };
+    let prev_frame = if state.player.onion_skin {
+        state
+            .player
+            .prev_frame_index()
+            .and_then(|i| state.player.frames.get(i))
+            .cloned()
+    } else {
+        None
+    };
+    let palette: Vec<conjure_core::PaletteColor> = if state.selection.is_empty() {
+        if let Some(g) = &state.r#gen.pending {
+            g.request.style_card.palette.clone()
+        } else {
+            return;
+        }
+    } else if let Some(card_hash) = state.selected_card.clone() {
+        let Ok(store) = open_store(state) else {
+            return;
+        };
+        let Ok(card) = store.load_card(&card_hash) else {
+            return;
+        };
+        resolve_active_palette(state, &card).to_vec()
+    } else {
+        return;
+    };
+    let opts = state.preview_opts();
+    if let Some((w, h, eff_zoom, rgba)) = pixels::compose_rgba_with_onion_skin(
+        &frame,
+        prev_frame.as_ref(),
+        &palette,
+        state.zoom,
+        opts.backdrop,
+        opts.pixel_grid,
+        opts.tile_3x3,
+    ) {
+        state.preview_rgba = Some(rgba.clone());
+        let px = rune::Pixels::new();
+        px.set(w, h, rgba);
+        state.preview = Some(crate::pixels::Preview {
+            pixels: px,
+            w,
+            h,
+            zoom: eff_zoom,
+            palette: pixels::palette_entries_rgba(&palette),
+        });
+    }
+}
+
+pub fn toggle_anim_play(state: &mut AppState) {
+    if !state.player.can_play() {
+        return;
+    }
+    state.player.playing = !state.player.playing;
+    state.player.accum_secs = 0.0;
+}
+
+pub fn step_anim_prev(state: &mut AppState) {
+    if !state.player.can_play() {
+        return;
+    }
+    state.player.playing = false;
+    state.player.step_prev();
+    refresh_anim_frame_preview(state);
+}
+
+pub fn step_anim_next(state: &mut AppState) {
+    if !state.player.can_play() {
+        return;
+    }
+    state.player.playing = false;
+    state.player.step_next();
+    refresh_anim_frame_preview(state);
+}
+
+pub fn set_anim_fps(state: &mut AppState, fps: u32) {
+    state.player.fps = fps.max(1);
+}
+
+pub fn toggle_anim_mode(state: &mut AppState) {
+    state.player.mode = match state.player.mode {
+        crate::state::PlaybackMode::Loop => crate::state::PlaybackMode::PingPong,
+        crate::state::PlaybackMode::PingPong => crate::state::PlaybackMode::Loop,
+    };
+}
+
+pub fn toggle_anim_onion_skin(state: &mut AppState) {
+    state.player.onion_skin = !state.player.onion_skin;
+    refresh_anim_frame_preview(state);
+}
+
+pub fn tick_animation(state: &mut AppState, dt: f64) -> bool {
+    if state.player.tick(dt) {
+        refresh_anim_frame_preview(state);
+        true
+    } else {
+        false
+    }
+}
+pub fn toggle_wall_mode(state: &mut AppState) {
+    set_wall_mode(state, !state.wall_mode);
+}
+
+pub fn set_wall_mode(state: &mut AppState, on: bool) {
+    state.wall_mode = on;
+    if on {
+        rebuild_wall_tiles(state);
+    } else {
+        state.wall_tiles.clear();
+    }
+}
+
+pub fn rebuild_wall_tiles(state: &mut AppState) {
+    let visible: Vec<(String, String, String, String)> = state
+        .visible_assets()
+        .into_iter()
+        .map(|row| {
+            (
+                row.hash.clone(),
+                row.name.clone(),
+                row.kind.clone(),
+                row.card_hash.clone(),
+            )
+        })
+        .collect();
+    if visible.is_empty() {
+        state.wall_tiles.clear();
+        return;
+    }
+    let store = match open_store(state) {
+        Ok(store) => store,
+        Err(e) => {
+            state.notice = Some(e.to_string());
+            state.wall_tiles.clear();
+            return;
+        }
+    };
+    let mut tiles = Vec::with_capacity(visible.len());
+    for (hash, name, kind, card_hash) in visible {
+        let Ok(asset) = store.load_asset(&hash) else {
+            continue;
+        };
+        let Ok(card) = store.load_card(&card_hash) else {
+            continue;
+        };
+        let palette = resolve_active_palette(state, &card);
+        let (w, h, rgba) = pixels::compose_rgba_with_palette(
+            &asset,
+            palette,
+            state.zoom,
+            state.backdrop,
+            state.pixel_grid,
+            false,
+        );
+        if w > 0 && h > 0 && !rgba.is_empty() {
+            let pixels = rune::Pixels::new();
+            pixels.set(w, h, rgba.clone());
+            tiles.push(crate::state::WallTile {
+                hash,
+                name,
+                kind,
+                w,
+                h,
+                zoom: state.zoom,
+                pixels,
+                rgba,
+            });
+        }
+    }
+    state.wall_tiles = tiles;
+}
+
+pub fn select_from_wall(state: &mut AppState, hash: &str, name: &str) {
+    state.wall_mode = false;
+    state.wall_tiles.clear();
+    select(state, hash, name);
+}
+
 fn load_library(
     store: &Store,
     existing_assets: &mut [AssetRow],
@@ -90,6 +272,9 @@ pub fn refresh(state: &mut AppState) {
     state.cards = cards;
     state.assets = assets;
     state.screen = Screen::Browse;
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
 }
 
 pub fn initialize(state: &mut AppState) {
@@ -163,6 +348,9 @@ pub fn open_project(state: &mut AppState, dir: &Path) {
     state.preview = None;
     state.preview_max_index = None;
     state.active_swap = None;
+    state.player.clear();
+    state.wall_mode = false;
+    state.wall_tiles.clear();
     state.card_editor = None;
     state.r#gen.pending_preview = None;
     state.r#gen.pending_tile = 0;
@@ -228,6 +416,7 @@ pub fn select(state: &mut AppState, hash: &str, name: &str) {
         state.notice = Some(format!("no asset {hash}"));
         return;
     };
+    let row_kind = row.kind.clone();
     let card_hash = row.card_hash.clone();
     let store = match open_store(state) {
         Ok(store) => store,
@@ -280,6 +469,50 @@ pub fn select(state: &mut AppState, hash: &str, name: &str) {
             ));
         }
     }
+    state.player.clear();
+    if row_kind == "animation"
+        && let Some((base, _)) = name.rsplit_once('#')
+    {
+        let mut matching: Vec<(usize, String, String)> = state
+            .assets
+            .iter()
+            .filter_map(|a| {
+                if a.kind == "animation"
+                    && a.card_hash == card_hash
+                    && let Some((b, s)) = a.name.rsplit_once('#')
+                    && b == base
+                    && let Ok(idx) = s.parse::<usize>()
+                {
+                    return Some((idx, a.hash.clone(), a.name.clone()));
+                }
+                None
+            })
+            .collect();
+        matching.sort_by_key(|(idx, _, _)| *idx);
+        let mut frames = Vec::new();
+        let mut frame_names = Vec::new();
+        for (_, fhash, fname) in matching {
+            if let Ok(fasset) = store.load_asset(&fhash) {
+                frames.push(fasset);
+                frame_names.push(fname);
+            }
+        }
+        if frames.len() >= 2 {
+            let fps = store
+                .animation_meta(hash)
+                .ok()
+                .flatten()
+                .map(|m| m.fps.max(1))
+                .unwrap_or(8);
+            let start_idx = frame_names.iter().position(|n| n == name).unwrap_or(0);
+            state.player.frames = frames;
+            state.player.frame_names = frame_names;
+            state.player.frame_index = start_idx;
+            state.player.fps = fps;
+            state.player.mode = crate::state::PlaybackMode::Loop;
+            state.player.direction_forward = true;
+        }
+    }
     if card_changed {
         persist_session(state);
     }
@@ -295,6 +528,9 @@ pub fn select_card(state: &mut AppState, card_hash: &str) {
     state.preview = None;
     state.preview_max_index = None;
     state.active_swap = None;
+    state.player.clear();
+    state.wall_mode = false;
+    state.wall_tiles.clear();
     state.card_editor = None;
     state.r#gen.pending_preview = None;
     persist_session(state);
@@ -366,6 +602,9 @@ pub fn zoom(state: &mut AppState, delta: i32) {
         state.zoom
     };
     recompose_preview(state);
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
     persist_session(state);
 }
 
@@ -469,6 +708,7 @@ pub fn save_generated(state: &mut AppState) {
             let first_name = match pending.request.kind {
                 conjure_core::AssetKind::Sprite { .. } => pending.request.name.clone(),
                 conjure_core::AssetKind::Tileset { .. } => format!("{}#0", pending.request.name),
+                conjure_core::AssetKind::Animation { .. } => format!("{}#0", pending.request.name),
             };
             if let Some(first_hash) = ids.first() {
                 select(state, first_hash, &first_name);
@@ -636,8 +876,32 @@ pub fn toggle_select(state: &mut AppState, hash: &str, name: &str) {
     }
     if state.selection.is_empty() {
         state.preview = None;
+        state.player.clear();
     } else {
         recompose_preview(state);
+        state.player.clear();
+        if state.selection.len() >= 2
+            && let Ok(store) = open_store(state)
+        {
+            let mut frames = Vec::new();
+            let mut names = Vec::new();
+            for (h, n) in &state.selection {
+                if let Ok(a) = store.load_asset(h) {
+                    frames.push(a);
+                    names.push(n.clone());
+                }
+            }
+            if frames.len() >= 2 {
+                let (w, h) = (frames[0].width, frames[0].height);
+                if frames.iter().all(|f| f.width == w && f.height == h) {
+                    state.player.frames = frames;
+                    state.player.frame_names = names;
+                    state.player.fps = 8;
+                    state.player.mode = crate::state::PlaybackMode::Loop;
+                    state.player.direction_forward = true;
+                }
+            }
+        }
     }
 }
 
@@ -649,8 +913,32 @@ pub fn select_all_visible(state: &mut AppState) {
         .collect();
     if state.selection.is_empty() {
         state.preview = None;
+        state.player.clear();
     } else {
         recompose_preview(state);
+        state.player.clear();
+        if state.selection.len() >= 2
+            && let Ok(store) = open_store(state)
+        {
+            let mut frames = Vec::new();
+            let mut names = Vec::new();
+            for (h, n) in &state.selection {
+                if let Ok(a) = store.load_asset(h) {
+                    frames.push(a);
+                    names.push(n.clone());
+                }
+            }
+            if frames.len() >= 2 {
+                let (w, h) = (frames[0].width, frames[0].height);
+                if frames.iter().all(|f| f.width == w && f.height == h) {
+                    state.player.frames = frames;
+                    state.player.frame_names = names;
+                    state.player.fps = 8;
+                    state.player.mode = crate::state::PlaybackMode::Loop;
+                    state.player.direction_forward = true;
+                }
+            }
+        }
     }
 }
 
@@ -726,29 +1014,44 @@ pub fn recompose_preview(state: &mut AppState) {
 pub fn set_zoom(state: &mut AppState, zoom: u32) {
     state.zoom = zoom.clamp(1, 8);
     recompose_preview(state);
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
     persist_session(state);
 }
 
 pub fn set_backdrop(state: &mut AppState, backdrop: crate::pixels::PreviewBackdrop) {
     state.backdrop = backdrop;
     recompose_preview(state);
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
     persist_session(state);
 }
 
 pub fn toggle_pixel_grid(state: &mut AppState) {
     state.pixel_grid = !state.pixel_grid;
     recompose_preview(state);
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
     persist_session(state);
 }
 
 pub fn toggle_tile_3x3(state: &mut AppState) {
     state.tile_3x3 = !state.tile_3x3;
     recompose_preview(state);
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
     persist_session(state);
 }
 
 pub fn set_tag_filter(state: &mut AppState, tag: Option<String>) {
     state.tag_filter = tag;
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
 }
 
 pub fn add_tag_to_selected(state: &mut AppState, tag: &str) {
@@ -816,8 +1119,32 @@ pub fn delete_asset(state: &mut AppState, hash: &str) {
     refresh(state);
     if state.selection.is_empty() {
         state.preview = None;
+        state.player.clear();
     } else {
         recompose_preview(state);
+        state.player.clear();
+        if state.selection.len() >= 2
+            && let Ok(store) = open_store(state)
+        {
+            let mut frames = Vec::new();
+            let mut names = Vec::new();
+            for (h, n) in &state.selection {
+                if let Ok(a) = store.load_asset(h) {
+                    frames.push(a);
+                    names.push(n.clone());
+                }
+            }
+            if frames.len() >= 2 {
+                let (w, h) = (frames[0].width, frames[0].height);
+                if frames.iter().all(|f| f.width == w && f.height == h) {
+                    state.player.frames = frames;
+                    state.player.frame_names = names;
+                    state.player.fps = 8;
+                    state.player.mode = crate::state::PlaybackMode::Loop;
+                    state.player.direction_forward = true;
+                }
+            }
+        }
     }
 }
 
@@ -987,6 +1314,9 @@ pub fn save_edited_card(state: &mut AppState) {
     state.card_editor = None;
     state.notice = None;
     recompose_preview(state);
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
     persist_session(state);
 }
 
@@ -1029,6 +1359,9 @@ pub fn import_swap_into_editor(state: &mut AppState, path: &std::path::Path) {
 pub fn set_active_swap(state: &mut AppState, swap: Option<crate::state::ActivePaletteSwap>) {
     state.active_swap = swap;
     recompose_preview(state);
+    if state.wall_mode {
+        rebuild_wall_tiles(state);
+    }
 }
 
 pub fn compatible_swap_cards<'a>(
@@ -1136,6 +1469,7 @@ mod tests {
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 2, h: 2 },
                 count,
+                autotile: None,
             },
             style_card: test_card(),
         }

@@ -24,6 +24,12 @@ pub enum CompactSpec {
     TilesetDraw {
         tiles: Vec<DrawCanvas>,
     },
+    Animation {
+        frames: Vec<Vec<String>>,
+    },
+    AnimationDraw {
+        frames: Vec<DrawCanvas>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,7 +91,9 @@ pub fn compact_from_assets(kind: AssetKind, assets: &[Asset]) -> Result<CompactS
             let rows = asset_to_rows(asset)?;
             Ok(CompactSpec::Sprite { rows })
         }
-        AssetKind::Tileset { tile_size, count } => {
+        AssetKind::Tileset {
+            tile_size, count, ..
+        } => {
             if assets.len() != count {
                 return Err(format!(
                     "tileset requires {count} assets, got {}",
@@ -103,6 +111,26 @@ pub fn compact_from_assets(kind: AssetKind, assets: &[Asset]) -> Result<CompactS
                 tiles.push(asset_to_rows(asset)?);
             }
             Ok(CompactSpec::Tileset { tiles })
+        }
+        AssetKind::Animation { size, frames, .. } => {
+            if assets.len() != frames {
+                return Err(format!(
+                    "expected {} frames for animation, got {}",
+                    frames,
+                    assets.len()
+                ));
+            }
+            let mut frame_rows = Vec::with_capacity(frames);
+            for (i, asset) in assets.iter().enumerate() {
+                if asset.width != size.w || asset.height != size.h {
+                    return Err(format!(
+                        "frame {i} has dimensions {}x{}, expected {}x{}",
+                        asset.width, asset.height, size.w, size.h
+                    ));
+                }
+                frame_rows.push(asset_to_rows(asset)?);
+            }
+            Ok(CompactSpec::Animation { frames: frame_rows })
         }
     }
 }
@@ -225,6 +253,7 @@ fn expand_rows(
 }
 
 pub fn expand(request: &AssetRequest, spec: &CompactSpec) -> Result<Vec<Asset>, String> {
+    request.kind.validate()?;
     let card = &request.style_card;
     let palette_len = card.palette.len();
     let mut errors = ErrorCollector::default();
@@ -241,7 +270,12 @@ pub fn expand(request: &AssetRequest, spec: &CompactSpec) -> Result<Vec<Asset>, 
                 pixels,
             }])
         }
-        (AssetKind::Tileset { tile_size, count }, CompactSpec::Tileset { tiles }) => {
+        (
+            AssetKind::Tileset {
+                tile_size, count, ..
+            },
+            CompactSpec::Tileset { tiles },
+        ) => {
             if tiles.len() != *count {
                 errors.push(format!(
                     "tileset has {} tiles, expected {}",
@@ -288,7 +322,12 @@ pub fn expand(request: &AssetRequest, spec: &CompactSpec) -> Result<Vec<Asset>, 
                 pixels,
             }])
         }
-        (AssetKind::Tileset { tile_size, count }, CompactSpec::TilesetDraw { tiles }) => {
+        (
+            AssetKind::Tileset {
+                tile_size, count, ..
+            },
+            CompactSpec::TilesetDraw { tiles },
+        ) => {
             if tiles.len() != *count {
                 errors.push(format!(
                     "tileset has {} tiles, expected {}",
@@ -324,6 +363,76 @@ pub fn expand(request: &AssetRequest, spec: &CompactSpec) -> Result<Vec<Asset>, 
             AssetKind::Tileset { .. },
             CompactSpec::Sprite { .. } | CompactSpec::SpriteDraw { .. },
         ) => Err("spec is a sprite but request expects a tileset".to_string()),
+        (
+            AssetKind::Animation { size, frames, .. },
+            CompactSpec::Animation {
+                frames: spec_frames,
+            },
+        ) => {
+            if spec_frames.len() != *frames {
+                errors.push(format!(
+                    "expected {} frames, got {}",
+                    frames,
+                    spec_frames.len()
+                ));
+            }
+            let mut assets = Vec::with_capacity(*frames);
+            for (f, rows) in spec_frames.iter().enumerate().take(*frames) {
+                let prefix = format!("frame {f}: ");
+                let pixels = expand_rows(rows, *size, palette_len, "frame", &prefix, &mut errors);
+                if errors.is_empty() {
+                    assets.push(Asset {
+                        style_card_id: card.id.clone(),
+                        width: size.w,
+                        height: size.h,
+                        pixels,
+                    });
+                }
+            }
+            if !errors.is_empty() {
+                return Err(errors.finish());
+            }
+            Ok(assets)
+        }
+        (
+            AssetKind::Animation { size, frames, .. },
+            CompactSpec::AnimationDraw {
+                frames: spec_frames,
+            },
+        ) => {
+            if spec_frames.len() != *frames {
+                errors.push(format!(
+                    "expected {} frames, got {}",
+                    frames,
+                    spec_frames.len()
+                ));
+            }
+            let mut assets = Vec::with_capacity(*frames);
+            for (f, canvas) in spec_frames.iter().enumerate().take(*frames) {
+                let subject = format!("frame {f}");
+                let prefix = format!("{subject}: ");
+                crate::draw::validate_canvas(canvas, palette_len, &subject, &prefix, &mut errors);
+                if errors.is_empty() {
+                    let pixels = crate::draw::rasterize_canvas(canvas, *size, card);
+                    assets.push(Asset {
+                        style_card_id: card.id.clone(),
+                        width: size.w,
+                        height: size.h,
+                        pixels,
+                    });
+                }
+            }
+            if !errors.is_empty() {
+                return Err(errors.finish());
+            }
+            Ok(assets)
+        }
+        (AssetKind::Animation { .. }, _) => {
+            Err("spec does not match animation request".to_string())
+        }
+        (_, CompactSpec::Animation { .. } | CompactSpec::AnimationDraw { .. }) => {
+            Err("spec is an animation but request expects another kind".to_string())
+        }
     }
 }
 
@@ -380,6 +489,7 @@ mod tests {
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w, h },
                 count,
+                autotile: None,
             },
             style_card: style_card(palette_len),
         }

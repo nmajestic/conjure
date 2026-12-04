@@ -133,7 +133,9 @@ impl ConjureMcp {
         success(&report)
     }
 
-    #[tool(description = "Expand a compact spec (sprite rows or tileset tiles) into assets")]
+    #[tool(
+        description = "Expand a compact spec (sprite rows, tileset tiles, or animation frames) into assets"
+    )]
     async fn conjure_expand(
         &self,
         Parameters(p): Parameters<params::ExpandParams>,
@@ -197,6 +199,9 @@ impl ConjureMcp {
         };
         if let Err(e) = request.style_card.validate() {
             return tool_error(&format!("invalid style card: {e}"));
+        }
+        if let Err(e) = request.kind.validate() {
+            return tool_error(&format!("invalid request kind: {e}"));
         }
         let backend = match p.provider.as_str() {
             "http" => {
@@ -623,8 +628,29 @@ impl ConjureMcp {
         if let Err(e) = results::png_size_check(png.len()) {
             return tool_error(&e);
         }
-        let mut manifest = match conjure_export::export_manifest_with_palette(
-            &card, &assets, &names, &opts, swap_ref,
+        let mut animation: Option<conjure_export::ManifestAnimation> = None;
+        if !summaries.is_empty() && summaries.iter().all(|s| s.kind == "animation") {
+            let mut metas = Vec::with_capacity(summaries.len());
+            for summary in &summaries {
+                match store.animation_meta(&summary.hash) {
+                    Ok(Some(meta)) => metas.push(meta),
+                    Ok(None) => break,
+                    Err(e) => return tool_error(&e.to_string()),
+                }
+            }
+            if metas.len() == summaries.len()
+                && metas
+                    .windows(2)
+                    .all(|w| w[0].fps == w[1].fps && w[0].looping == w[1].looping)
+            {
+                animation = Some(conjure_export::ManifestAnimation {
+                    fps: metas[0].fps,
+                    looping: metas[0].looping,
+                });
+            }
+        }
+        let mut manifest = match conjure_export::export_manifest_with_options(
+            &card, &assets, &names, &opts, swap_ref, animation,
         ) {
             Ok(manifest) => manifest,
             Err(e) => return tool_error(&e.to_string()),

@@ -2,7 +2,8 @@ use conjure_core::{Asset, AssetRequest, CompactSpec};
 use conjure_inference::{ChatOpts, Message, ResponseFormat};
 
 use crate::prompt::{
-    critique_user_prompt, refine_user_prompt, system_prompt_with_exemplars, user_prompt,
+    animation_frame_user_prompt, critique_user_prompt, refine_user_prompt,
+    system_prompt_with_exemplars, user_prompt,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -147,11 +148,118 @@ pub async fn generate_with_context(
     opts: &GenOpts,
 ) -> Result<GenResult, String> {
     request.style_card.validate()?;
+    request.kind.validate()?;
     validate_exemplars(&context.exemplars)?;
 
+    if let conjure_core::AssetKind::Animation { size, frames, .. } = request.kind
+        && context.refinement.is_none()
+    {
+        return generate_animation_frames(backend, request, size, frames, context, opts).await;
+    }
+
+    generate_single_with_prompt(backend, request, context, opts, user_prompt(request)).await
+}
+
+async fn generate_animation_frames(
+    backend: &conjure_inference::Backend,
+    request: &AssetRequest,
+    size: conjure_core::Dimensions,
+    frames: usize,
+    context: &GenContext,
+    opts: &GenOpts,
+) -> Result<GenResult, String> {
+    let frame_req = AssetRequest {
+        kind: conjure_core::AssetKind::Sprite { size },
+        name: request.name.clone(),
+        prompt: request.prompt.clone(),
+        style_card: request.style_card.clone(),
+    };
+
+    let frame0_res =
+        generate_single_with_prompt(backend, &frame_req, context, opts, user_prompt(&frame_req))
+            .await?;
+
+    let frame0_asset = frame0_res
+        .assets
+        .into_iter()
+        .next()
+        .ok_or_else(|| "frame 0 generation returned no asset".to_string())?;
+
+    let mut frame_assets = Vec::with_capacity(frames);
+    frame_assets.push(frame0_asset);
+    let mut total_repairs = frame0_res.repairs_used;
+    let mut any_fallback = frame0_res.used_fallback;
+
+    let include_exemplars = size.w <= 32 && size.h <= 32;
+
+    for frame_idx in 1..frames {
+        let mut exemplars = Vec::new();
+        if include_exemplars {
+            let f0_rows = conjure_core::asset_to_rows(&frame_assets[0])?;
+            exemplars.push(conjure_core::ReferenceExemplar {
+                name: format!("{}-frame-0", request.name),
+                width: size.w,
+                height: size.h,
+                rows: f0_rows,
+            });
+            if frame_idx >= 2 && exemplars.len() < conjure_core::MAX_EXEMPLARS {
+                let prev_idx = frame_idx - 1;
+                let prev_rows = conjure_core::asset_to_rows(&frame_assets[prev_idx])?;
+                exemplars.push(conjure_core::ReferenceExemplar {
+                    name: format!("{}-frame-{prev_idx}", request.name),
+                    width: size.w,
+                    height: size.h,
+                    rows: prev_rows,
+                });
+            }
+        }
+
+        let frame_ctx = GenContext {
+            exemplars,
+            refinement: None,
+        };
+        let frame_prompt = animation_frame_user_prompt(request, frame_idx as u32, frames as u32);
+        let res = generate_single_with_prompt(backend, &frame_req, &frame_ctx, opts, frame_prompt)
+            .await?;
+        let asset = res
+            .assets
+            .into_iter()
+            .next()
+            .ok_or_else(|| format!("frame {frame_idx} generation returned no asset"))?;
+        frame_assets.push(asset);
+        total_repairs += res.repairs_used;
+        any_fallback |= res.used_fallback;
+    }
+
+    let spec_json = if any_fallback {
+        None
+    } else {
+        let all_rows = frame_assets
+            .iter()
+            .map(conjure_core::asset_to_rows)
+            .collect::<Result<Vec<_>, _>>()?;
+        let spec = CompactSpec::Animation { frames: all_rows };
+        Some(serde_json::to_string(&spec).map_err(|e| e.to_string())?)
+    };
+
+    Ok(GenResult {
+        assets: frame_assets,
+        repairs_used: total_repairs,
+        used_fallback: any_fallback,
+        spec_json,
+    })
+}
+
+async fn generate_single_with_prompt(
+    backend: &conjure_inference::Backend,
+    request: &AssetRequest,
+    context: &GenContext,
+    opts: &GenOpts,
+    initial_user_prompt: String,
+) -> Result<GenResult, String> {
     let mut messages = vec![
         Message::system(system_prompt_with_exemplars(request, &context.exemplars)),
-        Message::user(user_prompt(request)),
+        Message::user(initial_user_prompt),
     ];
 
     if let Some(ref refine) = context.refinement {
@@ -408,6 +516,7 @@ mod tests {
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 4, h: 4 },
                 count: 2,
+                autotile: None,
             },
             style_card: style_card(),
         }

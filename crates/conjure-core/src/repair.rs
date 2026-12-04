@@ -4,7 +4,10 @@ use crate::spec::{AssetKind, AssetRequest};
 pub fn repair(request: &AssetRequest, assets: &[Asset]) -> Vec<Asset> {
     let (size, count) = match request.kind {
         AssetKind::Sprite { size } => (size, 1),
-        AssetKind::Tileset { tile_size, count } => (tile_size, count),
+        AssetKind::Tileset {
+            tile_size, count, ..
+        } => (tile_size, count),
+        AssetKind::Animation { size, frames, .. } => (size, frames),
     };
     let dst_w = size.w as usize;
     let dst_h = size.h as usize;
@@ -122,6 +125,7 @@ mod tests {
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 2, h: 2 },
                 count: 2,
+                autotile: None,
             },
             style_card: card(),
         };
@@ -144,6 +148,7 @@ mod tests {
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 2, h: 2 },
                 count: 2,
+                autotile: None,
             },
             style_card: card(),
         };
@@ -193,6 +198,7 @@ mod tests {
             kind: AssetKind::Tileset {
                 tile_size: Dimensions { w: 2, h: 2 },
                 count: 3,
+                autotile: None,
             },
             style_card: card(),
         };

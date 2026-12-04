@@ -22,6 +22,7 @@ fn tileset_request(style_card: StyleCard, w: u32, h: u32, count: usize) -> Asset
         kind: AssetKind::Tileset {
             tile_size: Dimensions { w, h },
             count,
+            autotile: None,
         },
         style_card,
     }

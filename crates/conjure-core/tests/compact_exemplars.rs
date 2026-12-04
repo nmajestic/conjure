@@ -73,6 +73,7 @@ fn ac1_compact_from_assets_round_trips_sprite_and_tileset() {
     let tileset_kind = AssetKind::Tileset {
         tile_size: Dimensions { w: 4, h: 4 },
         count: 2,
+        autotile: None,
     };
     let tileset_assets = vec![tile_a, tile_b];
     let tileset_spec =

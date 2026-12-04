@@ -60,6 +60,131 @@ impl Provider {
     }
 }
 
+pub const ANIM_FPS_PRESETS: [u32; 5] = [4, 8, 12, 16, 24];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum PlaybackMode {
+    #[default]
+    Loop,
+    PingPong,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum GenAssetKind {
+    #[default]
+    Sprite,
+    Tileset,
+    Animation,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct AnimPlayer {
+    pub frames: Vec<conjure_core::Asset>,
+    pub frame_names: Vec<String>,
+    pub frame_index: usize,
+    pub playing: bool,
+    pub fps: u32,
+    pub mode: PlaybackMode,
+    pub direction_forward: bool,
+    pub onion_skin: bool,
+    pub accum_secs: f64,
+    pub last_clock: Option<f64>,
+}
+
+impl AnimPlayer {
+    pub fn can_play(&self) -> bool {
+        self.frames.len() >= 2
+    }
+    pub fn prev_frame_index(&self) -> Option<usize> {
+        if !self.can_play() {
+            return None;
+        }
+        if self.frame_index == 0 {
+            Some(self.frames.len() - 1)
+        } else {
+            Some(self.frame_index - 1)
+        }
+    }
+    pub fn step_next(&mut self) {
+        if !self.can_play() {
+            return;
+        }
+        self.frame_index = (self.frame_index + 1) % self.frames.len();
+    }
+    pub fn step_prev(&mut self) {
+        if !self.can_play() {
+            return;
+        }
+        self.frame_index = if self.frame_index == 0 {
+            self.frames.len() - 1
+        } else {
+            self.frame_index - 1
+        };
+    }
+    pub fn tick(&mut self, dt: f64) -> bool {
+        if !self.playing || !self.can_play() || dt <= 0.0 {
+            return false;
+        }
+        let fps = self.fps.max(1) as f64;
+        let frame_dur = 1.0 / fps;
+        self.accum_secs += dt;
+        if self.accum_secs < frame_dur {
+            return false;
+        }
+        let mut advanced = false;
+        while self.accum_secs >= frame_dur {
+            self.accum_secs -= frame_dur;
+            advanced = true;
+            match self.mode {
+                PlaybackMode::Loop => {
+                    self.frame_index = (self.frame_index + 1) % self.frames.len();
+                }
+                PlaybackMode::PingPong => {
+                    if self.direction_forward {
+                        if self.frame_index + 1 < self.frames.len() {
+                            self.frame_index += 1;
+                        } else {
+                            self.direction_forward = false;
+                            if self.frame_index > 0 {
+                                self.frame_index -= 1;
+                            }
+                        }
+                    } else if self.frame_index > 0 {
+                        self.frame_index -= 1;
+                    } else {
+                        self.direction_forward = true;
+                        if self.frame_index + 1 < self.frames.len() {
+                            self.frame_index += 1;
+                        }
+                    }
+                }
+            }
+        }
+        advanced
+    }
+    pub fn reset_playback(&mut self) {
+        self.playing = false;
+        self.frame_index = 0;
+        self.direction_forward = true;
+        self.accum_secs = 0.0;
+        self.last_clock = None;
+    }
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+}
+
+pub struct WallTile {
+    pub hash: String,
+    pub name: String,
+    pub kind: String,
+    pub w: u32,
+    pub h: u32,
+    pub zoom: u32,
+    pub pixels: rune::Pixels,
+    pub rgba: Vec<u8>,
+}
+
 pub struct GenPanel {
     pub mode: GenMode,
     pub provider: Provider,
@@ -75,11 +200,17 @@ pub struct GenPanel {
     pub name_edit: rune::TextEdit,
     pub name_custom: bool,
     pub is_sprite: bool,
+    pub asset_kind: GenAssetKind,
     pub sprite_w: u32,
     pub sprite_h: u32,
     pub tile_w: u32,
     pub tile_h: u32,
     pub tile_count: u32,
+    pub anim_w: u32,
+    pub anim_h: u32,
+    pub anim_frames: u32,
+    pub anim_fps: u32,
+    pub anim_looping: bool,
     pub card_prompt: String,
     pub card_prompt_edit: rune::TextEdit,
     pub card_palette_size: u32,
@@ -202,6 +333,27 @@ pub struct AppState {
     pub card_editor: Option<crate::card_editor::CardEditorState>,
     pub active_swap: Option<ActivePaletteSwap>,
     pub preview_max_index: Option<u8>,
+    pub player: AnimPlayer,
+    pub preview_rgba: Option<Vec<u8>>,
+    pub wall_mode: bool,
+    pub wall_tiles: Vec<WallTile>,
+}
+
+impl GenPanel {
+    pub fn set_asset_kind(&mut self, kind: GenAssetKind) {
+        self.asset_kind = kind;
+        self.is_sprite = kind == GenAssetKind::Sprite;
+    }
+
+    pub fn effective_asset_kind(&self) -> GenAssetKind {
+        if self.asset_kind == GenAssetKind::Animation {
+            GenAssetKind::Animation
+        } else if self.is_sprite {
+            GenAssetKind::Sprite
+        } else {
+            GenAssetKind::Tileset
+        }
+    }
 }
 
 impl AppState {
@@ -249,11 +401,17 @@ impl AppState {
                 name_edit: rune::TextEdit::new(""),
                 name_custom: false,
                 is_sprite: true,
+                asset_kind: GenAssetKind::Sprite,
                 sprite_w: 16,
                 sprite_h: 16,
                 tile_w: 8,
                 tile_h: 8,
                 tile_count: 3,
+                anim_w: 16,
+                anim_h: 16,
+                anim_frames: 4,
+                anim_fps: 8,
+                anim_looping: true,
                 card_prompt: String::new(),
                 card_prompt_edit: rune::TextEdit::new(""),
                 card_palette_size: 8,
@@ -281,6 +439,10 @@ impl AppState {
             card_editor: None,
             active_swap: None,
             preview_max_index: None,
+            player: AnimPlayer::default(),
+            preview_rgba: None,
+            wall_mode: false,
+            wall_tiles: Vec::new(),
         };
         if conjure_store::locate(root).is_ok() {
             state.screen = Screen::Browse;

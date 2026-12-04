@@ -55,9 +55,14 @@ header (always visible, whether or not an asset is selected):
     **`placeholder fallback`** when generated offline or via deterministic
     fallback), and a **Palette swap** selector to preview any named swap on
     the card (and apply it to **Export**). For multi-tile tilesets, a
-    `#1`/`#2`/… tile switcher selects which tile to inspect, and **save** /
-    **discard** controls persist the staged assets to `.conjure/` or clear the
-    preview.
+    `#1`/`#2`/… tile switcher selects which tile to inspect; for `animation`
+    assets, an inline **Animation Player** provides **Play/Pause**, **Step**,
+    **FPS** (`4`, `8`, `12`, `16`, `24`), **Loop / Ping-Pong**, and
+    **Onion-skin** controls. **save** / **discard** controls persist the staged
+    assets to `.conjure/` or clear the preview.
+    - **Consistency Wall (`Wall` toggle):** switches the center canvas to a
+      side-by-side grid of all assets in the active style card to inspect
+      palette, scale, and style consistency at a glance.
     - **Refine bar:** shown below the preview for both unsaved pending previews
       and selected saved assets, letting you enter a follow-up instruction to
       iteratively refine the current asset and stage the updated result in the
@@ -111,10 +116,11 @@ and never storing credentials).
      an **Asset prompt** (which auto-slugifies into an export-safe **Asset
      name** until manually edited or cleared), and choose either **Sprite**
      dimensions (independent **Width** and **Height** steppers, synced by
-     default to the selected style card's `grid.tile_size`) or **Tileset**
+     default to the selected style card's `grid.tile_size`), **Tileset**
      dimensions (independent **Width**, **Height**, and **Count** steppers),
-     with `8×8`, `16×16`, and `32×32` size presets, an optional **`use style
-     examples`** toggle (includes up to 2 compact `<= 32×32` saved assets from
+     or **Animation** dimensions (independent **Width**, **Height**,
+     **Frames**, **FPS**, and **Looping** controls), with `8×8`, `16×16`, and
+     `32×32` size presets, an optional **`use style examples`** toggle (includes up to 2 compact `<= 32×32` saved assets from
      the active style card as reference exemplars), and **`quality check`** /
      **`self-critique`** toggles. Run to stream events (`model call`, `spec
      parsed`, `verify failed: N error(s)` with detailed verification failure
@@ -164,6 +170,6 @@ need a software Vulkan driver (see [AGENTS.md](../../AGENTS.md#commands)).
 
 ## Not in v1
 
-Manual per-color/field style card editing, pixel editing, image import, animation timing,
+Manual per-color/field style card editing, pixel editing, image import,
 several generations at once, remote models, macOS and Windows builds,
 packaging.
