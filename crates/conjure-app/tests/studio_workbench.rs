@@ -750,10 +750,12 @@ fn e3_project_switch_isolates_and_loads_target_session() {
     let root_a = temp_root("e3-a");
     let root_b = temp_root("e3-b");
 
-    let mut session_a = StudioSession::default();
-    session_a.zoom = 6;
-    session_a.backdrop = "magenta".into();
-    session_a.model = "model-a".into();
+    let session_a = StudioSession {
+        zoom: 6,
+        backdrop: "magenta".into(),
+        model: "model-a".into(),
+        ..Default::default()
+    };
     session::save_session(&root_a.0, &session_a);
 
     let mut state = AppState::init_from(&root_a.0);
@@ -871,7 +873,7 @@ fn e5_3x3_tile_repeat_large_asset_clamps_within_cap_and_grid_zoom_guard() {
             },
         )
         .unwrap();
-        assert!(!buf.chunks_exact(4).any(|p| p == GRID_LINE));
+        assert!(!buf.as_chunks::<4>().0.iter().any(|p| p == &GRID_LINE));
     }
     for z in [4, 8] {
         let (_, _, _, buf) = compose_rgba_with_opts(
@@ -885,7 +887,7 @@ fn e5_3x3_tile_repeat_large_asset_clamps_within_cap_and_grid_zoom_guard() {
             },
         )
         .unwrap();
-        assert!(buf.chunks_exact(4).any(|p| p == GRID_LINE));
+        assert!(buf.as_chunks::<4>().0.iter().any(|p| p == &GRID_LINE));
     }
 }
 
