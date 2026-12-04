@@ -1432,6 +1432,11 @@ fn export_panel(s: &AppState, t: Theme) -> El {
                 .key("export-extrude")
                 .gap(4.0)
                 .items_center()
+                .child(
+                    text("extrude")
+                        .font(type_::MONO_CAPTION)
+                        .color(t.text_secondary),
+                )
                 .child(button(
                     "export-extrude-down".to_string(),
                     "-".to_string(),
@@ -1466,6 +1471,11 @@ fn export_panel(s: &AppState, t: Theme) -> El {
                 .key("export-padding")
                 .gap(4.0)
                 .items_center()
+                .child(
+                    text("padding")
+                        .font(type_::MONO_CAPTION)
+                        .color(t.text_secondary),
+                )
                 .child(button(
                     "export-padding-down".to_string(),
                     "-".to_string(),
