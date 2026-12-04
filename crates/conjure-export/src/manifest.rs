@@ -6,6 +6,8 @@ pub struct Manifest {
     pub style_card: ManifestCard,
     pub image: ManifestImage,
     pub frames: Vec<ManifestFrame>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub palette_swap: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -104,6 +106,7 @@ mod tests {
                     origin: ManifestOrigin { x: 0, y: 0 },
                 },
             ],
+            palette_swap: None,
         }
     }
 

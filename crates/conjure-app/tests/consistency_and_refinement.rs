@@ -193,6 +193,7 @@ fn sample_card(name: &str, w: u32, h: u32) -> StyleCard {
             theme: "retro".into(),
             notes: None,
         },
+        swaps: Default::default(),
     }
 }
 

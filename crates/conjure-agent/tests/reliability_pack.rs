@@ -61,6 +61,7 @@ async fn ac1_card_prompt_lists_valid_outline_enums_and_succeeds_attempt_zero() {
             theme: "dungeon".to_string(),
             notes: None,
         },
+        swaps: Default::default(),
     };
     let card_json = serde_json::to_string(&card).expect("serialize style card");
 

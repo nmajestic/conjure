@@ -34,6 +34,7 @@ fn dungeon_16bit() -> StyleCard {
             theme: "dungeon".to_string(),
             notes: None,
         },
+        swaps: Default::default(),
     }
 }
 
@@ -61,6 +62,7 @@ fn gameboy_4color() -> StyleCard {
             theme: "handheld".to_string(),
             notes: None,
         },
+        swaps: Default::default(),
     }
 }
 
@@ -91,6 +93,7 @@ fn cozy_pastel() -> StyleCard {
             theme: "cozy".to_string(),
             notes: None,
         },
+        swaps: Default::default(),
     }
 }
 

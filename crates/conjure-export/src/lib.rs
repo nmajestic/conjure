@@ -280,7 +280,77 @@ pub fn export_manifest(
         },
         image,
         frames,
+        palette_swap: None,
     })
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct PaletteSwapRef<'a> {
+    pub name: &'a str,
+    pub palette: &'a [conjure_core::PaletteColor],
+}
+
+fn validate_swap<'a>(
+    swap: PaletteSwapRef<'a>,
+    assets: &[Asset],
+) -> Result<(&'a str, &'a [conjure_core::PaletteColor]), ExportError> {
+    if swap.name.trim().is_empty() {
+        return Err(ExportError::Invalid(
+            "palette swap name must not be empty".to_string(),
+        ));
+    }
+    conjure_core::validate_palette_for_assets(swap.palette, assets)
+        .map_err(ExportError::Invalid)?;
+    Ok((swap.name, swap.palette))
+}
+
+pub fn export_png_with_palette(
+    card: &StyleCard,
+    assets: &[Asset],
+    opts: &ExportOpts,
+    swap: Option<PaletteSwapRef<'_>>,
+) -> Result<Vec<u8>, ExportError> {
+    let Some(s) = swap else {
+        return export_png(card, assets, opts);
+    };
+    let (_, palette) = validate_swap(s, assets)?;
+    let sheet = validate(card, assets, opts)?;
+    let palette_triples: Vec<[u8; 3]> = palette
+        .iter()
+        .map(|c| c.rgb().map_err(ExportError::Invalid))
+        .collect::<Result<Vec<[u8; 3]>, ExportError>>()?;
+    crate::png::encode_indexed_png(
+        sheet.png_width,
+        sheet.png_height,
+        &palette_triples,
+        &sheet.indices,
+    )
+}
+
+pub fn export_manifest_with_palette(
+    card: &StyleCard,
+    assets: &[Asset],
+    names: &[String],
+    opts: &ExportOpts,
+    swap: Option<PaletteSwapRef<'_>>,
+) -> Result<Manifest, ExportError> {
+    let Some(s) = swap else {
+        return export_manifest(card, assets, names, opts);
+    };
+    let (swap_name, palette) = validate_swap(s, assets)?;
+    let mut manifest = export_manifest(card, assets, names, opts)?;
+    manifest.style_card.palette = palette
+        .iter()
+        .enumerate()
+        .map(|(i, color)| ManifestPaletteEntry {
+            index: i,
+            name: color.name.clone(),
+            hex: color.hex.clone(),
+            transparent: i == 0,
+        })
+        .collect();
+    manifest.palette_swap = Some(swap_name.to_string());
+    Ok(manifest)
 }
 
 #[cfg(test)]
@@ -307,6 +377,7 @@ mod tests {
                 theme: "pixel".to_string(),
                 notes: None,
             },
+            swaps: Default::default(),
         }
     }
 

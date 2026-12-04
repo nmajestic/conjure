@@ -1,9 +1,11 @@
 pub mod error;
 pub mod hash;
+pub mod palette;
 pub mod store;
 
 pub use error::StoreError;
 pub use hash::{asset_hash, blob_hash, card_hash};
+pub use palette::{MAX_PALETTE_FILE_BYTES, ResolvedPaletteSwap, read_palette_file};
 pub use store::{
     AssetMeta, AssetSummary, CardSummary, GcReport, ListFilter, Provenance, RecordId, SetSummary,
     Store, Verification, natural_cmp,

@@ -139,6 +139,11 @@ pub struct ExportParams {
     pub columns: Option<u32>,
     #[schemars(description = "integer pixel scale, 1 to 16")]
     pub scale: Option<u32>,
+    #[serde(default)]
+    #[schemars(
+        description = "optional palette swap: named swap on card, saved card hash/prefix, or .hex/.gpl/.pal path"
+    )]
+    pub palette_swap: Option<String>,
 }
 
 pub fn parse_request(value: &serde_json::Value) -> Result<conjure_core::AssetRequest, String> {

@@ -60,6 +60,16 @@ pub fn compose_rgba_with_opts(
     zoom: u32,
     opts: PreviewOpts,
 ) -> Option<(u32, u32, u32, Vec<u8>)> {
+    let palette = palette_rgba(card);
+    compose_rgba_from_entries(asset, &palette, zoom, opts)
+}
+
+fn compose_rgba_from_entries(
+    asset: &Asset,
+    palette: &[[u8; 4]],
+    zoom: u32,
+    opts: PreviewOpts,
+) -> Option<(u32, u32, u32, Vec<u8>)> {
     if zoom == 0 || asset.width == 0 || asset.height == 0 {
         return None;
     }
@@ -87,7 +97,6 @@ pub fn compose_rgba_with_opts(
         (w, h, zoom, total)
     };
 
-    let palette = palette_rgba(card);
     let mut rgba = Vec::with_capacity((total as usize) * 4);
     let draw_grid = opts.pixel_grid && eff_zoom >= GRID_MIN_ZOOM;
 
@@ -218,7 +227,11 @@ pub fn compose_rgba(asset: &Asset, card: &StyleCard, zoom: u32) -> Option<Vec<u8
 }
 
 pub fn palette_rgba(card: &StyleCard) -> Vec<[u8; 4]> {
-    card.palette
+    palette_entries_rgba(&card.palette)
+}
+
+pub fn palette_entries_rgba(palette: &[conjure_core::PaletteColor]) -> Vec<[u8; 4]> {
+    palette
         .iter()
         .enumerate()
         .map(|(i, color)| match i {
@@ -226,6 +239,51 @@ pub fn palette_rgba(card: &StyleCard) -> Vec<[u8; 4]> {
             _ => color.rgb().map_or(MISSING, |[r, g, b]| [r, g, b, 255]),
         })
         .collect()
+}
+
+pub fn compose_rgba_with_palette(
+    asset: &Asset,
+    palette: &[conjure_core::PaletteColor],
+    zoom: u32,
+    backdrop: PreviewBackdrop,
+    pixel_grid: bool,
+    tile_3x3: bool,
+) -> (u32, u32, Vec<u8>) {
+    let entries = palette_entries_rgba(palette);
+    let opts = PreviewOpts {
+        backdrop,
+        pixel_grid,
+        tile_3x3,
+    };
+    compose_rgba_from_entries(asset, &entries, zoom, opts)
+        .map(|(w, h, _, rgba)| (w, h, rgba))
+        .unwrap_or_default()
+}
+
+pub fn compose_with_palette(
+    asset: &Asset,
+    palette: &[conjure_core::PaletteColor],
+    zoom: u32,
+    backdrop: PreviewBackdrop,
+    pixel_grid: bool,
+    tile_3x3: bool,
+) -> Option<Preview> {
+    let entries = palette_entries_rgba(palette);
+    let opts = PreviewOpts {
+        backdrop,
+        pixel_grid,
+        tile_3x3,
+    };
+    let (w, h, eff_zoom, rgba) = compose_rgba_from_entries(asset, &entries, zoom, opts)?;
+    let pixels = rune::Pixels::new();
+    pixels.set(w, h, rgba);
+    Some(Preview {
+        pixels,
+        w,
+        h,
+        zoom: eff_zoom,
+        palette: entries,
+    })
 }
 
 #[cfg(test)]
@@ -266,6 +324,7 @@ mod tests {
                 theme: "test".into(),
                 notes: None,
             },
+            swaps: Default::default(),
         }
     }
 

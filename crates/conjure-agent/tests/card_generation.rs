@@ -41,6 +41,7 @@ fn valid_style_card_json(name: &str) -> String {
             theme: "steampunk".to_string(),
             notes: Some("tarnished brass, copper rivets, warm amber glow".to_string()),
         },
+        swaps: Default::default(),
     };
     serde_json::to_string(&card).expect("serialize valid style card")
 }

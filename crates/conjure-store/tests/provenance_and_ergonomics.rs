@@ -67,6 +67,7 @@ fn sample_card(name: &str) -> StyleCard {
             theme: "fantasy".to_string(),
             notes: None,
         },
+        swaps: Default::default(),
     }
 }
 
