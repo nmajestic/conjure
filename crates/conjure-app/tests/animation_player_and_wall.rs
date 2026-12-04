@@ -127,8 +127,7 @@ fn seed_animation(
     store: &Store,
     style_card: &StyleCard,
     name: &str,
-    w: u32,
-    h: u32,
+    size: Dimensions,
     frames: usize,
     fps: u32,
     looping: bool,
@@ -137,7 +136,7 @@ fn seed_animation(
         name: name.into(),
         prompt: None,
         kind: AssetKind::Animation {
-            size: Dimensions { w, h },
+            size,
             frames,
             fps,
             looping,
@@ -171,7 +170,15 @@ fn studio_animation_player_controls_dt_playback_onion_skin_and_swap() {
     let store = Store::open(&root.0).unwrap();
     let card = card_with_swap("hero", "Hero");
     let card_hash = store.save_card(&card).unwrap();
-    let frame_hashes = seed_animation(&store, &card, "hero_walk", 8, 8, 4, 8, true);
+    let frame_hashes = seed_animation(
+        &store,
+        &card,
+        "hero_walk",
+        Dimensions { w: 8, h: 8 },
+        4,
+        8,
+        true,
+    );
     assert_eq!(frame_hashes.len(), 4);
 
     let before_hashes: Vec<String> = store
@@ -316,7 +323,7 @@ fn studio_player_guards_single_frame_mismatched_select_gen_preview_and_open_fold
     let card_hash = store.save_card(&card).unwrap();
     let h_8x8 = seed_sprite(&store, &card, "sprite_8", 8, 8);
     let h_16x16 = seed_sprite(&store, &card, "sprite_16", 16, 16);
-    let anim_hashes = seed_animation(&store, &card, "walk", 8, 8, 3, 8, true);
+    let anim_hashes = seed_animation(&store, &card, "walk", Dimensions { w: 8, h: 8 }, 3, 8, true);
 
     let mut rt = runtime_for(&root.0);
     store_io::select_card(&mut rt.state, &card_hash);

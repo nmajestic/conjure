@@ -64,7 +64,7 @@ fn tileset_request(
 fn make_tile(w: u32, h: u32, fill: u8, center_accent: u8) -> Asset {
     let mut pixels = vec![fill; (w * h) as usize];
     if w >= 3 && h >= 3 {
-        pixels[(1 * w + 1) as usize] = center_accent;
+        pixels[(w + 1) as usize] = center_accent;
     }
     Asset {
         style_card_id: "autotile-test".to_string(),

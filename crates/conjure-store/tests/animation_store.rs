@@ -179,12 +179,12 @@ fn pre_0016_store_migrates_idempotently_preserving_records_and_hashes() {
         let store = Store::create(dir.path()).expect("create store");
         let card_hash = store.save_card(&card).expect("save card");
         let original_hash = store
-            .save_assets(&sprite_req, &[asset.clone()])
+            .save_assets(&sprite_req, std::slice::from_ref(&asset))
             .expect("save asset")
             .remove(0);
         store.tag(&original_hash, "hero").expect("add tag");
         store
-            .set_add("starter-pack", &[original_hash.clone()])
+            .set_add("starter-pack", std::slice::from_ref(&original_hash))
             .expect("save set");
         (card_hash, original_hash)
     };

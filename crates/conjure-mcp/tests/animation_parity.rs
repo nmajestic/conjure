@@ -203,7 +203,7 @@ async fn mcp_validate_expand_save_and_export_support_animations_with_manifest_pa
         "style_card_id": card.id,
         "width": 4,
         "height": 4,
-        "pixels": [0, 0, 0, 0, 0, 1, 1, 0, 0, 2, 2, 0, 0, 0, 0, 0]
+        "pixels": [0, 0, 0, 0, 0, 1, 2, 0, 0, 2, 1, 0, 0, 0, 0, 0]
     }]);
     let save_sprite = call(
         &client,

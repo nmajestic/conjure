@@ -332,17 +332,17 @@ fn cli_pack_generates_chains_exemplars_saves_to_set_and_prints_summary() {
     .to_string();
     let tileset_spec = serde_json::json!({
         "type": "tileset",
-        "tiles": [["12", "21"], ["21", "12"]]
+        "tiles": [["11", "22"], ["22", "11"]]
     })
     .to_string();
     let anim_frame0 = serde_json::json!({
         "type": "sprite",
-        "rows": ["12", "21"]
+        "rows": ["10", "02"]
     })
     .to_string();
     let anim_frame1 = serde_json::json!({
         "type": "sprite",
-        "rows": ["21", "12"]
+        "rows": ["01", "20"]
     })
     .to_string();
 
@@ -491,13 +491,8 @@ fn cli_pack_empty_invalid_and_mid_pack_failure_stop_vs_keep_going() {
     assert_eq!(stop_summary["failed"], 1);
     assert_eq!(stop_summary["items"].as_array().unwrap().len(), 2);
 
-    let (base_url_kg, _c2, _b2, _h2) = spawn_mock_http_sequence(vec![
-        Some(sprite_spec.clone()),
-        None,
-        None,
-        None,
-        Some(sprite_spec),
-    ]);
+    let (base_url_kg, _c2, _b2, _h2) =
+        spawn_mock_http_sequence(vec![Some(sprite_spec.clone()), None, Some(sprite_spec)]);
     let kg_dir = dir.join("keep-going-run");
     fs::create_dir_all(&kg_dir).unwrap();
     let kg_out = cli()
