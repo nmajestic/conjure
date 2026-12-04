@@ -161,6 +161,9 @@ pub fn open_project(state: &mut AppState, dir: &Path) {
     state.selected_card = None;
     state.selection.clear();
     state.preview = None;
+    state.preview_max_index = None;
+    state.active_swap = None;
+    state.card_editor = None;
     state.r#gen.pending_preview = None;
     state.r#gen.pending_tile = 0;
     state.export.message = None;
@@ -253,8 +256,21 @@ pub fn select(state: &mut AppState, hash: &str, name: &str) {
     if state.r#gen.card_hash.as_deref() != Some(card_hash.as_str()) {
         state.r#gen.sync_dims_from_card(&card);
     }
-    state.r#gen.card_hash = Some(card_hash);
-    match pixels::compose_with_opts(&asset, &card, state.zoom, state.preview_opts()) {
+    state.r#gen.card_hash = Some(card_hash.clone());
+    state.preview_max_index = asset.pixels.iter().copied().max();
+    if !is_swap_compatible(state, &card_hash, &card, state.preview_max_index) {
+        state.active_swap = None;
+    }
+    let opts = state.preview_opts();
+    let palette = resolve_active_palette(state, &card);
+    match pixels::compose_with_palette(
+        &asset,
+        palette,
+        state.zoom,
+        opts.backdrop,
+        opts.pixel_grid,
+        opts.tile_3x3,
+    ) {
         Some(preview) => state.preview = Some(preview),
         None => {
             state.preview = None;
@@ -277,6 +293,9 @@ pub fn select_card(state: &mut AppState, card_hash: &str) {
     }
     state.selection.clear();
     state.preview = None;
+    state.preview_max_index = None;
+    state.active_swap = None;
+    state.card_editor = None;
     state.r#gen.pending_preview = None;
     persist_session(state);
 }
@@ -541,13 +560,42 @@ pub fn export(state: &mut AppState, dir: &Path) {
         },
         scale: state.export.scale,
     };
-    let png = match conjure_export::export_png(&card, &assets, &opts) {
-        Ok(png) => png,
-        Err(e) => return export_failed(state, e),
-    };
-    let mut manifest = match conjure_export::export_manifest(&card, &assets, &names, &opts) {
-        Ok(manifest) => manifest,
-        Err(e) => return export_failed(state, e),
+    let (png, mut manifest) = if state.active_swap.is_some() {
+        let palette = resolve_active_palette(state, &card);
+        let swap_name = match &state.active_swap {
+            Some(crate::state::ActivePaletteSwap::CardSwap { swap_name, .. }) => swap_name.as_str(),
+            Some(crate::state::ActivePaletteSwap::OtherCard { card_name, .. }) => card_name.as_str(),
+            None => "",
+        };
+        let swap_ref = Some(conjure_export::PaletteSwapRef {
+            name: swap_name,
+            palette,
+        });
+        let png = match conjure_export::export_png_with_palette(&card, &assets, &opts, swap_ref) {
+            Ok(png) => png,
+            Err(e) => return export_failed(state, e),
+        };
+        let manifest = match conjure_export::export_manifest_with_palette(
+            &card,
+            &assets,
+            &names,
+            &opts,
+            swap_ref,
+        ) {
+            Ok(manifest) => manifest,
+            Err(e) => return export_failed(state, e),
+        };
+        (png, manifest)
+    } else {
+        let png = match conjure_export::export_png(&card, &assets, &opts) {
+            Ok(png) => png,
+            Err(e) => return export_failed(state, e),
+        };
+        let manifest = match conjure_export::export_manifest(&card, &assets, &names, &opts) {
+            Ok(manifest) => manifest,
+            Err(e) => return export_failed(state, e),
+        };
+        (png, manifest)
     };
     manifest.style_card.hash = Some(card_hash);
     let file = manifest.image.file.clone();
@@ -657,7 +705,15 @@ pub fn recompose_preview(state: &mut AppState) {
             return;
         }
     };
-    match pixels::compose_with_opts(&asset, &card, state.zoom, opts) {
+    let palette = resolve_active_palette(state, &card);
+    match pixels::compose_with_palette(
+        &asset,
+        palette,
+        state.zoom,
+        opts.backdrop,
+        opts.pixel_grid,
+        opts.tile_3x3,
+    ) {
         Some(preview) => state.preview = Some(preview),
         // Keep the last composable preview on screen instead of blanking it.
         None => {
@@ -802,40 +858,194 @@ pub fn apply_session(state: &mut AppState) {
     }
 }
 
-pub fn start_edit_card(_state: &mut AppState) {
-    todo!()
+fn resolve_active_palette<'a>(
+    state: &'a AppState,
+    base_card: &'a conjure_core::StyleCard,
+) -> &'a [conjure_core::PaletteColor] {
+    match &state.active_swap {
+        None => &base_card.palette,
+        Some(crate::state::ActivePaletteSwap::CardSwap { swap_name, .. }) => base_card
+            .swaps
+            .get(swap_name)
+            .map(Vec::as_slice)
+            .unwrap_or(&base_card.palette),
+        Some(crate::state::ActivePaletteSwap::OtherCard { card_hash, .. }) => state
+            .cards
+            .iter()
+            .find(|c| c.hash == *card_hash)
+            .map(|c| c.card.palette.as_slice())
+            .unwrap_or(&base_card.palette),
+    }
 }
 
-pub fn start_fork_card(_state: &mut AppState) {
-    todo!()
+fn is_swap_compatible(
+    state: &AppState,
+    asset_card_hash: &str,
+    asset_card: &conjure_core::StyleCard,
+    max_index: Option<u8>,
+) -> bool {
+    match &state.active_swap {
+        None => true,
+        Some(crate::state::ActivePaletteSwap::CardSwap {
+            card_hash,
+            swap_name,
+        }) => card_hash == asset_card_hash && asset_card.swaps.contains_key(swap_name),
+        Some(crate::state::ActivePaletteSwap::OtherCard { card_hash, .. }) => {
+            card_hash != asset_card_hash
+                && state.cards.iter().any(|row| {
+                    row.hash == *card_hash
+                        && max_index.is_none_or(|m| row.card.palette.len() > m as usize)
+                })
+        }
+    }
 }
 
-pub fn cancel_edit_card(_state: &mut AppState) {
-    todo!()
+pub fn start_edit_card(state: &mut AppState) {
+    if let Some(card) = &state.r#gen.pending_card {
+        state.card_editor = Some(crate::card_editor::CardEditorState::from_card(
+            card, None, true,
+        ));
+        return;
+    }
+    let Some(hash) = state
+        .selected_card
+        .as_deref()
+        .or(state.r#gen.card_hash.as_deref())
+    else {
+        return;
+    };
+    if let Some(row) = state.cards.iter().find(|row| row.hash == hash) {
+        state.card_editor = Some(crate::card_editor::CardEditorState::from_card(
+            &row.card,
+            Some(row.hash.clone()),
+            false,
+        ));
+    }
 }
 
-pub fn save_edited_card(_state: &mut AppState) {
-    todo!()
+pub fn start_fork_card(state: &mut AppState) {
+    if let Some(card) = &state.r#gen.pending_card {
+        state.card_editor = Some(crate::card_editor::CardEditorState::from_fork(card));
+        return;
+    }
+    let Some(hash) = state
+        .selected_card
+        .as_deref()
+        .or(state.r#gen.card_hash.as_deref())
+    else {
+        return;
+    };
+    if let Some(row) = state.cards.iter().find(|row| row.hash == hash) {
+        state.card_editor = Some(crate::card_editor::CardEditorState::from_fork(&row.card));
+    }
 }
 
-pub fn import_palette_into_editor(_state: &mut AppState, _path: &std::path::Path) {
-    todo!()
+pub fn cancel_edit_card(state: &mut AppState) {
+    state.card_editor = None;
 }
 
-pub fn import_swap_into_editor(_state: &mut AppState, _path: &std::path::Path) {
-    todo!()
+pub fn save_edited_card(state: &mut AppState) {
+    let Some(editor) = state.card_editor.as_ref() else {
+        return;
+    };
+    let card = match editor.to_style_card() {
+        Ok(card) => card,
+        Err(e) => {
+            state.notice = Some(e);
+            return;
+        }
+    };
+    let from_pending = editor.from_pending;
+    let store = match open_store(state) {
+        Ok(store) => store,
+        Err(e) => {
+            state.notice = Some(e.to_string());
+            return;
+        }
+    };
+    let saved_hash = match store.save_card(&card) {
+        Ok(hash) => hash,
+        Err(e) => {
+            state.notice = Some(e.to_string());
+            return;
+        }
+    };
+    if from_pending {
+        state.r#gen.pending_card = Some(card.clone());
+    }
+    match load_library(&store, &mut []) {
+        Ok((cards, assets)) => {
+            state.cards = cards;
+            state.assets = assets;
+        }
+        Err(e) => {
+            state.notice = Some(e.to_string());
+            return;
+        }
+    }
+    state.selected_card = Some(saved_hash.clone());
+    state.r#gen.card_hash = Some(saved_hash);
+    state.r#gen.sync_dims_from_card(&card);
+    state.card_editor = None;
+    state.notice = None;
+    recompose_preview(state);
+    persist_session(state);
 }
 
-pub fn set_active_swap(_state: &mut AppState, _swap: Option<crate::state::ActivePaletteSwap>) {
-    todo!()
+pub fn import_palette_into_editor(state: &mut AppState, path: &std::path::Path) {
+    match conjure_store::read_palette_file(path) {
+        Ok(palette) => {
+            if let Some(editor) = &mut state.card_editor {
+                editor.replace_palette(palette);
+                state.notice = None;
+            }
+        }
+        Err(e) => {
+            state.notice = Some(e.to_string());
+        }
+    }
+}
+
+pub fn import_swap_into_editor(state: &mut AppState, path: &std::path::Path) {
+    match conjure_store::read_palette_file(path) {
+        Ok(palette) => {
+            let name = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("imported")
+                .to_string();
+            if let Some(editor) = &mut state.card_editor {
+                if let Err(e) = editor.upsert_swap(name, palette) {
+                    state.notice = Some(e);
+                } else {
+                    state.notice = None;
+                }
+            }
+        }
+        Err(e) => {
+            state.notice = Some(e.to_string());
+        }
+    }
+}
+
+pub fn set_active_swap(state: &mut AppState, swap: Option<crate::state::ActivePaletteSwap>) {
+    state.active_swap = swap;
+    recompose_preview(state);
 }
 
 pub fn compatible_swap_cards<'a>(
-    _state: &'a AppState,
-    _asset_card_hash: &str,
-    _max_index: Option<u8>,
+    state: &'a AppState,
+    asset_card_hash: &str,
+    max_index: Option<u8>,
 ) -> Vec<&'a crate::state::CardRow> {
-    todo!()
+    state
+        .cards
+        .iter()
+        .filter(|row| {
+            row.hash != asset_card_hash
+                && max_index.is_none_or(|m| row.card.palette.len() > m as usize)
+        })
+        .collect()
 }
 
 #[cfg(test)]

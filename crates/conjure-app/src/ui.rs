@@ -767,12 +767,12 @@ fn preview_pane(s: &AppState, t: Theme) -> El {
             return pane.child(pending_col);
         }
         if let Some(card) = &s.r#gen.pending_card {
-            return card_inspector(pane, card, None, t);
+            return card_inspector(pane, s, card, None, t);
         }
         if let Some(selected_hash) = s.selected_card.as_ref().or(s.r#gen.card_hash.as_ref())
             && let Some(row) = s.cards.iter().find(|c| &c.hash == selected_hash)
         {
-            return card_inspector(pane, &row.card, Some(&row.hash), t);
+            return card_inspector(pane, s, &row.card, Some(&row.hash), t);
         }
         return pane.child(
             text("select an asset")
@@ -875,9 +875,82 @@ fn preview_pane(s: &AppState, t: Theme) -> El {
     pane = pane
         .child(strip)
         .child(preview_toolbar(s, t))
+        .child(preview_swap_bar(s, t))
         .child(tags_bar)
         .child(refine_bar(s, true, t));
     pane
+}
+
+fn preview_swap_bar(s: &AppState, t: Theme) -> El {
+    let mut bar = row()
+        .key("preview-palette-swap")
+        .gap(6.0)
+        .items_center()
+        .child(button(
+            "preview-swap-base".to_string(),
+            "base".to_string(),
+            s.active_swap.is_none(),
+            s.active_swap.is_none(),
+            t,
+            |s: &mut AppState| crate::store_io::set_active_swap(s, None),
+        ));
+    if let Some(card_hash) = s.selected_card.as_deref() {
+        if let Some(card_row) = s.cards.iter().find(|c| c.hash == card_hash) {
+            for swap_name in card_row.card.swaps.keys() {
+                let active = matches!(
+                    &s.active_swap,
+                    Some(crate::state::ActivePaletteSwap::CardSwap {
+                        card_hash: ch,
+                        swap_name: sn,
+                    }) if ch == card_hash && sn == swap_name
+                );
+                let ch = card_hash.to_string();
+                let sn = swap_name.clone();
+                bar = bar.child(button(
+                    format!("preview-swap-named-{swap_name}"),
+                    swap_name.clone(),
+                    active,
+                    active,
+                    t,
+                    move |s: &mut AppState| {
+                        crate::store_io::set_active_swap(
+                            s,
+                            Some(crate::state::ActivePaletteSwap::CardSwap {
+                                card_hash: ch.clone(),
+                                swap_name: sn.clone(),
+                            }),
+                        );
+                    },
+                ));
+            }
+        }
+        for other in crate::store_io::compatible_swap_cards(s, card_hash, s.preview_max_index) {
+            let active = matches!(
+                &s.active_swap,
+                Some(crate::state::ActivePaletteSwap::OtherCard { card_hash: ch, .. })
+                    if ch == &other.hash
+            );
+            let ch = other.hash.clone();
+            let cn = other.card.name.clone();
+            bar = bar.child(button(
+                format!("preview-swap-card-{}", hash8(&other.hash)),
+                other.card.name.clone(),
+                active,
+                active,
+                t,
+                move |s: &mut AppState| {
+                    crate::store_io::set_active_swap(
+                        s,
+                        Some(crate::state::ActivePaletteSwap::OtherCard {
+                            card_hash: ch.clone(),
+                            card_name: cn.clone(),
+                        }),
+                    );
+                },
+            ));
+        }
+    }
+    bar
 }
 
 fn refine_bar(s: &AppState, from_saved: bool, t: Theme) -> El {
@@ -948,6 +1021,18 @@ fn export_panel(s: &AppState, t: Theme) -> El {
                 crate::store_io::persist_session(s);
             },
         ));
+    if let Some(swap) = &s.active_swap {
+        let label = match swap {
+            crate::state::ActivePaletteSwap::CardSwap { swap_name, .. } => swap_name.clone(),
+            crate::state::ActivePaletteSwap::OtherCard { card_name, .. } => card_name.clone(),
+        };
+        controls = controls.child(
+            text(format!("swap: {label}"))
+                .key("export-swap-badge")
+                .font(type_::MONO_CAPTION)
+                .color(t.text_secondary),
+        );
+    }
     if s.export.grid {
         controls = controls.child(
             row()
@@ -1051,6 +1136,7 @@ fn export_panel(s: &AppState, t: Theme) -> El {
 /// Render the center-pane Style Card Inspector for a pending or saved card.
 fn card_inspector(
     pane: El,
+    s: &AppState,
     card: &conjure_core::StyleCard,
     saved_hash: Option<&str>,
     t: Theme,
@@ -1087,18 +1173,54 @@ fn card_inspector(
         );
     if let Some(hash) = saved_hash {
         let card_hash = hash.to_string();
-        inspector = inspector.child(row().gap(8.0).child(button(
-            "card-inspector-delete".to_string(),
-            "delete card".to_string(),
-            false,
-            false,
-            t,
-            move |s: &mut AppState| crate::store_io::delete_card(s, &card_hash),
-        )));
+        inspector = inspector.child(
+            row()
+                .gap(8.0)
+                .child(button(
+                    "card-inspector-edit".to_string(),
+                    "edit card".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| crate::store_io::start_edit_card(s),
+                ))
+                .child(button(
+                    "card-inspector-fork".to_string(),
+                    "fork card".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| crate::store_io::start_fork_card(s),
+                ))
+                .child(button(
+                    "card-inspector-delete".to_string(),
+                    "delete card".to_string(),
+                    false,
+                    false,
+                    t,
+                    move |s: &mut AppState| crate::store_io::delete_card(s, &card_hash),
+                )),
+        );
     } else {
         inspector = inspector.child(
             row()
                 .gap(8.0)
+                .child(button(
+                    "card-inspector-edit".to_string(),
+                    "edit card".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| crate::store_io::start_edit_card(s),
+                ))
+                .child(button(
+                    "card-inspector-fork".to_string(),
+                    "fork card".to_string(),
+                    false,
+                    false,
+                    t,
+                    |s: &mut AppState| crate::store_io::start_fork_card(s),
+                ))
                 .child(button(
                     "card-inspector-save".to_string(),
                     "save card".to_string(),
@@ -1183,7 +1305,470 @@ fn card_inspector(
                 .color(t.text_secondary),
         );
     }
+    if !card.swaps.is_empty() {
+        let names = card.swaps.keys().cloned().collect::<Vec<_>>().join(", ");
+        inspector = inspector.child(
+            text(format!("swaps: {names}"))
+                .key("card-inspector-swaps")
+                .font(type_::MONO_CAPTION)
+                .color(t.text_secondary),
+        );
+    }
+    if let Some(editor) = &s.card_editor {
+        inspector = inspector.child(card_editor_panel(editor, t));
+    }
     pane.child(inspector)
+}
+
+fn card_editor_panel(editor: &crate::card_editor::CardEditorState, t: Theme) -> El {
+    let mut panel = col()
+        .key("card-editor")
+        .gap(8.0)
+        .px(10.0)
+        .py(10.0)
+        .radius(radius::SM)
+        .child(
+            text_input(&editor.name_edit, type_::MONO_CAPTION)
+                .key("card-edit-name")
+                .label("Name")
+                .single_line()
+                .on_edit(|s: &mut AppState| &mut s.card_editor.as_mut().unwrap().name_edit)
+                .on_input_change(|s: &mut AppState, _| {
+                    if let Some(ed) = &mut s.card_editor {
+                        ed.name = ed.name_edit.text.clone();
+                    }
+                }),
+        )
+        .child(
+            text_input(&editor.id_edit, type_::MONO_CAPTION)
+                .key("card-edit-id")
+                .label("ID")
+                .single_line()
+                .on_edit(|s: &mut AppState| &mut s.card_editor.as_mut().unwrap().id_edit)
+                .on_input_change(|s: &mut AppState, _| {
+                    if let Some(ed) = &mut s.card_editor {
+                        ed.id = ed.id_edit.text.clone();
+                    }
+                }),
+        )
+        .child(
+            row()
+                .gap(6.0)
+                .child(
+                    text_input(&editor.tile_w_edit, type_::MONO_CAPTION)
+                        .key("card-edit-tile-w")
+                        .label("Tile W")
+                        .single_line()
+                        .on_edit(|s: &mut AppState| {
+                            &mut s.card_editor.as_mut().unwrap().tile_w_edit
+                        })
+                        .on_input_change(|s: &mut AppState, _| {
+                            if let Some(ed) = &mut s.card_editor {
+                                ed.tile_w = ed.tile_w_edit.text.clone();
+                            }
+                        }),
+                )
+                .child(
+                    text_input(&editor.tile_h_edit, type_::MONO_CAPTION)
+                        .key("card-edit-tile-h")
+                        .label("Tile H")
+                        .single_line()
+                        .on_edit(|s: &mut AppState| {
+                            &mut s.card_editor.as_mut().unwrap().tile_h_edit
+                        })
+                        .on_input_change(|s: &mut AppState, _| {
+                            if let Some(ed) = &mut s.card_editor {
+                                ed.tile_h = ed.tile_h_edit.text.clone();
+                            }
+                        }),
+                )
+                .child(
+                    text_input(&editor.unit_scale_edit, type_::MONO_CAPTION)
+                        .key("card-edit-unit-scale")
+                        .label("Unit scale")
+                        .single_line()
+                        .on_edit(|s: &mut AppState| {
+                            &mut s.card_editor.as_mut().unwrap().unit_scale_edit
+                        })
+                        .on_input_change(|s: &mut AppState, _| {
+                            if let Some(ed) = &mut s.card_editor {
+                                ed.unit_scale = ed.unit_scale_edit.text.clone();
+                            }
+                        }),
+                ),
+        )
+        .child(
+            row()
+                .gap(6.0)
+                .child(button(
+                    "card-edit-outline-none".to_string(),
+                    "none".to_string(),
+                    editor.outline == conjure_core::Outline::None,
+                    editor.outline == conjure_core::Outline::None,
+                    t,
+                    |s: &mut AppState| {
+                        if let Some(ed) = &mut s.card_editor {
+                            ed.outline = conjure_core::Outline::None;
+                        }
+                    },
+                ))
+                .child(button(
+                    "card-edit-outline-one".to_string(),
+                    "1px".to_string(),
+                    editor.outline == conjure_core::Outline::One,
+                    editor.outline == conjure_core::Outline::One,
+                    t,
+                    |s: &mut AppState| {
+                        if let Some(ed) = &mut s.card_editor {
+                            ed.outline = conjure_core::Outline::One;
+                        }
+                    },
+                ))
+                .child(button(
+                    "card-edit-outline-two".to_string(),
+                    "2px".to_string(),
+                    editor.outline == conjure_core::Outline::Two,
+                    editor.outline == conjure_core::Outline::Two,
+                    t,
+                    |s: &mut AppState| {
+                        if let Some(ed) = &mut s.card_editor {
+                            ed.outline = conjure_core::Outline::Two;
+                        }
+                    },
+                ))
+                .child(button(
+                    "card-edit-outline-heavy".to_string(),
+                    "heavy".to_string(),
+                    editor.outline == conjure_core::Outline::Heavy,
+                    editor.outline == conjure_core::Outline::Heavy,
+                    t,
+                    |s: &mut AppState| {
+                        if let Some(ed) = &mut s.card_editor {
+                            ed.outline = conjure_core::Outline::Heavy;
+                        }
+                    },
+                )),
+        )
+        .child(
+            text_input(&editor.outline_color_edit, type_::MONO_CAPTION)
+                .key("card-edit-outline-color")
+                .label("Outline color")
+                .single_line()
+                .on_edit(|s: &mut AppState| &mut s.card_editor.as_mut().unwrap().outline_color_edit)
+                .on_input_change(|s: &mut AppState, _| {
+                    if let Some(ed) = &mut s.card_editor {
+                        ed.outline_color = ed.outline_color_edit.text.clone();
+                    }
+                }),
+        )
+        .child(
+            row()
+                .gap(6.0)
+                .child(button(
+                    "card-edit-shading-flat".to_string(),
+                    "flat".to_string(),
+                    editor.shading == conjure_core::Shading::Flat,
+                    editor.shading == conjure_core::Shading::Flat,
+                    t,
+                    |s: &mut AppState| {
+                        if let Some(ed) = &mut s.card_editor {
+                            ed.shading = conjure_core::Shading::Flat;
+                        }
+                    },
+                ))
+                .child(button(
+                    "card-edit-shading-twotone".to_string(),
+                    "two-tone".to_string(),
+                    editor.shading == conjure_core::Shading::TwoTone,
+                    editor.shading == conjure_core::Shading::TwoTone,
+                    t,
+                    |s: &mut AppState| {
+                        if let Some(ed) = &mut s.card_editor {
+                            ed.shading = conjure_core::Shading::TwoTone;
+                        }
+                    },
+                ))
+                .child(button(
+                    "card-edit-shading-dithered".to_string(),
+                    "dithered".to_string(),
+                    editor.shading == conjure_core::Shading::Dither,
+                    editor.shading == conjure_core::Shading::Dither,
+                    t,
+                    |s: &mut AppState| {
+                        if let Some(ed) = &mut s.card_editor {
+                            ed.shading = conjure_core::Shading::Dither;
+                        }
+                    },
+                )),
+        )
+        .child(
+            text_input(&editor.proportions_edit, type_::MONO_CAPTION)
+                .key("card-edit-proportions")
+                .label("Proportions")
+                .single_line()
+                .on_edit(|s: &mut AppState| &mut s.card_editor.as_mut().unwrap().proportions_edit)
+                .on_input_change(|s: &mut AppState, _| {
+                    if let Some(ed) = &mut s.card_editor {
+                        ed.proportions = ed.proportions_edit.text.clone();
+                    }
+                }),
+        )
+        .child(
+            text_input(&editor.era_edit, type_::MONO_CAPTION)
+                .key("card-edit-era")
+                .label("Era")
+                .single_line()
+                .on_edit(|s: &mut AppState| &mut s.card_editor.as_mut().unwrap().era_edit)
+                .on_input_change(|s: &mut AppState, _| {
+                    if let Some(ed) = &mut s.card_editor {
+                        ed.era = ed.era_edit.text.clone();
+                    }
+                }),
+        )
+        .child(
+            text_input(&editor.theme_edit, type_::MONO_CAPTION)
+                .key("card-edit-theme")
+                .label("Theme")
+                .single_line()
+                .on_edit(|s: &mut AppState| &mut s.card_editor.as_mut().unwrap().theme_edit)
+                .on_input_change(|s: &mut AppState, _| {
+                    if let Some(ed) = &mut s.card_editor {
+                        ed.theme = ed.theme_edit.text.clone();
+                    }
+                }),
+        )
+        .child(
+            text_input(&editor.notes_edit, type_::MONO_CAPTION)
+                .key("card-edit-notes")
+                .label("Notes")
+                .single_line()
+                .on_edit(|s: &mut AppState| &mut s.card_editor.as_mut().unwrap().notes_edit)
+                .on_input_change(|s: &mut AppState, _| {
+                    if let Some(ed) = &mut s.card_editor {
+                        ed.notes = ed.notes_edit.text.clone();
+                    }
+                }),
+        );
+
+    for (i, slot) in editor.palette.iter().enumerate() {
+        let mut slot_row = row()
+            .gap(4.0)
+            .items_center()
+            .child(
+                text_input(&slot.name_edit, type_::MONO_CAPTION)
+                    .key(format!("card-edit-slot-{i}-name"))
+                    .label("Slot")
+                    .single_line()
+                    .on_edit(move |s: &mut AppState| {
+                        &mut s.card_editor.as_mut().unwrap().palette[i].name_edit
+                    })
+                    .on_input_change(move |s: &mut AppState, _| {
+                        if let Some(ed) = &mut s.card_editor
+                            && let Some(sl) = ed.palette.get_mut(i)
+                        {
+                            sl.name = sl.name_edit.text.clone();
+                        }
+                    }),
+            )
+            .child(
+                text_input(&slot.hex_edit, type_::MONO_CAPTION)
+                    .key(format!("card-edit-slot-{i}-hex"))
+                    .label("Hex")
+                    .single_line()
+                    .on_edit(move |s: &mut AppState| {
+                        &mut s.card_editor.as_mut().unwrap().palette[i].hex_edit
+                    })
+                    .on_input_change(move |s: &mut AppState, _| {
+                        if let Some(ed) = &mut s.card_editor
+                            && let Some(sl) = ed.palette.get_mut(i)
+                        {
+                            sl.hex = sl.hex_edit.text.clone();
+                        }
+                    }),
+            );
+        if i > 0 {
+            slot_row = slot_row
+                .child(button(
+                    format!("card-edit-slot-{i}-up"),
+                    "^".to_string(),
+                    false,
+                    false,
+                    t,
+                    move |s: &mut AppState| {
+                        if let Some(ed) = &mut s.card_editor
+                            && let Err(e) = ed.move_color_up(i)
+                        {
+                            s.notice = Some(e);
+                        }
+                    },
+                ))
+                .child(button(
+                    format!("card-edit-slot-{i}-down"),
+                    "v".to_string(),
+                    false,
+                    false,
+                    t,
+                    move |s: &mut AppState| {
+                        if let Some(ed) = &mut s.card_editor
+                            && let Err(e) = ed.move_color_down(i)
+                        {
+                            s.notice = Some(e);
+                        }
+                    },
+                ))
+                .child(button(
+                    format!("card-edit-slot-{i}-remove"),
+                    "x".to_string(),
+                    false,
+                    false,
+                    t,
+                    move |s: &mut AppState| {
+                        if let Some(ed) = &mut s.card_editor
+                            && let Err(e) = ed.remove_color(i)
+                        {
+                            s.notice = Some(e);
+                        }
+                    },
+                ));
+        }
+        panel = panel.child(slot_row);
+    }
+
+    panel = panel.child(
+        row()
+            .gap(6.0)
+            .child(button(
+                "card-edit-add-color".to_string(),
+                "+ color".to_string(),
+                false,
+                false,
+                t,
+                |s: &mut AppState| {
+                    if let Some(ed) = &mut s.card_editor
+                        && let Err(e) = ed.add_color()
+                    {
+                        s.notice = Some(e);
+                    }
+                },
+            ))
+            .child(button(
+                "card-edit-import-palette".to_string(),
+                "import palette".to_string(),
+                false,
+                false,
+                t,
+                |_s: &mut AppState| {},
+            )),
+    );
+
+    panel = panel.child(
+        row()
+            .gap(6.0)
+            .child(
+                text_input(&editor.new_swap_name_edit, type_::MONO_CAPTION)
+                    .key("card-edit-swap-new-name")
+                    .label("New swap")
+                    .single_line()
+                    .on_edit(|s: &mut AppState| {
+                        &mut s.card_editor.as_mut().unwrap().new_swap_name_edit
+                    })
+                    .on_input_change(|s: &mut AppState, _| {
+                        if let Some(ed) = &mut s.card_editor {
+                            ed.new_swap_name = ed.new_swap_name_edit.text.clone();
+                        }
+                    }),
+            )
+            .child(button(
+                "card-edit-swap-add".to_string(),
+                "+ swap".to_string(),
+                false,
+                false,
+                t,
+                |s: &mut AppState| {
+                    if let Some(ed) = &mut s.card_editor
+                        && let Err(e) = ed.add_swap()
+                    {
+                        s.notice = Some(e);
+                    }
+                },
+            ))
+            .child(button(
+                "card-edit-swap-import".to_string(),
+                "import swap".to_string(),
+                false,
+                false,
+                t,
+                |_s: &mut AppState| {},
+            )),
+    );
+
+    for (sw_idx, swap) in editor.swaps.iter().enumerate() {
+        let sw_name = swap.name.clone();
+        let sw_name_rm = swap.name.clone();
+        let mut sw_col = col().gap(4.0).child(
+            row()
+                .gap(6.0)
+                .items_center()
+                .child(
+                    text(swap.name.clone())
+                        .font(type_::MONO_CAPTION)
+                        .color(t.text),
+                )
+                .child(button(
+                    format!("card-edit-swap-{sw_name}-remove"),
+                    "remove swap".to_string(),
+                    false,
+                    false,
+                    t,
+                    move |s: &mut AppState| {
+                        if let Some(ed) = &mut s.card_editor {
+                            ed.remove_swap(&sw_name_rm);
+                        }
+                    },
+                )),
+        );
+        for (i, slot) in swap.palette.iter().enumerate() {
+            sw_col = sw_col.child(
+                text_input(&slot.hex_edit, type_::MONO_CAPTION)
+                    .key(format!("card-edit-swap-{sw_name}-slot-{i}-hex"))
+                    .label(&slot.name)
+                    .single_line()
+                    .on_edit(move |s: &mut AppState| {
+                        &mut s.card_editor.as_mut().unwrap().swaps[sw_idx].palette[i].hex_edit
+                    })
+                    .on_input_change(move |s: &mut AppState, _| {
+                        if let Some(ed) = &mut s.card_editor
+                            && let Some(sw) = ed.swaps.get_mut(sw_idx)
+                            && let Some(sl) = sw.palette.get_mut(i)
+                        {
+                            sl.hex = sl.hex_edit.text.clone();
+                        }
+                    }),
+            );
+        }
+        panel = panel.child(sw_col);
+    }
+
+    panel.child(
+        row()
+            .gap(8.0)
+            .child(button(
+                "card-edit-save".to_string(),
+                "save card".to_string(),
+                true,
+                false,
+                t,
+                |s: &mut AppState| crate::store_io::save_edited_card(s),
+            ))
+            .child(button(
+                "card-edit-cancel".to_string(),
+                "cancel".to_string(),
+                false,
+                false,
+                t,
+                |s: &mut AppState| crate::store_io::cancel_edit_card(s),
+            )),
+    )
 }
 
 /// Provider, model, style card, name and shape: everything a generation needs.
