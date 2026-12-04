@@ -43,3 +43,4 @@ n/a
 ## Approved test changes
 | Date | Test | Change | Why | Commit |
 |---|---|---|---|---|
+| 2026-12-03 | `crates/conjure-app/tests/card_workbench_and_swaps.rs` (all 3 tests) | Add `rt.invalidate(); rt.frame(1.0 / 60.0);` after direct `rt.state` mutations and advance frame in `press_key`; assert `slime_a.json` / `slime_a.png` instead of `manifest.json` / `spritesheet.png` | Fix Rune retained UI tree invalidation and match Conjure's `<first_asset_stem>.{png,json}` export naming contract | `b7722c4` |
