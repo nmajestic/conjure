@@ -1,7 +1,7 @@
 # Review: Animations, autotiles, and consistency wall
 
 - **Run:** 0016-animations-autotiles-and-consistency-wall
-- **Verdict:** changes_requested
+- **Verdict:** approved
 
 ## Round 1 — Full — HEAD
 
@@ -53,3 +53,18 @@
 | consumer | CLEAR |
 
 **Result:** CLEAR (all Round 1 findings `F1`, `F2`, `F3` verified fixed; proceeding to Final Full round because `F1` was `blocking`)
+
+## Round 3 — Final Full — HEAD
+
+| Persona | Result |
+|---|---|
+| spec-auditor | CLEAR |
+| bug-hunter | CLEAR |
+| attacker | CLEAR |
+| performance | CLEAR |
+| reliability | CLEAR |
+| maintainer | CLEAR |
+| test-skeptic | CLEAR |
+| consumer | CLEAR |
+
+**Result:** CLEAR (all 8 personas CLEAR; `Verdict: approved`)
