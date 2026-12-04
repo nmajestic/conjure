@@ -19,6 +19,8 @@
 |---|---|---|---|---|
 | F1 | implement: T6 | DONE | `64978bc` | Mark `AppState.ui_dirty = true` on programmatic `store_io` state mutations so Rune `poll()` triggers view rebuilds |
 | F2 | implement: fmt | DONE | `2c52a4a` | Run `cargo fmt --all` on `store_io.rs`, `formats.rs`, and `lib.rs` |
+| F3 | review R1-F2 | DONE | `f975577` | Add `"extrude"` and `"padding"` labels next to Export panel steppers in `ui.rs` |
+| F4 | review R1-F1, R1-F3 | DONE | `6519eff` | Align `conjure_set_pivot` params in `mcp.md` and `conjure pivot` output in `store.md` |
 
 ## Reverted (plan revisions)
 | Task | Reverted by | Rebuilt as |
